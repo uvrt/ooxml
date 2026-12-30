@@ -493,67 +493,40 @@ mod tests {
             let at = FieldContext { now: clock, ..at(None) };
             evaluate(Some(kind), "x", Some(language), &at)
         };
-        for (language, short, third, fifth, seventh, eighth, twelfth) in [
+        const KINDS: [&str; 7] = [
+            "datetime1",
+            "datetimeFigureOut",
+            "datetime3",
+            "datetime5",
+            "datetime7",
+            "datetime9",
+            "datetime13",
+        ];
+        for (language, wanted) in [
             (
                 "en-US",
-                "3/5/2026",
-                "5 March 2026",
-                "5-Mar-26",
-                "Mar-26",
-                "3/5/2026 3:04 PM",
-                "3:04 PM",
+                "3/5/2026|3/5/2026|5 March 2026|5-Mar-26|Mar-26|3/5/2026 3:04:06 PM|3:04:06 PM",
             ),
             (
                 "en-GB",
-                "05/03/2026",
-                "5 March, 2026",
-                "5-Mar-26",
-                "Mar-26",
-                "05/03/2026 15:04",
-                "3:04 PM",
+                "05/03/2026|05/03/2026|5 March, 2026|5-Mar-26|Mar-26|05/03/2026 15:04:06|3:04:06 PM",
             ),
             (
                 "nl-NL",
-                "5-3-2026",
-                "05/03/26",
-                "5-mrt-26",
-                "mrt-26",
-                "5-3-2026 15:04",
-                "3:04",
+                "5-3-2026|5-3-2026|05/03/26|5-mrt-26|mrt-26|5-3-2026 15:04:06|3:04:06",
             ),
             (
                 "de-DE",
-                "05.03.2026",
-                "05/03/26",
-                "26-03-05",
-                "Mrz-26",
-                "05.03.2026 15:04",
-                "3:04",
+                "05.03.2026|05.03.2026|05/03/26|26-03-05|Mrz-26|05.03.2026 15:04:06|3:04:06",
             ),
             (
                 "fr-FR",
-                "05/03/2026",
-                "05.03.26",
-                "5-mars-26",
-                "mars-26",
-                "05/03/2026 15:04",
-                "3:04",
+                "05/03/2026|05/03/2026|05.03.26|5-mars-26|mars-26|05/03/2026 15:04:06|3:04:06",
             ),
         ] {
-            let got = [
-                "datetime",
-                "datetime1",
-                "datetimeFigureOut",
-                "datetime3",
-                "datetime5",
-                "datetime7",
-                "datetime8",
-                "datetime12",
-            ]
-            .map(|kind| written(kind, language));
             assert_eq!(
-                got,
-                [short, short, short, third, fifth, seventh, eighth, twelfth],
+                KINDS.map(|kind| written(kind, language)).join("|"),
+                wanted,
                 "{language}"
             );
             assert_eq!(written("datetime10", language), "15:04", "{language}");

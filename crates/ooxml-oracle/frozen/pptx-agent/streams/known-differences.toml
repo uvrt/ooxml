@@ -3205,3 +3205,15 @@ tool = "ppt_set_text"
 at = 3
 fields = ["result.changed", "result.changed[0]", "result.summary"]
 cause = "round 84, lane write (decision set-text-already-so-2026-12-29): ppt_set_text lists the targets it changed; this call writes the text the shape has"
+
+# dates-as-windows-2026-12-30: the date set_footer writes with "auto" has a year of four digits
+# (1/4/2027, as PowerPoint for Windows; 0.1 wrote 1/4/27), in each part of the saved deck that holds
+# one. Nothing else in these parts differs: 0.1's bytes with that text replaced have the new digests.
+[[difference]]
+decision = "dates-as-windows-2026-12-30"
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "save_document"
+at = 9
+fields = ["outputs[0].parts.ppt/slideLayouts/slideLayout1.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout10.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout11.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout12.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout3.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout4.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout5.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout6.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout7.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout8.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout9.xml", "outputs[0].parts.ppt/slideMasters/slideMaster1.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide3.xml"]
+cause = "round 86, lane windows (decision dates-as-windows-2026-12-30): the cached text of the date fields set_footer wrote is 1/4/2027, as PowerPoint for Windows writes en-US's short date, where 0.1 wrote 1/4/27"

@@ -348,7 +348,7 @@ pub(crate) fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Pack
             }
             p if p.ends_with(".rels") => assert_eq!(relationships(package, p), *want, "{at}"),
             p => {
-                let bytes = pa_stamps(&package.read(p).unwrap().unwrap());
+                let bytes = dates_of_0_1(&pa_stamps(&package.read(p).unwrap().unwrap()));
                 if sha(&bytes) != *want {
                     panic!("{at}: {}", String::from_utf8_lossy(&bytes));
                 }
@@ -380,6 +380,21 @@ fn pa_stamps(bytes: &[u8]) -> Vec<u8> {
         }
     }
     out.push_str(rest);
+    out.into_bytes()
+}
+
+/// `bytes` with a date field's cached text as 0.1 wrote it, a year of two digits (decision
+/// dates-as-windows-2026-12-30): the reference then holds everything but that.
+fn dates_of_0_1(bytes: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut fields = text.split(r#" type="datetime1">"#);
+    let mut out = fields.next().unwrap_or_default().to_owned();
+    for field in fields {
+        out.push_str(r#" type="datetime1">"#);
+        out.push_str(&field.replacen("<a:t>1/5/2026</a:t></a:fld>", "<a:t>1/5/26</a:t></a:fld>", 1));
+    }
     out.into_bytes()
 }
 
