@@ -1,13 +1,17 @@
-//! Owns: how wide a line that states a width of 0 is drawn.
+//! Owns: how wide a very thin line is drawn: a shape's, and a table's border.
 
-/// The width of such a line, EMU: 0.14 pt in the PDFs of PowerPoint for Windows 2612, a table's
-/// border and a shape's outline alike (decision table-lines-2026-12-29).
-const HAIRLINE: f64 = 1_778.0;
+use ooxml_drawingml::resolve::{powerpoint_line_width, POWERPOINT_HAIRLINE};
 
-/// The width a line of `stated` EMU is drawn with.
+/// The width a shape's line of `stated` EMU is drawn with.
 pub(super) fn drawn(stated: f64) -> f64 {
+    powerpoint_line_width(stated)
+}
+
+/// The width a table's border of `stated` EMU is drawn with: 0 is measured (decision
+/// table-lines-2026-12-29), 1 to 1777 are not and are drawn as stated.
+pub(super) fn border(stated: f64) -> f64 {
     if stated == 0.0 {
-        HAIRLINE
+        POWERPOINT_HAIRLINE
     } else {
         stated
     }

@@ -90,7 +90,9 @@ impl ChartScope<'_> {
     /// A stated line in the chart's colours; none for `a:noFill`.
     #[must_use]
     pub fn outline(&self, outline: &Outline) -> Option<ResolvedOutline> {
-        resolve::outline(self.colours(), outline, None).ok().flatten()
+        let mut line = resolve::outline(self.colours(), outline, None).ok().flatten()?;
+        line.width = resolve::powerpoint_line_width(line.width);
+        Some(line)
     }
 
     /// A rich title's text as a plain text box's: the master's other style and the deck's
