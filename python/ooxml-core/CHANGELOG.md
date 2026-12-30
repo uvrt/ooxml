@@ -3,6 +3,42 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.28 -- v2026.12.30.2
+
+### Changed
+
+- A line of a slide's chart that states no width is drawn as PowerPoint for Windows draws it: as many times the first line of
+  the deck's theme as the chart's style says. In Office's newer theme an automatic series line is 3 pt (it was 1.5), an axis or
+  gridline 1 pt (0.5). Charts made with our tools state their widths and stay as they were.
+- The outline of a chart's plot area is drawn, and a series' line keeps a width it states without a colour.
+- A line of 0 to 0.14 pt in a chart, or round a shape, is a hairline of 0.14 pt. A chart's was not drawn.
+
+- A chart's title and its axes' titles stand, break and are cut as PowerPoint for Windows does it: a long title takes several
+  lines, the plot starts under the last, and what does not fit ends in "…". They ran on past the chart on one line, or over the
+  plot. The whole text is still read.
+- A chart title set to stand over the plot, or put somewhere by hand, is drawn there.
+- An automatic chart title is the series' name or "Chart Title" where Windows shows it, 1.2 times the chart's text and no longer
+  rounded to a point. `edit_chart` can take away one that is only the series' name.
+
+### Fixed
+
+- In `ppt_add_svg` a text in a flex or grid group wraps at 10,000 points at most, the limit of every other length there. Its box was
+  wider where its group gave it more: for a word of thousands of letters, or a `width` in percent of a very wide group.
+  It is told in `overflow` and `off_slide` as before.
+
+- Bullets and numbers stand where PowerPoint for Windows draws them. In centred and right-aligned text the bullet stands beside the
+  text, not at the left of the box, and a number wider than its indent no longer runs into its text: the text begins after it,
+  so its lines can break elsewhere. `check`, `fit_height` and measuring count with this too. Picture bullets have PowerPoint's size and
+  keep their picture's proportions. Text centred across its box moves together with its bullets, and spaces at the end of a full line
+  no longer add an empty one. Word documents look the same as before.
+
+- Text stands at the height PowerPoint for Windows gives it in every face. Consolas, Candara, Corbel,
+  Constantia, Gabriola, Poppins and about a hundred others stood up to 0.18 em too high or too low;
+  Calibri, Arial, Open Sans, Aptos and Times New Roman do not move. The height a text needs is
+  the same as before. Line spacing in Courier New, Papyrus and other faces that stand high in
+  their line follows PowerPoint too. A font of your own (`font_dirs`) stands as its
+  file says for Windows, and a picture bullet beside Arial stands where it should.
+
 ## 0.13.27 -- v2026.12.30.1
 
 ### Added

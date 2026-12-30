@@ -81,6 +81,8 @@
 # table to an end, draws a line below a merged cell whole and names the characters a font lacks.
 # v2026.12.30.1: pptx-agent makes columns as wide as their text, tells a table too tall with the call that
 # fits it, and gives text that does not wrap a line for each break.
+# v2026.12.30.2: pptx-agent breaks a long chart title and starts its plot under it, puts a centred text's bullet
+# beside it, and stands a line in its face as Windows does.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1860,6 +1862,67 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert abs(three - 3 * one) < 0.2, (one, three)
 print("  columns ok: a term stays on its line and the first column takes the rest, a table too tall told with the call that",
       "ends it on the slide, three lines where text does not wrap")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: a long chart title breaks and moves its plot down, a centred bullet stands beside its text, a line in a
+# face stands as Windows reads it (v2026.12.30.2)
+import re, sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.liveview import FeedClient
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-titles.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, dict(doc=doc, **arguments))
+        assert reply.ok, reply.to_json()
+        return reply.to_json()
+    layout = next(l["name"] for l in call("describe")["data"]["layouts"] if l["name"] == "Title Only")
+    def drawn(add):
+        slide = call("ppt_add_slide", layout=layout)["created"][0]
+        add(slide)
+        view = FeedClient()
+        view.update(session, doc)
+        return view.svg(view.slides[-1])
+    def places(svg):
+        """Each drawn text's words, with the first letter's place across and its baseline, px, in its shape."""
+        found = {}
+        for part in svg.split("<text ")[1:]:
+            part = part.split("</text>")[0]
+            down = float(re.search(r'\by="([-\d.]+)"', part)[1])
+            group = re.findall(r"translate\(([-\d.]+), ([-\d.]+)\)", svg[:svg.index(part)])[-1]
+            words = "".join(re.findall(r"<tspan[^>]*>([^<]*)<", part))
+            for span in re.findall(r"<tspan([^>]*)>([^<]*)<", part):
+                down += float((re.search(r'\bdy="([-\d.]+)"', span[0]) or [0, 0])[1])
+                across = re.search(r'\bx="([-\d.]+)', span[0])
+                found.setdefault(span[1], (float(group[0]) + float(across[1] if across else 0), float(group[1]) + down))
+        return found
+    long = "Barges on the old canal carried more gravel in spring than in any season before the new lock was opened"
+    def chart(title):
+        return places(drawn(lambda slide: call("edit_chart", target=slide, action="add", chart_type="column", text=title,
+                                               categories=["Spring", "Summer"], data=[{"name": "Barges", "values": [5, 3]}],
+                                               box={"x": 40, "y": 120, "w": 450, "h": 252})))
+    short, tall = chart("Barges by season"), chart(long)
+    lines = [words for words in tall if len(words) > 12 and words in long]
+    assert len(lines) > 1 and " ".join(lines) == long, tall
+    # (the plot, its foot where it was, starts lower by the lines more)
+    assert tall["0"][1] == short["0"][1] and max(tall.values(), key=lambda at: -at[1])[1] == short["Barges by season"][1], (short, tall)
+    top = lambda chart: min(at[1] for words, at in chart.items() if words.isdigit())
+    assert top(tall) > top(short) + 15 * (len(lines) - 1), (short, tall)
+    box = {"preset": "textbox", "box": {"x": 40, "y": 130, "w": 400, "h": 60}}
+    def text(run, **look):
+        paragraph = {**look, "runs": [{"text": "Van keys", **run}]}
+        return places(drawn(lambda slide: call("ppt_add_shape", slide=slide, items=[{**box, "paragraphs": [paragraph]}])))
+    centred = text({"size": 20}, align="center", bullet="bullet")
+    letters, mark = centred.pop("Van keys"), next(at for words, at in centred.items() if len(words) == 1)
+    assert 0 < letters[0] - mark[0] < 60 and mark[0] > 100, (letters, mark)
+    high = {font: text({"size": 40, "font": font})["Van keys"][1] * 0.75 for font in ("Arial", "Consolas")}
+    # (the paragraph's end, in the theme's face, counts too; by the faces' hhea metrics it was 1.4)
+    assert abs(high["Arial"] - high["Consolas"] - 0.25) < 0.15, high
+print(f"  titles ok: a long chart title in {len(lines)} lines with its plot under them, a centred text's bullet beside it, Consolas",
+      "as high in its line as on Windows")
 PY
   fi
 done
