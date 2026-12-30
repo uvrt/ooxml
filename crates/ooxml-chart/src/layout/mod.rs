@@ -42,7 +42,7 @@ mod ticks_tests;
 
 pub use builder::{chart_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};
-pub use office::{has_chart_style, office_2007, stated_text_size, title_defaults};
+pub use office::{has_chart_style, office_2007, stated_text_size, style_number, title_defaults};
 
 use crate::model::{flat_chart_kind, Chart, Plot};
 use consts::{ACCENT_KEYS, DRAWABLE_CHART_KINDS};

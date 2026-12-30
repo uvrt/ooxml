@@ -32,6 +32,7 @@ cfg_select! {
         mod slides_cell_icons;
         mod slides_centred;
         mod slides_chart_labels;
+        mod slides_chart_lines;
         mod slides_chart_scale;
         mod slides_checked;
         mod slides_contrast_charts;

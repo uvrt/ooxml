@@ -3,6 +3,8 @@
 //! fills and outlines resolved through an unthemed colour context.
 #![no_main]
 
+mod theme_line;
+
 use libfuzzer_sys::fuzz_target;
 use ooxml_chart::layout::{chart_text_body, drawable_plots, lay_out, ChartInput, ChartStyle, Resolve};
 use ooxml_chart::rules::{POWERPOINT, WORD};
@@ -64,6 +66,7 @@ fuzz_target!(|data: &[u8]| {
             font_family_ea: Some("MS Gothic".into()),
             office_2007: false,
             line_colour: None,
+            first_line: theme_line::first_line(data),
         };
         let input = ChartInput {
             chart: &chart,

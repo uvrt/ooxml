@@ -4,7 +4,8 @@
 //! of-pies ([`polar`]), radars ([`radar`]), cartesian charts ([`cartesian`]), scatter and bubble
 //! charts ([`scatter`]), marks, gridlines and axes ([`marks`]), the 3-D scene ([`scene`]),
 //! labels ([`labels`], a bar's place [`bar_labels`]), names along an axis ([`names`]), the legend
-//! ([`legend`]) and the primitives every part draws with ([`primitives`]).
+//! ([`legend`]), the widths of lines that state none ([`widths`]) and the primitives every part
+//! draws with ([`primitives`]).
 //!
 //! A combination chart draws each of its plots as a *group*: the same builder with that
 //! plot and its own per-plot state swapped in ([`GroupState`], [`Builder::in_group`]), the
@@ -30,6 +31,7 @@ mod scatter;
 mod scene;
 mod second;
 mod series;
+mod widths;
 mod words;
 
 pub use crowded::Crowded;
@@ -83,6 +85,9 @@ pub struct ChartStyle {
     pub office_2007: bool,
     /// The axis, tick and gridline colour where none is stated.
     pub line_colour: Option<String>,
+    /// How wide the first line of the theme's `a:lnStyleLst` is, EMU; `None` where it states no
+    /// width. (Read where the rules take a line's width from the theme.)
+    pub first_line: Option<f64>,
 }
 
 /// One chart to lay out.
