@@ -122,6 +122,9 @@ pub struct OfficeFace {
     pub descender: i32,
     /// The Office face's line gap, font units, where it was measured.
     pub line_gap: Option<i32>,
+    /// How far it reaches up and down as Windows reads it, font units, where it was read from a
+    /// file that says so ([`crate::reach::of_file`]).
+    pub(crate) reach: Option<(u32, u32)>,
     /// Whether the face is a variable one.
     pub variable: bool,
     /// Each cut's rows, in [`Cut`]'s order; a cut with no advances has none of its own.
@@ -208,6 +211,16 @@ impl Cut {
 }
 
 impl OfficeFace {
+    /// How far it reaches above its baseline and below it, in ems: as its file says for Windows,
+    /// else its `hhea` ascender and descender.
+    #[must_use]
+    pub fn reaches(&self) -> (f64, f64) {
+        let own = (self.ascender.unsigned_abs(), self.descender.unsigned_abs());
+        let (up, down) = self.reach.unwrap_or(own);
+        let em = f64::from(self.units_per_em);
+        (f64::from(up) / em, f64::from(down) / em)
+    }
+
     /// The rows of `cut`.
     pub(crate) fn rows(&self, cut: Cut) -> &CutRows {
         let [upright, bold, italic, bold_italic] = &self.cuts;

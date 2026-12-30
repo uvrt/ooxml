@@ -16,6 +16,7 @@ use crate::cmap::read_cmap_ranked;
 use crate::gpos::PairKerning;
 use crate::kern::read_legacy_kern;
 use crate::office::{CharPairs, Cut, CutRows, GlyphKerning, KernClasses, OfficeFace};
+use crate::reach::of_file;
 use crate::recorded::recorded_face;
 use crate::symbols::code_of;
 use crate::FontError;
@@ -93,6 +94,8 @@ struct Read {
     gpos: Option<Vec<u8>>,
     line_gap: i16,
     variable: bool,
+    /// How far it reaches as Windows reads it ([`crate::reach::of_file`]).
+    reach: Option<(u32, u32)>,
 }
 
 /// A variable face's advances at a weight: its `HVAR` table and the weight's coordinates.
@@ -180,6 +183,7 @@ fn read(data: &[u8], at: usize, weight: Option<u16>, reading: Reading) -> Result
             .flatten(),
         line_gap,
         variable: t.contains_key(b"fvar"),
+        reach: t.get(b"OS/2").and_then(|o| of_file(o, t.contains_key(b"fvar"))),
     })
 }
 
@@ -339,6 +343,7 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
         descender: i32::from(face.descender),
         line_gap: (reading != Reading::InPlace).then_some(i32::from(face.line_gap)),
         variable: face.variable,
+        reach: face.reach,
         ..OfficeFace::default()
     };
     *out.rows_mut(Cut::Upright) = cut_rows(&face, face.units_per_em, reading);

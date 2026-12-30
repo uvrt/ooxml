@@ -529,7 +529,10 @@ impl DrawingMeasure for TableMeasurer {
 
     fn reach(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
         let known = faces.latin.and_then(|family| self.office.reach(family));
-        known.or_else(|| self.em_box(faces))
+        known.or_else(|| {
+            let answer = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian))?;
+            Some(answer.table()?.reaches())
+        })
     }
 
     fn line_box(&self, text: &str, faces: Faces<'_>) -> Option<f64> {
