@@ -17,7 +17,7 @@ use ooxml_schema::orders::local::{SHAPE, TEXT_BODY};
 use ooxml_slides::new_parts::{a, default_language, p};
 use ooxml_slides::LedgerKey;
 use ooxml_slides_layout::fields::{
-    date_format_index, format_date, table_language, Clock, DATE_FORMATS, DEFAULT_LANGUAGE,
+    date_format, date_format_index, format_date, table_language, Clock, DEFAULT_LANGUAGE,
 };
 use ooxml_tools::{Done, ToolError};
 use ooxml_xml::owned::Owned;
@@ -337,13 +337,7 @@ impl Writing {
         let key = table_language(language)
             .or_else(|| table_language(Some(&self.fallback)))
             .unwrap_or(DEFAULT_LANGUAGE);
-        let pattern = DATE_FORMATS
-            .iter()
-            .find(|(k, _)| *k == key)
-            .and_then(|(_, formats)| formats.get(index - 1))
-            .copied()
-            .unwrap_or("M/d/yy");
-        format_date(&self.today, pattern, key)
+        format_date(&self.today, date_format(index, key), key)
     }
 }
 

@@ -193,8 +193,8 @@ pub struct ResolvedRun {
     pub text: String,
     /// `a:fld@type`.
     pub field_type: Option<String>,
-    /// Its language (`a:rPr@lang`, else the first its defaults state): what a date field is
-    /// formatted in.
+    /// The language it states itself (`a:rPr@lang`): what a date field is formatted in. One its
+    /// defaults state counts for nothing there, as in PowerPoint for Windows.
     pub lang: Option<String>,
     /// Its properties.
     pub properties: drawable::RunProperties,
@@ -432,11 +432,7 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
                 ResolvedRun {
                     text: r.text.clone(),
                     field_type: r.field_type.clone(),
-                    lang: r
-                        .properties
-                        .as_ref()
-                        .and_then(|p| p.lang.clone())
-                        .or_else(|| defaults.iter().find_map(|(p, ..)| p.and_then(|p| p.lang.clone()))),
+                    lang: r.properties.as_ref().and_then(|p| p.lang.clone()),
                     stated_colour: r
                         .properties
                         .as_ref()

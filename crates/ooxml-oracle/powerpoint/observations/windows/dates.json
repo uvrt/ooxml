@@ -1,0 +1,267 @@
+{
+ "_about": "What PowerPoint for Windows writes in a date field (decision dates-as-windows-2026-12-30). A made-up deck, a slide a language, a text box a type, each field's cached text 'CACHED'; saved as PDF and its text read. 'at': the machine's clock (en-US, Romance Standard Time). 'cases': other cached texts, spellings and languages; the last states its language in the box's list style alone, and is written as en-US. A type 14 drew '14' and is not followed. 'windows_data': the language's own short date, times and short month names in the same Windows (.NET CultureInfo without the user's changes), its patterns: d and dd, M and MM cannot be told apart in what was drawn on that day, nor hours after noon.",
+ "decision": "dates-as-windows-2026-12-30",
+ "powerpoint": "2612 (16.0.20625)",
+ "platform": "Windows 11",
+ "date": "2026-12-30",
+ "languages": {
+  "en-US": {
+   "at": "2026-12-30T07:48:30",
+   "drawn": {
+    "datetime": "12/30/2026",
+    "datetime1": "12/30/2026",
+    "datetime2": "Wednesday, December 30, 2026",
+    "datetime3": "30 December 2026",
+    "datetime4": "December 30, 2026",
+    "datetime5": "30-Dec-26",
+    "datetime6": "December 26",
+    "datetime7": "Dec-26",
+    "datetime8": "12/30/2026 7:48 AM",
+    "datetime9": "12/30/2026 7:48:30 AM",
+    "datetime10": "07:48",
+    "datetime11": "07:48:30",
+    "datetime12": "7:48 AM",
+    "datetime13": "7:48:30 AM",
+    "datetimeFigureOut": "12/30/2026"
+   },
+   "windows_data": {
+    "short_date": "M/d/yyyy",
+    "short_time": "h:mm tt",
+    "long_time": "h:mm:ss tt",
+    "short_months": [
+     "Jan",
+     "Feb",
+     "Mar",
+     "Apr",
+     "May",
+     "Jun",
+     "Jul",
+     "Aug",
+     "Sep",
+     "Oct",
+     "Nov",
+     "Dec"
+    ]
+   }
+  },
+  "en-GB": {
+   "at": "2026-12-30T07:48:31",
+   "drawn": {
+    "datetime": "30/12/2026",
+    "datetime1": "30/12/2026",
+    "datetime2": "Wednesday, 30 December 2026",
+    "datetime3": "30 December, 2026",
+    "datetime4": "30 December 2026",
+    "datetime5": "30-Dec-26",
+    "datetime6": "December 26",
+    "datetime7": "Dec-26",
+    "datetime8": "30/12/2026 07:48",
+    "datetime9": "30/12/2026 07:48:31",
+    "datetime10": "07:48",
+    "datetime11": "07:48:31",
+    "datetime12": "7:48 AM",
+    "datetime13": "7:48:31 AM",
+    "datetimeFigureOut": "30/12/2026"
+   },
+   "windows_data": {
+    "short_date": "dd/MM/yyyy",
+    "short_time": "HH:mm",
+    "long_time": "HH:mm:ss",
+    "short_months": [
+     "Jan",
+     "Feb",
+     "Mar",
+     "Apr",
+     "May",
+     "Jun",
+     "Jul",
+     "Aug",
+     "Sep",
+     "Oct",
+     "Nov",
+     "Dec"
+    ]
+   }
+  },
+  "nl-NL": {
+   "at": "2026-12-30T07:48:31",
+   "drawn": {
+    "datetime": "30-12-2026",
+    "datetime1": "30-12-2026",
+    "datetime2": "woensdag 30 december 2026",
+    "datetime3": "30/12/26",
+    "datetime4": "30 december 2026",
+    "datetime5": "30-dec-26",
+    "datetime6": "december ’26",
+    "datetime7": "dec-26",
+    "datetime8": "30-12-2026 07:48",
+    "datetime9": "30-12-2026 07:48:31",
+    "datetime10": "07:48",
+    "datetime11": "07:48:31",
+    "datetime12": "7:48",
+    "datetime13": "7:48:31",
+    "datetimeFigureOut": "30-12-2026"
+   },
+   "windows_data": {
+    "short_date": "d-M-yyyy",
+    "short_time": "HH:mm",
+    "long_time": "HH:mm:ss",
+    "short_months": [
+     "jan",
+     "feb",
+     "mrt",
+     "apr",
+     "mei",
+     "jun",
+     "jul",
+     "aug",
+     "sep",
+     "okt",
+     "nov",
+     "dec"
+    ]
+   }
+  },
+  "de-DE": {
+   "at": "2026-12-30T07:48:31",
+   "drawn": {
+    "datetime": "30.12.2026",
+    "datetime1": "30.12.2026",
+    "datetime2": "Mittwoch, 30. Dezember 2026",
+    "datetime3": "30/12/26",
+    "datetime4": "30. Dezember 2026",
+    "datetime5": "26-12-30",
+    "datetime6": "Dezember 26",
+    "datetime7": "Dez-26",
+    "datetime8": "30.12.2026 07:48",
+    "datetime9": "30.12.2026 07:48:31",
+    "datetime10": "07:48",
+    "datetime11": "07:48:31",
+    "datetime12": "7:48",
+    "datetime13": "7:48:31",
+    "datetimeFigureOut": "30.12.2026"
+   },
+   "windows_data": {
+    "short_date": "dd.MM.yyyy",
+    "short_time": "HH:mm",
+    "long_time": "HH:mm:ss",
+    "short_months": [
+     "Jan",
+     "Feb",
+     "Mrz",
+     "Apr",
+     "Mai",
+     "Jun",
+     "Jul",
+     "Aug",
+     "Sep",
+     "Okt",
+     "Nov",
+     "Dez"
+    ]
+   }
+  },
+  "fr-FR": {
+   "at": "2026-12-30T07:48:31",
+   "drawn": {
+    "datetime": "30/12/2026",
+    "datetime1": "30/12/2026",
+    "datetime2": "mercredi 30 décembre 2026",
+    "datetime3": "30.12.26",
+    "datetime4": "30 décembre 2026",
+    "datetime5": "30-déc.-26",
+    "datetime6": "décembre 26",
+    "datetime7": "déc.-26",
+    "datetime8": "30/12/2026 07:48",
+    "datetime9": "30/12/2026 07:48:31",
+    "datetime10": "07:48",
+    "datetime11": "07:48:31",
+    "datetime12": "7:48",
+    "datetime13": "7:48:31",
+    "datetimeFigureOut": "30/12/2026"
+   },
+   "windows_data": {
+    "short_date": "dd/MM/yyyy",
+    "short_time": "HH:mm",
+    "long_time": "HH:mm:ss",
+    "short_months": [
+     "janv.",
+     "févr.",
+     "mars",
+     "avr.",
+     "mai",
+     "juin",
+     "juil.",
+     "août",
+     "sept.",
+     "oct.",
+     "nov.",
+     "déc."
+    ]
+   }
+  }
+ },
+ "cases": [
+  {
+   "type": "datetime1",
+   "lang": "en-US",
+   "cached": "3/4/2019",
+   "drawn": "12/30/2026"
+  },
+  {
+   "type": "datetimeFigureOut",
+   "lang": "en-US",
+   "cached": "3/4/2019",
+   "drawn": "12/30/2026"
+  },
+  {
+   "type": "datetime1",
+   "lang": "en-US",
+   "cached": "",
+   "drawn": "12/30/2026"
+  },
+  {
+   "type": "datetime2",
+   "lang": "en-US",
+   "cached": null,
+   "drawn": "Wednesday, December 30, 2026"
+  },
+  {
+   "type": "DateTime1",
+   "lang": "en-US",
+   "cached": "CACHED",
+   "drawn": "CACHED"
+  },
+  {
+   "type": "nosuch",
+   "lang": "en-US",
+   "cached": "CACHED",
+   "drawn": "CACHED"
+  },
+  {
+   "type": "datetime1",
+   "lang": "nl",
+   "cached": "CACHED",
+   "drawn": "30-12-2026"
+  },
+  {
+   "type": "datetime1",
+   "lang": "nl-nl",
+   "cached": "CACHED",
+   "drawn": "30-12-2026"
+  },
+  {
+   "type": "datetime1",
+   "lang": "en_US",
+   "cached": "CACHED",
+   "drawn": "12/30/2026"
+  },
+  {
+   "type": "datetime1",
+   "lang": null,
+   "cached": "CACHED",
+   "drawn": "12/30/2026",
+   "list_style_lang": "nl-NL"
+  }
+ ]
+}
