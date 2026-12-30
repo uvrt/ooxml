@@ -17,7 +17,9 @@ use crate::layout::sources::{
 use crate::layout::text::font_box;
 use crate::layout::three_d::Rect;
 use crate::layout::title_lines::{fill_title, Filled, Room, TitleLine};
+use crate::model::Placed;
 use crate::rules::{AutoTitleRule, TitleRule};
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Element, Geometry, Shape, TextBody, Transform};
 use ooxml_drawingml::text::TextBody as SourceBody;
 use std::sync::Arc;
@@ -191,8 +193,14 @@ impl<'a> Builder<'a> {
             return;
         }
         let frame = self.frame;
-        let top = frame.top + TITLE_BOX_TOP_PT + TITLE_BOX_EDGE_PT;
-        let middle = frame.left + frame.width() / 2.0;
+        let (across, down) = self.chart.title_place;
+        let (wide, high) = (
+            title.width + 2.0 * TITLE_BOX_SIDE_PT,
+            title.height + 2.0 * TITLE_BOX_EDGE_PT,
+        );
+        let left = placed(across, (frame.width() - wide) / 2.0, frame.width(), wide);
+        let top = frame.top + placed(down, TITLE_BOX_TOP_PT, frame.height(), high) + TITLE_BOX_EDGE_PT;
+        let middle = frame.left + left + wide / 2.0;
         for TitleLine { body, box_, baseline } in &title.lines {
             let (left, width, baseline) = match self.rules.title {
                 TitleRule::Pitch => {
@@ -372,6 +380,17 @@ fn title_room(long: f64, high: f64) -> Room {
         width: TITLE_BOX_WIDTH * long - 2.0 * TITLE_BOX_SIDE_PT,
         height: high - 2.0 * TITLE_BOX_EDGE_PT,
     }
+}
+
+/// Where a box `length` long starts along a side of the chart: at `automatic`, or where it is put,
+/// inside the side.
+fn placed(put: Option<Placed>, automatic: f64, side: f64, length: f64) -> f64 {
+    let start = match put {
+        None => return automatic,
+        Some(Placed::At(part)) => part * side,
+        Some(Placed::By(part)) => automatic + part * side,
+    };
+    py_max(py_min(start, side - length), 0.0)
 }
 
 fn centred(body: &TextBody) -> bool {

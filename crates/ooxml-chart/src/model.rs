@@ -476,6 +476,15 @@ pub struct ManualLayout {
     pub bottom: f64,
 }
 
+/// Where a title put by hand stands along one side of the chart, a fraction of that side.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Placed {
+    /// Its edge, from the chart's.
+    At(f64),
+    /// How far it is moved from its automatic place.
+    By(f64),
+}
+
 /// A whole `c:chartSpace`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Chart {
@@ -491,6 +500,8 @@ pub struct Chart {
     pub title_stated: bool,
     /// Whether the title stands over the plot (`c:title/c:overlay`).
     pub title_overlay: bool,
+    /// Where the title is put by hand (`c:title/c:layout/c:manualLayout`), across and down.
+    pub title_place: (Option<Placed>, Option<Placed>),
     /// Whether `c:autoTitleDeleted` is stated.
     pub auto_title_deleted_stated: bool,
     /// `c:legend`.

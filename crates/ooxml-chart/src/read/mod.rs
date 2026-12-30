@@ -13,8 +13,8 @@
 pub(crate) mod cache;
 
 use crate::model::{
-    Axis, Chart, ChartText, DataLabels, DataPoint, ErrorBars, Legend, Lines, ManualLayout, Marker, Plot, Series,
-    UpDownBars, View3D, AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
+    Axis, Chart, ChartText, DataLabels, DataPoint, ErrorBars, Legend, Lines, ManualLayout, Marker, Placed, Plot,
+    Series, UpDownBars, View3D, AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
 };
 use ooxml_drawingml::read::fill::{fill, line};
 use ooxml_drawingml::read::text::text_body;
@@ -124,6 +124,7 @@ pub fn chart_space(root: &Element) -> Option<Chart> {
         title: title.and_then(|t| text(Some(t.element()))),
         auto_title_deleted: flag(el(chart.auto_title_deleted()), false),
         title_stated: title.is_some(),
+        title_place: title.map_or((None, None), |t| title_place(t.element())),
         title_overlay: title.is_some_and(|t| flag(el(t.overlay()), false)),
         auto_title_deleted_stated: chart.auto_title_deleted().is_some(),
         legend: chart.legend().map(legend),
@@ -171,6 +172,21 @@ fn manual_layout(owner: &Element) -> Option<ManualLayout> {
         right: if edge("wMode") { width } else { left + width },
         bottom: if edge("hMode") { height } else { top + height },
     })
+}
+
+/// Where a `c:title` is put by hand. (An edge outside the chart is the automatic place, and a width
+/// or height says nothing: `windows/chart-titles.json`.)
+fn title_place(title: &Element) -> (Option<Placed>, Option<Placed>) {
+    let manual = child(title, "layout").and_then(|l| child(l, "manualLayout"));
+    let value = |name: &str| manual.and_then(|m| child(m, name)).and_then(|n| attr(n, "val"));
+    let along = |at: &str, mode: &str| {
+        let number = value(at)?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+        if value(mode) == Some("edge") {
+            return (number >= 0.0).then_some(Placed::At(number));
+        }
+        Some(Placed::By(number))
+    };
+    (along("x", "xMode"), along("y", "yMode"))
 }
 
 fn plot(node: &Element) -> Plot {
