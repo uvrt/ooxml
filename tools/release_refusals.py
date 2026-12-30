@@ -97,6 +97,9 @@ WORD: dict[str, str | None] = {
 SMARTART = ("`ppt_set_text` and `ppt_format_text` on a SmartArt node's text "
             "(`edit_smartart` `set_text` sets it; `replace_text` replaces in it)")
 
+#: The two fitting actions' refusal of a template's table, said once.
+FITTED = "`ppt_edit_table` `fit_rows` and `fit_columns` of a table on a layout or a master"
+
 #: What is refused, by deck form (tools/not-supported/pptx.toml); ``None``: not listed.
 DECK: dict[str, str | None] = {
     "ppt_set_text on SmartArt nodes on a deck": SMARTART,
@@ -107,8 +110,8 @@ DECK: dict[str, str | None] = {
         "or a text it is matched with holds characters newer than Unicode 15.0",
     "ppt_add_table on a * on a deck":
         "`ppt_add_table` on a layout or a master (on a slide it is served)",
-    "ppt_edit_table fit_rows on a layout's or master's table on a deck":
-        "`ppt_edit_table` `fit_rows` of a table on a layout or a master",
+    "ppt_edit_table fit_columns on a layout's or master's table on a deck": FITTED,
+    "ppt_edit_table fit_rows on a layout's or master's table on a deck": FITTED,
     "render without a raster": None,  # pptx-agent's host always hands its raster
     "ppt_add_picture asset without the application's catalogue": None,  # `asset` is offered only with one
     "ppt_add_picture without the session's blobs": None,  # the session always holds them

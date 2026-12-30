@@ -13,7 +13,6 @@ use crate::read::sheet::Frame;
 use crate::shapes::add_picture::anchor_point;
 use crate::shapes::frames::whole;
 use crate::text::{text_address, Found};
-use ooxml_drawingml::tree::Table;
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::table::{column_widths, table_of, Merged, Region};
 use ooxml_slides::{Deck, EMU_PER_POINT};
@@ -58,16 +57,7 @@ impl CellPlaces {
         );
         let path = &index.find(&found.local)?.path;
         let table = table_of(shape_at(tree.root(), path)?)?;
-        let every = |table: &Table| OnlyCells {
-            cells: table
-                .rows
-                .iter()
-                .enumerate()
-                .flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c)))
-                .collect(),
-            rows: Vec::new(),
-        };
-        let (heights, sizes) = measured_table(deck, &text_address(found, None), every, measuring, |laid| {
+        let (heights, sizes) = measured_table(deck, &text_address(found, None), OnlyCells::all, measuring, |laid| {
             let rows = 0..laid.fit.row_heights.len();
             Some((
                 laid.fit.row_heights.clone(),
@@ -195,11 +185,15 @@ pub(crate) fn extent((x0, y0, x1, y1): Rect) -> (f64, f64) {
     ((x1 - x0) / EMU_PER_POINT, (y1 - y0) / EMU_PER_POINT)
 }
 
+/// What is kept free at the sides of a wide cell for an icon with a tile, and for one without, points.
+pub(crate) const TILED: f64 = 1.8;
+pub(crate) const BARE: f64 = 7.2;
+
 /// What is kept free at a cell's sides and at its top and bottom, points: PowerPoint's own margins
 /// for an icon, less in a small cell; a tile may use these, but does not touch the edge.
 pub(crate) fn margins(cell: Rect, tiled: bool) -> (f64, f64) {
     let (w, h) = extent(cell);
-    let (across, down): (f64, f64) = if tiled { (1.8, 1.8) } else { (7.2, 3.6) };
+    let (across, down): (f64, f64) = if tiled { (TILED, 1.8) } else { (BARE, 3.6) };
     (across.min(w / 8.0), down.min(h / 8.0))
 }
 
