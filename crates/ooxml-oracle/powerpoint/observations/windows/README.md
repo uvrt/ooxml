@@ -7,3 +7,5 @@
 The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 551 of the 572 shapes are drawn in the face, size and colour they have on the Mac. The other 21 are titles, read as 44.1 pt for 44; the face and colour are the Mac's.
 
 `breaks.json`: read from the PDFs PowerPoint for Windows 2612 (16.0.20625) saved of made-up decks (30 December 2026); `breaks.pptx` holds the boxes of its `boxes`. Its `_about` says how. The PDFs are not committed.
+
+`bullets.json`: read from the PDFs PowerPoint for Windows 2612 (16.0.20625) saved of made-up decks (30 December 2026); `bullets.pptx` holds its boxes. Its `_about` says how. The PDFs are not committed.
