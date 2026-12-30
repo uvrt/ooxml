@@ -39,6 +39,20 @@ use ooxml_slides::table::{Merged, Region as Area};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+impl OnlyCells {
+    /// Every cell of `table`, as the deck holds it.
+    #[must_use]
+    pub fn all(table: &tree::Table) -> OnlyCells {
+        let rows = table.rows.iter().enumerate();
+        OnlyCells {
+            cells: rows
+                .flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c)))
+                .collect(),
+            rows: Vec::new(),
+        }
+    }
+}
+
 /// A table style laid onto one cell, under the cell's own formatting.
 #[derive(Debug, Clone, Default)]
 struct CellStyle<'s> {

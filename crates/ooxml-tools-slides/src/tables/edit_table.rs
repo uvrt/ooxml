@@ -10,7 +10,7 @@
 //!
 //! Its look and sizes too: `set_widths` and `set_heights` (each column or row given its size, the frame
 //! following), `fit_rows` (rows set to their text's height, the rows changed listed; with an `end` it is
-//! `super::fit_end`'s), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style`
+//! `super::fit_end`'s, and `fit_columns` is `super::fit_columns`'), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style`
 //! and `set_flags`.
 //!
 //! `set_cells` from a source too (`from`, `super::from`): the block written from a row, the
@@ -22,7 +22,7 @@
 
 use super::add_table::again_without;
 use super::from::{again, block, fits, Block};
-use super::{fit_end, set_frame_extent, style_id, table_in, table_json, with_table};
+use super::{fit_columns, fit_end, set_frame_extent, style_id, table_in, table_json, with_table};
 use crate::args::{EditTable, EditTableAction, EditTableCells};
 use crate::call::DeckCall;
 use crate::checks::room::row_changes;
@@ -56,6 +56,7 @@ const WHERE: &str = "tools-slides:edit_table";
 pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
     let target = match fit_end::tables(args, call) {
         Ok(tables) if fit_end::is_for(args, &tables) => return fit_end::fit_end(args, &tables, call),
+        Ok(tables) if fit_columns::is_for(args) => return fit_columns::fit_columns(args, &tables, call),
         Ok(tables) => tables.into_iter().next().unwrap_or_default(),
         Err(error) => return ToolResult::failed(error),
     };
@@ -642,7 +643,7 @@ impl EditTableEdit<'_> {
         address: &str,
     ) -> Result<Acted, ToolError> {
         let found = self.found;
-        let rows = named_rows(self.args, self.table_size(working)?.0)?;
+        let rows = named(self.args.rows.as_deref(), self.table_size(working)?.0, "row")?;
         if !matches!(found.sheet, Sheet::Slide(_)) {
             return Err(waiting_form(
                 "ppt_edit_table",
@@ -935,23 +936,23 @@ fn cell_of(
 /// At most this many rows listed in a `fit_rows` reply; `rows_left_out` counts the rest.
 const FIT_LISTED: usize = 40;
 
-/// The rows `fit_rows` is given, of a table of `count`: `None` for every row (`[]`, as strict mode fills
-/// it, too).
+/// The `what`s (`row`, `column`) a fitting action is given, of a table of `count`: `None` for every one
+/// (`[]`, as strict mode fills it, too).
 ///
 /// # Errors
-/// A row the table does not have.
-pub(super) fn named_rows(args: &EditTable, count: usize) -> Result<Option<Vec<usize>>, ToolError> {
-    let rows: Vec<usize> = args.rows.iter().flatten().map(|row| index(*row)).collect();
-    if let Some(row) = rows.iter().find(|row| **row >= count) {
-        let last = count.saturating_sub(1);
+/// One the table does not have.
+pub(super) fn named(given: Option<&[i64]>, count: usize, what: &str) -> Result<Option<Vec<usize>>, ToolError> {
+    let named: Vec<usize> = given.unwrap_or_default().iter().map(|at| index(*at)).collect();
+    if let Some(at) = named.iter().find(|at| **at >= count) {
+        let (field, last) = (format!("{what}s"), count.saturating_sub(1));
         return Err(ToolError::refusal(
             Refusal::NotFound,
-            format!("no row {row}; the table has {count} (rows 0-{last})"),
-            WayOut::one(json!({"rows": count})),
+            format!("no {what} {at}; the table has {count} ({field} 0-{last})"),
+            WayOut::one(json!({ field.as_str(): count })),
         )
-        .at("rows"));
+        .at(field));
     }
-    Ok((!rows.is_empty()).then_some(rows))
+    Ok((!named.is_empty()).then_some(named))
 }
 
 /// A frame's stored height (`p:xfrm/a:ext@cy`), EMU; 0 where it states none.

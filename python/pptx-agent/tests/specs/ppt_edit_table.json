@@ -15,6 +15,7 @@
      "split",
      "set_widths",
      "set_heights",
+     "fit_columns",
      "fit_rows",
      "format_cells",
      "set_style",
@@ -91,7 +92,7 @@
     "type": "array"
    },
    "columns": {
-    "description": "format_cells, set_widths: columns from 0. Default all.",
+    "description": "format_cells, set_widths, fit_columns: columns from 0. Default all.",
     "items": {
      "type": "integer"
     },
@@ -166,6 +167,10 @@
    },
    "like": {
     "description": "insert_*: copy this row/column's formatting.",
+    "type": "integer"
+   },
+   "rest": {
+    "description": "fit_columns: column that takes the width left; without it the table gets narrower. fit_rows after it.",
     "type": "integer"
    },
    "rows": {
