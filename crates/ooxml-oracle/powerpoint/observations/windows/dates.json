@@ -1,29 +1,73 @@
 {
- "_about": "What PowerPoint for Windows writes in a date field (decision dates-as-windows-2026-12-30). A made-up deck, a slide a language, a text box a type, each field's cached text 'CACHED'; saved as PDF and its text read. 'at': the machine's clock (en-US, Romance Standard Time). 'cases': other cached texts, spellings and languages; the last states its language in the box's list style alone, and is written as en-US. A type 14 drew '14' and is not followed. 'windows_data': the language's own short date, times and short month names in the same Windows (.NET CultureInfo without the user's changes), its patterns: d and dd, M and MM cannot be told apart in what was drawn on that day, nor hours after noon.",
+ "_about": "What PowerPoint for Windows writes in a date field (decision dates-as-windows-2026-12-30). A made-up deck, a slide a language, a text box a type, each field's cached text 'CACHED'; saved as PDF and its text read, on three days. 'at': the machine's clock (en-US, Romance Standard Time), set for the two in 2027, which show d or dd, M or MM and an hour after noon. 'cases', on the first day: other cached texts, spellings and languages; the last states its language in the box's list style alone, and is written as en-US. A type 14 drew '14' and lang=\"\" the date as 01/05/2027: neither is followed. 'windows_data': the language's own short date, times and short month names in the same Windows (.NET CultureInfo without the user's changes), its patterns; it agrees with all that was drawn.",
  "decision": "dates-as-windows-2026-12-30",
  "powerpoint": "2612 (16.0.20625)",
  "platform": "Windows 11",
  "date": "2026-12-30",
  "languages": {
   "en-US": {
-   "at": "2026-12-30T07:48:30",
-   "drawn": {
-    "datetime": "12/30/2026",
-    "datetime1": "12/30/2026",
-    "datetime2": "Wednesday, December 30, 2026",
-    "datetime3": "30 December 2026",
-    "datetime4": "December 30, 2026",
-    "datetime5": "30-Dec-26",
-    "datetime6": "December 26",
-    "datetime7": "Dec-26",
-    "datetime8": "12/30/2026 7:48 AM",
-    "datetime9": "12/30/2026 7:48:30 AM",
-    "datetime10": "07:48",
-    "datetime11": "07:48:30",
-    "datetime12": "7:48 AM",
-    "datetime13": "7:48:30 AM",
-    "datetimeFigureOut": "12/30/2026"
-   },
+   "days": [
+    {
+     "at": "2026-12-30T07:48:30",
+     "drawn": {
+      "datetime": "12/30/2026",
+      "datetime1": "12/30/2026",
+      "datetime2": "Wednesday, December 30, 2026",
+      "datetime3": "30 December 2026",
+      "datetime4": "December 30, 2026",
+      "datetime5": "30-Dec-26",
+      "datetime6": "December 26",
+      "datetime7": "Dec-26",
+      "datetime8": "12/30/2026 7:48 AM",
+      "datetime9": "12/30/2026 7:48:30 AM",
+      "datetime10": "07:48",
+      "datetime11": "07:48:30",
+      "datetime12": "7:48 AM",
+      "datetime13": "7:48:30 AM",
+      "datetimeFigureOut": "12/30/2026"
+     }
+    },
+    {
+     "at": "2027-01-05T09:05:29",
+     "drawn": {
+      "datetime": "1/5/2027",
+      "datetime1": "1/5/2027",
+      "datetime2": "Tuesday, January 5, 2027",
+      "datetime3": "5 January 2027",
+      "datetime4": "January 5, 2027",
+      "datetime5": "5-Jan-27",
+      "datetime6": "January 27",
+      "datetime7": "Jan-27",
+      "datetime8": "1/5/2027 9:05 AM",
+      "datetime9": "1/5/2027 9:05:29 AM",
+      "datetime10": "09:05",
+      "datetime11": "09:05:29",
+      "datetime12": "9:05 AM",
+      "datetime13": "9:05:29 AM",
+      "datetimeFigureOut": "1/5/2027"
+     }
+    },
+    {
+     "at": "2027-03-05T15:07:19",
+     "drawn": {
+      "datetime": "3/5/2027",
+      "datetime1": "3/5/2027",
+      "datetime2": "Friday, March 5, 2027",
+      "datetime3": "5 March 2027",
+      "datetime4": "March 5, 2027",
+      "datetime5": "5-Mar-27",
+      "datetime6": "March 27",
+      "datetime7": "Mar-27",
+      "datetime8": "3/5/2027 3:07 PM",
+      "datetime9": "3/5/2027 3:07:19 PM",
+      "datetime10": "15:07",
+      "datetime11": "15:07:19",
+      "datetime12": "3:07 PM",
+      "datetime13": "3:07:19 PM",
+      "datetimeFigureOut": "3/5/2027"
+     }
+    }
+   ],
    "windows_data": {
     "short_date": "M/d/yyyy",
     "short_time": "h:mm tt",
@@ -45,24 +89,68 @@
    }
   },
   "en-GB": {
-   "at": "2026-12-30T07:48:31",
-   "drawn": {
-    "datetime": "30/12/2026",
-    "datetime1": "30/12/2026",
-    "datetime2": "Wednesday, 30 December 2026",
-    "datetime3": "30 December, 2026",
-    "datetime4": "30 December 2026",
-    "datetime5": "30-Dec-26",
-    "datetime6": "December 26",
-    "datetime7": "Dec-26",
-    "datetime8": "30/12/2026 07:48",
-    "datetime9": "30/12/2026 07:48:31",
-    "datetime10": "07:48",
-    "datetime11": "07:48:31",
-    "datetime12": "7:48 AM",
-    "datetime13": "7:48:31 AM",
-    "datetimeFigureOut": "30/12/2026"
-   },
+   "days": [
+    {
+     "at": "2026-12-30T07:48:31",
+     "drawn": {
+      "datetime": "30/12/2026",
+      "datetime1": "30/12/2026",
+      "datetime2": "Wednesday, 30 December 2026",
+      "datetime3": "30 December, 2026",
+      "datetime4": "30 December 2026",
+      "datetime5": "30-Dec-26",
+      "datetime6": "December 26",
+      "datetime7": "Dec-26",
+      "datetime8": "30/12/2026 07:48",
+      "datetime9": "30/12/2026 07:48:31",
+      "datetime10": "07:48",
+      "datetime11": "07:48:31",
+      "datetime12": "7:48 AM",
+      "datetime13": "7:48:31 AM",
+      "datetimeFigureOut": "30/12/2026"
+     }
+    },
+    {
+     "at": "2027-01-05T09:05:30",
+     "drawn": {
+      "datetime": "05/01/2027",
+      "datetime1": "05/01/2027",
+      "datetime2": "Tuesday, 05 January 2027",
+      "datetime3": "5 January, 2027",
+      "datetime4": "05 January 2027",
+      "datetime5": "5-Jan-27",
+      "datetime6": "January 27",
+      "datetime7": "Jan-27",
+      "datetime8": "05/01/2027 09:05",
+      "datetime9": "05/01/2027 09:05:30",
+      "datetime10": "09:05",
+      "datetime11": "09:05:30",
+      "datetime12": "9:05 AM",
+      "datetime13": "9:05:30 AM",
+      "datetimeFigureOut": "05/01/2027"
+     }
+    },
+    {
+     "at": "2027-03-05T15:07:19",
+     "drawn": {
+      "datetime": "05/03/2027",
+      "datetime1": "05/03/2027",
+      "datetime2": "Friday, 05 March 2027",
+      "datetime3": "5 March, 2027",
+      "datetime4": "05 March 2027",
+      "datetime5": "5-Mar-27",
+      "datetime6": "March 27",
+      "datetime7": "Mar-27",
+      "datetime8": "05/03/2027 15:07",
+      "datetime9": "05/03/2027 15:07:19",
+      "datetime10": "15:07",
+      "datetime11": "15:07:19",
+      "datetime12": "3:07 PM",
+      "datetime13": "3:07:19 PM",
+      "datetimeFigureOut": "05/03/2027"
+     }
+    }
+   ],
    "windows_data": {
     "short_date": "dd/MM/yyyy",
     "short_time": "HH:mm",
@@ -84,24 +172,68 @@
    }
   },
   "nl-NL": {
-   "at": "2026-12-30T07:48:31",
-   "drawn": {
-    "datetime": "30-12-2026",
-    "datetime1": "30-12-2026",
-    "datetime2": "woensdag 30 december 2026",
-    "datetime3": "30/12/26",
-    "datetime4": "30 december 2026",
-    "datetime5": "30-dec-26",
-    "datetime6": "december ’26",
-    "datetime7": "dec-26",
-    "datetime8": "30-12-2026 07:48",
-    "datetime9": "30-12-2026 07:48:31",
-    "datetime10": "07:48",
-    "datetime11": "07:48:31",
-    "datetime12": "7:48",
-    "datetime13": "7:48:31",
-    "datetimeFigureOut": "30-12-2026"
-   },
+   "days": [
+    {
+     "at": "2026-12-30T07:48:31",
+     "drawn": {
+      "datetime": "30-12-2026",
+      "datetime1": "30-12-2026",
+      "datetime2": "woensdag 30 december 2026",
+      "datetime3": "30/12/26",
+      "datetime4": "30 december 2026",
+      "datetime5": "30-dec-26",
+      "datetime6": "december ’26",
+      "datetime7": "dec-26",
+      "datetime8": "30-12-2026 07:48",
+      "datetime9": "30-12-2026 07:48:31",
+      "datetime10": "07:48",
+      "datetime11": "07:48:31",
+      "datetime12": "7:48",
+      "datetime13": "7:48:31",
+      "datetimeFigureOut": "30-12-2026"
+     }
+    },
+    {
+     "at": "2027-01-05T09:05:30",
+     "drawn": {
+      "datetime": "5-1-2027",
+      "datetime1": "5-1-2027",
+      "datetime2": "dinsdag 5 januari 2027",
+      "datetime3": "5/1/27",
+      "datetime4": "5 januari 2027",
+      "datetime5": "5-jan-27",
+      "datetime6": "januari ’27",
+      "datetime7": "jan-27",
+      "datetime8": "5-1-2027 09:05",
+      "datetime9": "5-1-2027 09:05:30",
+      "datetime10": "09:05",
+      "datetime11": "09:05:30",
+      "datetime12": "9:05",
+      "datetime13": "9:05:30",
+      "datetimeFigureOut": "5-1-2027"
+     }
+    },
+    {
+     "at": "2027-03-05T15:07:20",
+     "drawn": {
+      "datetime": "5-3-2027",
+      "datetime1": "5-3-2027",
+      "datetime2": "vrijdag 5 maart 2027",
+      "datetime3": "5/3/27",
+      "datetime4": "5 maart 2027",
+      "datetime5": "5-mrt-27",
+      "datetime6": "maart ’27",
+      "datetime7": "mrt-27",
+      "datetime8": "5-3-2027 15:07",
+      "datetime9": "5-3-2027 15:07:20",
+      "datetime10": "15:07",
+      "datetime11": "15:07:20",
+      "datetime12": "3:07",
+      "datetime13": "3:07:20",
+      "datetimeFigureOut": "5-3-2027"
+     }
+    }
+   ],
    "windows_data": {
     "short_date": "d-M-yyyy",
     "short_time": "HH:mm",
@@ -123,24 +255,68 @@
    }
   },
   "de-DE": {
-   "at": "2026-12-30T07:48:31",
-   "drawn": {
-    "datetime": "30.12.2026",
-    "datetime1": "30.12.2026",
-    "datetime2": "Mittwoch, 30. Dezember 2026",
-    "datetime3": "30/12/26",
-    "datetime4": "30. Dezember 2026",
-    "datetime5": "26-12-30",
-    "datetime6": "Dezember 26",
-    "datetime7": "Dez-26",
-    "datetime8": "30.12.2026 07:48",
-    "datetime9": "30.12.2026 07:48:31",
-    "datetime10": "07:48",
-    "datetime11": "07:48:31",
-    "datetime12": "7:48",
-    "datetime13": "7:48:31",
-    "datetimeFigureOut": "30.12.2026"
-   },
+   "days": [
+    {
+     "at": "2026-12-30T07:48:31",
+     "drawn": {
+      "datetime": "30.12.2026",
+      "datetime1": "30.12.2026",
+      "datetime2": "Mittwoch, 30. Dezember 2026",
+      "datetime3": "30/12/26",
+      "datetime4": "30. Dezember 2026",
+      "datetime5": "26-12-30",
+      "datetime6": "Dezember 26",
+      "datetime7": "Dez-26",
+      "datetime8": "30.12.2026 07:48",
+      "datetime9": "30.12.2026 07:48:31",
+      "datetime10": "07:48",
+      "datetime11": "07:48:31",
+      "datetime12": "7:48",
+      "datetime13": "7:48:31",
+      "datetimeFigureOut": "30.12.2026"
+     }
+    },
+    {
+     "at": "2027-01-05T09:05:30",
+     "drawn": {
+      "datetime": "05.01.2027",
+      "datetime1": "05.01.2027",
+      "datetime2": "Dienstag, 5. Januar 2027",
+      "datetime3": "05/01/27",
+      "datetime4": "5. Januar 2027",
+      "datetime5": "27-01-05",
+      "datetime6": "Januar 27",
+      "datetime7": "Jan-27",
+      "datetime8": "05.01.2027 09:05",
+      "datetime9": "05.01.2027 09:05:30",
+      "datetime10": "09:05",
+      "datetime11": "09:05:30",
+      "datetime12": "9:05",
+      "datetime13": "9:05:30",
+      "datetimeFigureOut": "05.01.2027"
+     }
+    },
+    {
+     "at": "2027-03-05T15:07:20",
+     "drawn": {
+      "datetime": "05.03.2027",
+      "datetime1": "05.03.2027",
+      "datetime2": "Freitag, 5. März 2027",
+      "datetime3": "05/03/27",
+      "datetime4": "5. März 2027",
+      "datetime5": "27-03-05",
+      "datetime6": "März 27",
+      "datetime7": "Mrz-27",
+      "datetime8": "05.03.2027 15:07",
+      "datetime9": "05.03.2027 15:07:20",
+      "datetime10": "15:07",
+      "datetime11": "15:07:20",
+      "datetime12": "3:07",
+      "datetime13": "3:07:20",
+      "datetimeFigureOut": "05.03.2027"
+     }
+    }
+   ],
    "windows_data": {
     "short_date": "dd.MM.yyyy",
     "short_time": "HH:mm",
@@ -162,24 +338,68 @@
    }
   },
   "fr-FR": {
-   "at": "2026-12-30T07:48:31",
-   "drawn": {
-    "datetime": "30/12/2026",
-    "datetime1": "30/12/2026",
-    "datetime2": "mercredi 30 décembre 2026",
-    "datetime3": "30.12.26",
-    "datetime4": "30 décembre 2026",
-    "datetime5": "30-déc.-26",
-    "datetime6": "décembre 26",
-    "datetime7": "déc.-26",
-    "datetime8": "30/12/2026 07:48",
-    "datetime9": "30/12/2026 07:48:31",
-    "datetime10": "07:48",
-    "datetime11": "07:48:31",
-    "datetime12": "7:48",
-    "datetime13": "7:48:31",
-    "datetimeFigureOut": "30/12/2026"
-   },
+   "days": [
+    {
+     "at": "2026-12-30T07:48:31",
+     "drawn": {
+      "datetime": "30/12/2026",
+      "datetime1": "30/12/2026",
+      "datetime2": "mercredi 30 décembre 2026",
+      "datetime3": "30.12.26",
+      "datetime4": "30 décembre 2026",
+      "datetime5": "30-déc.-26",
+      "datetime6": "décembre 26",
+      "datetime7": "déc.-26",
+      "datetime8": "30/12/2026 07:48",
+      "datetime9": "30/12/2026 07:48:31",
+      "datetime10": "07:48",
+      "datetime11": "07:48:31",
+      "datetime12": "7:48",
+      "datetime13": "7:48:31",
+      "datetimeFigureOut": "30/12/2026"
+     }
+    },
+    {
+     "at": "2027-01-05T09:05:30",
+     "drawn": {
+      "datetime": "05/01/2027",
+      "datetime1": "05/01/2027",
+      "datetime2": "mardi 5 janvier 2027",
+      "datetime3": "05.01.27",
+      "datetime4": "5 janvier 2027",
+      "datetime5": "5-janv.-27",
+      "datetime6": "janvier 27",
+      "datetime7": "janv.-27",
+      "datetime8": "05/01/2027 09:05",
+      "datetime9": "05/01/2027 09:05:30",
+      "datetime10": "09:05",
+      "datetime11": "09:05:30",
+      "datetime12": "9:05",
+      "datetime13": "9:05:30",
+      "datetimeFigureOut": "05/01/2027"
+     }
+    },
+    {
+     "at": "2027-03-05T15:07:20",
+     "drawn": {
+      "datetime": "05/03/2027",
+      "datetime1": "05/03/2027",
+      "datetime2": "vendredi 5 mars 2027",
+      "datetime3": "05.03.27",
+      "datetime4": "5 mars 2027",
+      "datetime5": "5-mars-27",
+      "datetime6": "mars 27",
+      "datetime7": "mars-27",
+      "datetime8": "05/03/2027 15:07",
+      "datetime9": "05/03/2027 15:07:20",
+      "datetime10": "15:07",
+      "datetime11": "15:07:20",
+      "datetime12": "3:07",
+      "datetime13": "3:07:20",
+      "datetimeFigureOut": "05/03/2027"
+     }
+    }
+   ],
    "windows_data": {
     "short_date": "dd/MM/yyyy",
     "short_time": "HH:mm",

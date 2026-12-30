@@ -35,9 +35,9 @@ pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
         "en-GB",
         [
             "dd/MM/yyyy",
-            "EEEE, d MMMM yyyy",
+            "EEEE, dd MMMM yyyy",
             "d MMMM, yyyy",
-            "d MMMM yyyy",
+            "dd MMMM yyyy",
             "d-MMM-yy",
             "MMMM yy",
             "MMM-yy",
@@ -54,7 +54,7 @@ pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
         [
             "d-M-yyyy",
             "EEEE d MMMM yyyy",
-            "dd/MM/yy",
+            "d/M/yy",
             "d MMMM yyyy",
             "d-MMM-yy",
             "MMMM \u{2019}yy",
@@ -513,7 +513,7 @@ mod tests {
             ),
             (
                 "nl-NL",
-                "5-3-2026|5-3-2026|05/03/26|5-mrt-26|mrt-26|5-3-2026 15:04:06|3:04:06",
+                "5-3-2026|5-3-2026|5/3/26|5-mrt-26|mrt-26|5-3-2026 15:04:06|3:04:06",
             ),
             (
                 "de-DE",
@@ -531,6 +531,7 @@ mod tests {
             );
             assert_eq!(written("datetime10", language), "15:04", "{language}");
         }
+        assert_eq!(written("datetime2", "en-GB"), "Thursday, 05 March 2026");
         // a morning hour has two digits in the 24-hour types alone
         assert_eq!(evaluate(Some("datetime11"), "x", Some("en-US"), &at(None)), "09:00:00");
         assert_eq!(

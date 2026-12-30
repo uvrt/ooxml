@@ -45,21 +45,24 @@ fn every_type_in_every_language_reads_as_windows_drew_it() {
     let languages = observed["languages"].as_object().unwrap();
     let mut seen = 0;
     for (language, said) in languages {
-        let at = context(clock(said["at"].as_str().unwrap()));
-        for (kind, drawn) in said["drawn"].as_object().unwrap() {
-            // a day later than the text the file holds, which counts for nothing
-            assert_eq!(
-                evaluate(Some(kind), "29/12/2026", Some(language), &at),
-                drawn.as_str().unwrap(),
-                "{language} {kind}"
-            );
-            seen += 1;
+        for day in said["days"].as_array().unwrap() {
+            let at = context(clock(day["at"].as_str().unwrap()));
+            for (kind, drawn) in day["drawn"].as_object().unwrap() {
+                // another day than the text the file holds, which counts for nothing
+                assert_eq!(
+                    evaluate(Some(kind), "29/12/2026", Some(language), &at),
+                    drawn.as_str().unwrap(),
+                    "{language} {kind} at {}",
+                    day["at"]
+                );
+                seen += 1;
+            }
         }
     }
-    assert_eq!((languages.len(), seen), (5, 75));
+    assert_eq!((languages.len(), seen), (5, 225));
 }
 
-/// What a day like 30 December does not show: Windows' own short date and short month names.
+/// Windows' own short date, and the short names of the months no day was drawn in.
 #[test]
 fn the_short_date_and_the_months_are_windows_own() {
     for (language, said) in observed()["languages"].as_object().unwrap() {
@@ -79,7 +82,7 @@ fn the_short_date_and_the_months_are_windows_own() {
 #[test]
 fn cached_texts_spellings_and_languages_count_as_in_powerpoint() {
     let observed = observed();
-    let now = clock(observed["languages"]["en-US"]["at"].as_str().unwrap());
+    let now = clock(observed["languages"]["en-US"]["days"][0]["at"].as_str().unwrap());
     for case in observed["cases"].as_array().unwrap() {
         let text = |key: &str| case[key].as_str();
         let list = text("list_style_lang").map_or_else(String::new, |lang| {
