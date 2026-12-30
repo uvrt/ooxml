@@ -1651,7 +1651,12 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
             "paragraphs": [{"align": "left", "runs": [{"text": words, "size": 40, "bold": True, "font": "Open Sans"}]}]}])
         return left(call("render", doc=doc, slides=[slide], width=960).images[0].data, 160 / 960)
     alone, arrow, other = drawn("Plan"), drawn("Plan \u2192 delivery"), drawn("Ferry")
-    assert alone == arrow and alone != other, "an arrow changes the letters before it"
+    def apart(one, two):
+        """How many bytes differ by far: none for the same letters a part of a pixel along (a text's letters
+        share what its eighths of a point leave over), over a thousand for another word or typeface."""
+        return sum(abs(a - b) > 64 for row, same in zip(one, two) for a, b in zip(row, same))
+    changed, differs = apart(alone, arrow), apart(alone, other)
+    assert changed == 0 and differs > 1000, f"an arrow changes the letters before it: {changed}, {differs}"
     def told(inner):
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">{inner}</svg>'
         return call("ppt_add_svg", doc=doc, slide=page(), svg=svg).to_json()["checks"].get("collisions", [])
