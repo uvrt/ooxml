@@ -325,11 +325,7 @@ fn rows(fit: &TextFit) -> Vec<Row<'_>> {
             let runs = paragraph.map_or(&[][..], |p| &p.runs);
             let own = segments.iter().filter_map(|s| runs.get(s.run)).map(|r| &r.properties);
             let width = line.drawn_width();
-            let left = match line.anchor {
-                Anchor::Start => line.x,
-                Anchor::Middle => line.x - width / 2.0,
-                Anchor::End => line.x - width,
-            };
+            let left = line.anchor.left(line.x, width);
             out.push(Row {
                 column,
                 runs,

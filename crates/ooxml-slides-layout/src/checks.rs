@@ -21,7 +21,7 @@ use forms::Forms;
 pub use forms::OnTemplate;
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
-use ooxml_drawingml::units::{emu_to_px, px_to_emu};
+use ooxml_drawingml::units::px_to_emu;
 
 /// Below this (EMU, about 0.1 pt) a difference is measurement noise, not a problem.
 pub const TOLERANCE: f64 = 1270.0;
@@ -247,12 +247,7 @@ pub fn fit_facts(fit: &TextFit) -> FitFacts {
             if segments.iter().all(|s| s.text.is_empty()) {
                 continue;
             }
-            let indent = body
-                .paragraphs
-                .get(line.paragraph)
-                .and_then(|p| p.properties.margin_left)
-                .map_or(0.0, emu_to_px);
-            let room = text_width - indent - line.width;
+            let room = text_width - line.start - line.width;
             margin = least(margin, room);
             if line.broken.is_none() {
                 unbroken = least(unbroken, room);

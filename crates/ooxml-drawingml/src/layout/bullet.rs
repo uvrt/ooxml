@@ -1,11 +1,12 @@
 //! Owns: a paragraph's bullet as the layout places it (ooxml-common's `textbody` bullet
 //! functions, its numbering as PowerPoint draws it): its text -- a character, or an automatic
 //! number in its scheme, counted in sequences as PowerPoint counts them ([`Counters`]) --
-//! whether it is a picture, and its size.
+//! whether it is a picture, its size and how it is set ([`bullet_setting`]).
 //!
-//! Must not: choose the face a bullet is drawn in, or draw it (the painter does).
+//! Must not: choose the face that stands in for one the drawing lacks, or draw it (the painter does).
 
-use crate::drawable::{Bullet, ParagraphProperties};
+use crate::drawable::{Bullet, ParagraphProperties, RunProperties};
+use ooxml_text::{Faces, Setting, Style};
 use std::collections::{BTreeMap, HashMap};
 
 /// How automatic numbers are counted and written.
@@ -238,6 +239,33 @@ pub fn bullet_size_pt(props: &ParagraphProperties, text_size: f64) -> f64 {
         return text_size * (percent / 100_000.0);
     }
     text_size
+}
+
+/// How the bullet `text` of a paragraph is set, its text of `text_size` points and beginning with
+/// the run `first`, whose face a bullet takes that has no `buFont` or a theme's (`+mj-lt`, as the
+/// numbers PowerPoint makes have: Windows draws them in the text's face).
+pub fn bullet_setting<'a>(
+    props: &'a ParagraphProperties,
+    text_size: f64,
+    first: &'a RunProperties,
+    text: &str,
+) -> Setting<'a> {
+    // a number of more than one character takes the first run's spacing (text-spacing.json,
+    // bullet-short@600)
+    let several = text.chars().nth(1).is_some();
+    let own = props.bullet_font.as_deref().filter(|face| !face.starts_with('+'));
+    Setting {
+        size: bullet_size_pt(props, text_size),
+        style: Style::REGULAR,
+        faces: Faces {
+            latin: own.or(first.font_family.as_deref()),
+            east_asian: first.font_family_ea.as_deref(),
+            complex: first.font_family_cs.as_deref(),
+            symbol: None,
+        },
+        spacing: if several { first.letter_spacing() } else { 0.0 },
+        advances: first.kern.advances(text_size),
+    }
 }
 
 #[cfg(test)]

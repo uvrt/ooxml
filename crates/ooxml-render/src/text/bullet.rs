@@ -10,13 +10,12 @@ use super::line::{by_face, colour_attrs, leading, letter_spacing, weight_attr};
 use super::symbols::{cells, mapped_symbol_face, tspans};
 use crate::context::Painter;
 use ooxml_drawingml::drawable::{Bullet, ParagraphProperties, RunProperties};
-use ooxml_drawingml::layout::bullet::bullet_size_pt;
+use ooxml_drawingml::layout::bullet::bullet_setting;
 use ooxml_drawingml::layout::{Dy, PictureBullet};
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::font_family_value;
 use ooxml_fonts::symbols::FALLBACK_FAMILIES;
 use ooxml_scene::markup::{Attr, Element, Tag, Value};
-use ooxml_text::{Faces, Setting, Style};
 
 /// A picture bullet's image, the column's first baseline at `y_start`; `None` where the
 /// paragraph's bullet is not a picture.
@@ -52,7 +51,8 @@ pub(super) fn bullet_spans(
     painter: &Painter<'_>,
 ) -> Vec<Element> {
     let mut styles: Vec<Attr> = Vec::new();
-    let size = bullet_size_pt(props, text_size);
+    let set = bullet_setting(props, text_size, first, text);
+    let size = set.size;
     if size != 0.0 {
         styles.push(Attr {
             name: "font-size",
@@ -60,16 +60,9 @@ pub(super) fn bullet_spans(
         });
     }
     // A bullet with no `buFont` is drawn in the first run's face.
-    let own = props.bullet_font.as_deref().or(first.font_family.as_deref());
-    let face = mapped_symbol_face(own, painter);
-    let faces = Faces {
-        latin: own,
-        east_asian: first.font_family_ea.as_deref(),
-        complex: first.font_family_cs.as_deref(),
-        symbol: None,
-    };
+    let face = mapped_symbol_face(set.faces.latin, painter);
     // a symbol another face draws than the one it is measured in, which its own face lacks
-    let (measured_in, stand_in) = match by_face(text, faces, painter).as_slice() {
+    let (measured_in, stand_in) = match by_face(text, set.faces, painter).as_slice() {
         [((fallback, true), _)] => (*fallback, true),
         _ => (None, face.is_some()),
     };
@@ -106,22 +99,11 @@ pub(super) fn bullet_spans(
             value: Value::Word(c.hex.clone()),
         });
     }
-    // a number of more than one character takes the first run's spacing (text-spacing.json,
-    // bullet-short@600)
-    let several = text.chars().nth(1).is_some();
-    let spacing = if several { first.letter_spacing() } else { 0.0 };
-    let set = Setting {
-        size,
-        style: Style::REGULAR,
-        faces,
-        spacing,
-        advances: first.kern.advances(text_size),
-    };
     if stand_in {
         return tspans(&cells(text, &set, None, painter.measurer, face), x, Some(dy), &styles);
     }
-    styles.extend(letter_spacing(spacing));
-    if several && !set.kerned() {
+    styles.extend(letter_spacing(set.spacing));
+    if text.chars().nth(1).is_some() && !set.kerned() {
         unkerned(&mut styles);
     }
     let mut span = Element::open(Tag::Tspan);

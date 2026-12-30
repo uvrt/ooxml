@@ -16,7 +16,7 @@
 use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, TextFit};
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
-use ooxml_drawingml::layout::{Anchor, Column, LaidLine, LineContent, TextLayout};
+use ooxml_drawingml::layout::{Column, LaidLine, LineContent, TextLayout};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
@@ -316,19 +316,10 @@ pub(crate) fn ink(layout: &TextLayout<'_>) -> Option<[Option<Rect>; 2]> {
             above.get_or_insert(line.top() - column.lines.first()?.top());
             below = foot(column.lines.last()?) - foot(line);
         }
-        let margin = body
-            .paragraphs
-            .get(line.paragraph)
-            .and_then(|p| p.properties.margin_left)
-            .map_or(0.0, ooxml_drawingml::units::emu_to_px);
         let width = line.drawn_width();
-        let start = match line.anchor {
-            Anchor::Start => line.x,
-            Anchor::Middle => line.x - width / 2.0,
-            Anchor::End => line.x - width,
-        };
+        let start = line.anchor.left(line.x, width);
         let end = if wraps {
-            start + width.min(text_width - margin)
+            start + width.min(text_width - line.start)
         } else {
             start + width
         };

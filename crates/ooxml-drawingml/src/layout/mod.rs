@@ -15,6 +15,7 @@ pub mod capitals;
 mod centre;
 mod columns;
 pub mod justify;
+mod lead;
 pub mod line_box;
 pub mod metrics;
 pub mod stacked;
@@ -23,20 +24,21 @@ pub mod table;
 use crate::drawable::{BodyProperties, LineShare, Paragraph, RunProperties, TextBody, Transform};
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
-use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
+use bullet::{bullet_size_pt, is_picture, Counters};
 use centre::centre_across;
 use columns::{line_top, shares};
 use justify::alignment;
 pub use justify::{Justify, Spread};
+use lead::{lead, Lead, Stands as BulletStands};
 use line_box::{LineBox, LineBoxes};
 pub use metrics::LineHeights;
 use metrics::{
     default_font_size, default_line_ratio, estimate_height, estimate_height_telling, first_ascent,
     first_line_whitespace, height_of_lines, hyphenated, line_descent, line_font_size, line_height_px,
-    line_natural_height, line_starts, paragraph_descent, paragraph_natural_height, run_properties, setting,
-    shrink_to_fit, size_or, spacing_px, stored_autofit, unwrapped_lines, wrap_paragraph, ParagraphTabs, Wrapping,
+    line_natural_height, paragraph_descent, paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or,
+    spacing_px, stored_autofit, unwrapped_lines, wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
+use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, TabStops, WordBreaks};
 use std::borrow::Cow;
 
 /// What a text body's autofit does when the file is drawn as it stands.
@@ -85,10 +87,9 @@ pub enum WordArtVert {
 pub enum FirstLine {
     /// At the margin, as every other line (0.3.10's).
     Margin,
-    /// Where it has no bullet, at the margin plus the indent (not left of the text box);
-    /// with one, at the margin. PowerPoint's (`powerpoint/observations/
-    /// paragraph-indents.json`): a hanging indent with `buNone` starts the first line in the
-    /// hang, a positive one past the margin.
+    /// Where it has no bullet, at the margin plus the indent (not left of the text box); with
+    /// one, past the bullet, which stands beside its text. PowerPoint's ([`lead`],
+    /// `powerpoint/observations/paragraph-indents.json` and `windows/bullets.json`).
     Indented,
 }
 
@@ -269,6 +270,16 @@ impl Anchor {
             Anchor::End => "end",
         }
     }
+
+    /// The left edge of a line `width` wide that stands on `x`.
+    #[must_use]
+    pub fn left(self, x: f64, width: f64) -> f64 {
+        match self {
+            Anchor::Start => x,
+            Anchor::Middle => x - width / 2.0,
+            Anchor::End => x - width,
+        }
+    }
 }
 
 /// A run's text on a line: the run's index in its paragraph, and the text.
@@ -319,6 +330,8 @@ pub enum LineContent {
 pub struct LaidLine {
     /// The paragraph's index in the body.
     pub paragraph: usize,
+    /// Where its room begins, px from the text area's left: past its margin, indent and bullet.
+    pub start: f64,
     /// Its anchor point, px from the box's left.
     pub x: f64,
     /// How the line stands on it.
@@ -771,15 +784,11 @@ struct Sizes {
 struct Place {
     /// The first line's x.
     first_x: f64,
-    /// The first line's start and the others', px from the text area's left.
-    starts: (f64, f64),
+    lead: Lead,
     /// The first line's [`LaidLine::tab_hang`].
     tab_hang: Option<f64>,
     x: f64,
     anchor: Anchor,
-    bullet_x: f64,
-    widths: LineWidths,
-    bullet: Option<String>,
     picture: bool,
 }
 
@@ -898,18 +907,19 @@ impl Flow<'_> {
 
     fn push(
         &mut self,
-        (index, paragraph): (usize, &Paragraph),
+        index: usize,
         (place, first): (&Place, bool),
         stands: Stands,
-        (content, spread): (LineContent, Option<Spread>),
+        (content, width, spread): (LineContent, f64, Option<Spread>),
     ) {
         self.baseline += stands.dy.value();
-        let width = match &content {
-            LineContent::Blank => 0.0,
-            LineContent::Text { segments, .. } => line_width(paragraph, segments, self.sizes, self.m),
-        };
         self.lines.push(LaidLine {
             paragraph: index,
+            start: if first {
+                place.lead.starts.0
+            } else {
+                place.lead.starts.1
+            },
             x: if first { place.first_x } else { place.x },
             tab_hang: place.tab_hang.filter(|_| first),
             anchor: place.anchor,
@@ -930,38 +940,23 @@ impl Flow<'_> {
     /// Lays one paragraph out; returns its space after.
     fn paragraph(&mut self, index: usize, paragraph: &Paragraph, previous_after: f64, counters: &mut Counters) -> f64 {
         let props = &paragraph.properties;
-        let margin = emu_to_px(props.margin_left.unwrap_or(0.0));
-        let indent = emu_to_px(props.indent.unwrap_or(0.0));
-        let text_start = self.dims.left + margin;
-        let (starts, widths) = line_starts(paragraph, self.text_width, self.rules.first_line);
-        let first_start = starts.0;
+        let sizes = (self.sizes.default, self.sizes.scale);
+        let lead = lead(paragraph, self.text_width, sizes, self.rules, counters, self.m);
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
-        let whitespace_is_text = self.rules.blank_paragraphs == BlankParagraphs::Text;
-        let bullet = if has_text || !whitespace_is_text {
-            bullet_text(props, counters)
-        } else {
-            None
-        };
-        let (x, anchor) = alignment(props.alignment.as_deref(), text_start, widths.rest, &self.dims);
-        let (first_x, _) = alignment(
-            props.alignment.as_deref(),
-            self.dims.left + first_start,
-            widths.first,
-            &self.dims,
-        );
+        let aligned =
+            |start: f64, width: f64| alignment(props.alignment.as_deref(), self.dims.left + start, width, &self.dims);
+        let (x, anchor) = aligned(lead.starts.1, lead.widths.rest);
+        let (first_x, _) = aligned(lead.starts.0, lead.widths.first);
         let tab_hang = (self.rules.tabs == TabAdvance::Stops)
-            .then(|| ParagraphTabs::new(paragraph, starts, self.default_tab).hang())
+            .then(|| ParagraphTabs::new(paragraph, lead.starts, self.default_tab).hang())
             .flatten()
             .map(|hang| self.dims.left + hang);
         let place = Place {
             first_x,
-            starts,
+            lead,
             tab_hang,
             x,
             anchor,
-            bullet_x: text_start + indent,
-            widths,
-            bullet: bullet.filter(|b| !b.is_empty()),
             picture: is_picture(props),
         };
         let m = self.m;
@@ -982,7 +977,7 @@ impl Flow<'_> {
             };
             let gap = previous_after + spacing_px(props.space_before, natural);
             let stands = self.step(natural, own, gap);
-            self.push((index, paragraph), (&place, true), stands, (LineContent::Blank, None));
+            self.push(index, (&place, true), stands, (LineContent::Blank, 0.0, None));
         } else if self.wraps || self.rules.unwrapped == Unwrapped::AtBreaks {
             self.broken_up((index, natural), paragraph, &place, previous_after);
         } else {
@@ -1004,7 +999,7 @@ impl Flow<'_> {
             default_tab: self.default_tab,
         };
         let mut wrapped = if self.wraps {
-            let widths = (place.starts, place.widths);
+            let widths = (place.lead.starts, place.lead.widths);
             wrap_paragraph(paragraph, widths, wrapping, sizes.default * sizes.scale, sizes.scale, m)
         } else {
             unwrapped_lines(paragraph)
@@ -1017,7 +1012,7 @@ impl Flow<'_> {
         }
         let props = &paragraph.properties;
         let tabs = (self.rules.tabs == TabAdvance::Stops)
-            .then(|| ParagraphTabs::new(paragraph, place.starts, self.default_tab));
+            .then(|| ParagraphTabs::new(paragraph, place.lead.starts, self.default_tab));
         let count = wrapped.lines.len();
         let above = self.lines.len();
         for (line_index, segments) in wrapped.lines.into_iter().enumerate() {
@@ -1029,40 +1024,30 @@ impl Flow<'_> {
             };
             let stands = self.step(natural, self.standing(paragraph, &segments, own), gap);
             if segments.is_empty() {
-                self.push(
-                    (index, paragraph),
-                    (place, line_index == 0),
-                    stands,
-                    (LineContent::Blank, None),
-                );
+                let blank = (LineContent::Blank, 0.0, None);
+                self.push(index, (place, line_index == 0), stands, blank);
                 continue;
             }
             let size = line_font_size(segment_properties(paragraph, &segments), sizes.default) * sizes.scale;
-            let bullet = match (line_index, place.bullet.as_ref(), segments.first()) {
-                (0, Some(text), Some(first)) => Some(LaidBullet {
-                    text: text.clone(),
-                    x: place.bullet_x,
-                    text_size: size,
-                    first_run: Some(first.run),
-                }),
-                _ => {
-                    if line_index == 0 && place.picture {
-                        self.picture(index, place.bullet_x, stands.dy, bullet_size_pt(props, size));
-                    }
-                    None
-                }
-            };
             let hyphenated = wrapped.hyphens.contains(&line_index).then(|| hyphenated(&segments));
             let shown = hyphenated.as_deref().unwrap_or(&segments);
+            let width = line_width(paragraph, shown, sizes, m);
+            let bullet = if line_index == 0 {
+                self.bullet(
+                    (index, paragraph),
+                    place,
+                    (width, size, segments.first().map(|s| s.run)),
+                    stands.dy,
+                )
+            } else {
+                None
+            };
             let spread = self.spread(paragraph, place, shown, (line_index, count), tabs.as_ref());
-            self.push(
-                (index, paragraph),
-                (place, line_index == 0),
-                stands,
-                (LineContent::Text { segments, bullet }, spread),
-            );
-            if let (Some(shown), Some(line)) = (hyphenated, self.lines.last_mut()) {
-                (line.hyphen, line.width) = (true, line_width(paragraph, &shown, sizes, m));
+            let hyphen = hyphenated.is_some();
+            let content = LineContent::Text { segments, bullet };
+            self.push(index, (place, line_index == 0), stands, (content, width, spread));
+            if let Some(line) = self.lines.last_mut() {
+                line.hyphen = hyphen;
             }
         }
         for (line, word) in wrapped.broken {
@@ -1087,9 +1072,9 @@ impl Flow<'_> {
             first: line_index == 0,
             last: line_index + 1 == count,
             available: if line_index == 0 {
-                place.widths.first
+                place.lead.widths.first
             } else {
-                place.widths.rest
+                place.lead.widths.rest
             },
         };
         let sizing = justify::Sizing {
@@ -1101,6 +1086,30 @@ impl Flow<'_> {
             return None;
         }
         justify::spread(paragraph, &line, self.rules.justify, stops, sizing, self.m)
+    }
+
+    /// The bullet of a paragraph whose first line's text is `width` px wide and of `size` points,
+    /// from the run `first_run`; a picture is kept with the others, and `None` returned.
+    fn bullet(
+        &mut self,
+        (index, paragraph): (usize, &Paragraph),
+        place: &Place,
+        (width, size, first_run): (f64, f64, Option<usize>),
+        dy: Dy,
+    ) -> Option<LaidBullet> {
+        let x = match place.lead.stands {
+            BulletStands::At(at) => self.dims.left + at,
+            BulletStands::Before(before) => place.anchor.left(place.first_x, width) - before,
+        };
+        if place.picture {
+            self.picture(index, x, dy, bullet_size_pt(&paragraph.properties, size));
+        }
+        place.lead.bullet.as_ref().map(|text| LaidBullet {
+            text: text.clone(),
+            x,
+            text_size: size,
+            first_run,
+        })
     }
 
     fn picture(&mut self, paragraph: usize, x: f64, dy: Dy, size_pt: f64) {
@@ -1130,15 +1139,6 @@ impl Flow<'_> {
             .filter(|s| *s != 0.0)
             .unwrap_or(sizes.default)
             * sizes.scale;
-        let bullet = place.bullet.as_ref().map(|text| LaidBullet {
-            text: text.clone(),
-            x: place.bullet_x,
-            text_size: size,
-            first_run,
-        });
-        if place.picture {
-            self.picture(index, place.bullet_x, stands.dy, bullet_size_pt(props, size));
-        }
         let segments: Vec<Segment> = paragraph
             .runs
             .iter()
@@ -1149,12 +1149,10 @@ impl Flow<'_> {
                 text: r.text.clone(),
             })
             .collect();
-        self.push(
-            (index, paragraph),
-            (place, true),
-            stands,
-            (LineContent::Text { segments, bullet }, None),
-        );
+        let width = line_width(paragraph, &segments, sizes, self.m);
+        let bullet = self.bullet((index, paragraph), place, (width, size, first_run), stands.dy);
+        let content = LineContent::Text { segments, bullet };
+        self.push(index, (place, true), stands, (content, width, None));
     }
 }
 

@@ -7,7 +7,6 @@
 
 use super::OneTable;
 use ooxml_drawingml::drawable::{TextBody, Transform};
-use ooxml_drawingml::layout::metrics::line_starts;
 use ooxml_drawingml::layout::{lay_out, LayoutRules, LineContent};
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
 use ooxml_render::POWERPOINT;
@@ -72,52 +71,47 @@ impl OneTable<'_> {
             word_breaks: WordBreaks::Nowhere,
             ..rules
         };
-        let need = |width: f64, rules| px_to_emu(needed(text, width, rules, self.measure)) / self.scale_across();
-        let insets = emu_to_px(body.margin_left + body.margin_right);
-        let start = |p| {
-            let (first, rest) = line_starts(p, 0.0, rules.first_line).0;
-            first.max(rest)
+        let need = |width: f64, rules| {
+            let (width, start) = needed(text, width, rules, self.measure);
+            (px_to_emu(width) / self.scale_across(), start)
         };
+        let (whole, first) = need(ENDLESS, rules);
+        let margins = text.paragraphs.iter().filter_map(|p| p.properties.margin_left);
+        let start = margins.map(emu_to_px).fold(first, f64::max);
         // a pixel for the text
-        let none = insets + text.paragraphs.iter().map(start).fold(0.0, f64::max) + 1.0;
-        let whole = need(ENDLESS, rules);
-        let least = need(none, rules).min(whole);
+        let none = emu_to_px(body.margin_left + body.margin_right) + start + 1.0;
+        let least = need(none, rules).0.min(whole);
         Some(Across::Text(Widths {
             whole,
             // (a word of several runs is one by the application's rules alone)
-            word: need(none, undivided).max(least).min(whole),
+            word: need(none, undivided).0.max(least).min(whole),
             least,
         }))
     }
 }
 
 /// The width, px, at which every line `text` has in a column of `width` px has room, and every word broken
-/// there is whole.
-fn needed(text: &TextBody, width: f64, rules: LayoutRules, measure: &dyn DrawingMeasure) -> f64 {
+/// there is whole; and how far in the line that starts furthest in does.
+fn needed(text: &TextBody, width: f64, rules: LayoutRules, measure: &dyn DrawingMeasure) -> (f64, f64) {
     let frame = Transform {
         extent_width: px_to_emu(width),
         ..Transform::default()
     };
     let layout = lay_out(text, &frame, rules, measure);
-    let mut widest = 0.0_f64;
+    let (mut widest, mut start) = (0.0_f64, 0.0_f64);
     for column in &layout.columns {
         let d = &column.dims;
-        let mut before = None;
         for line in &column.lines {
-            let first = before.replace(line.paragraph) != Some(line.paragraph);
+            start = start.max(line.start);
             let LineContent::Text { .. } = &line.content else {
                 continue;
             };
-            let Some(paragraph) = text.paragraphs.get(line.paragraph) else {
-                continue;
-            };
-            let room = line_starts(paragraph, d.width - d.left - d.right, rules.first_line).1;
-            let room = if first { room.first } else { room.rest };
+            let room = d.width - d.left - d.right - line.start;
             let over = line.broken.as_ref().map_or(line.width - room, |word| word.over);
             widest = widest.max(d.width + over);
         }
     }
-    widest
+    (widest, start)
 }
 
 #[cfg(test)]

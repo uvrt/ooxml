@@ -5,9 +5,10 @@
 //!
 //! Must not: break lines (it asks the text engine's DrawingML rule set how many there are).
 
+use super::bullet::Counters;
+use super::lead::lead;
 use super::line_box::LineBoxes;
-use super::{segment_properties, Autofit, FirstLine, LaidLine, LayoutRules, LineContent, TabAdvance, Unwrapped};
-use crate::drawable::Bullet;
+use super::{segment_properties, Autofit, LaidLine, LayoutRules, LineContent, TabAdvance, Unwrapped};
 use crate::drawable::{LineShare, Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
@@ -320,33 +321,6 @@ pub(super) fn first_ascent(
     first_baseline_px(first, size, default_ascender_ratio(paragraphs, m), reduction, m)
 }
 
-/// Whether a paragraph has a bullet: a character, an automatic number or a picture.
-pub fn has_bullet(paragraph: &Paragraph) -> bool {
-    match &paragraph.properties.bullet {
-        Some(Bullet::Char(c)) => !c.is_empty(),
-        Some(Bullet::AutoNumber { .. } | Bullet::Picture { .. }) => true,
-        Some(Bullet::None) | None => false,
-    }
-}
-
-/// Where a paragraph's lines start, px from the left of `text_width` (its first line's and
-/// the others'), and the widths they fill, by `rule`.
-pub fn line_starts(paragraph: &Paragraph, text_width: f64, rule: FirstLine) -> ((f64, f64), LineWidths) {
-    let props = &paragraph.properties;
-    let margin = emu_to_px(props.margin_left.unwrap_or(0.0));
-    let first = match rule {
-        FirstLine::Indented if !has_bullet(paragraph) => (margin + emu_to_px(props.indent.unwrap_or(0.0))).max(0.0),
-        FirstLine::Indented | FirstLine::Margin => margin,
-    };
-    (
-        (first, margin),
-        LineWidths {
-            first: text_width - first,
-            rest: text_width - margin,
-        },
-    )
-}
-
 /// How a body's paragraphs wrap: the application's rules and the body's default tab size
 /// (`defTabSz`), px.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -376,7 +350,7 @@ pub struct ParagraphTabs {
 }
 
 impl ParagraphTabs {
-    /// `paragraph`'s, its lines starting at `starts` ([`line_starts`]).
+    /// `paragraph`'s, its first line and the others starting at `starts`.
     pub fn new(paragraph: &Paragraph, starts: (f64, f64), default_tab: f64) -> Self {
         let mut stops: Vec<(f64, bool)> = paragraph
             .properties
@@ -420,7 +394,7 @@ impl TabStops for ParagraphTabs {
 }
 
 /// A paragraph wrapped to `widths` px as `wrapping` wraps it, its lines starting at
-/// `starts` ([`line_starts`]), its runs at `scale` (a run with no size at `scaled_default`):
+/// `starts`, its runs at `scale` (a run with no size at `scaled_default`):
 /// each line's segments, and the words broken by character.
 pub fn wrap_paragraph(
     paragraph: &Paragraph,
@@ -490,6 +464,7 @@ pub fn estimate_height_telling(
     broken: &mut Vec<(usize, BrokenWord)>,
 ) -> f64 {
     let (_, scale) = spacing;
+    let mut counters = Counters::new(wrapping.rules.auto_numbers);
     height_of_lines(paragraphs, default, spacing, m, |index, paragraph, natural| {
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         let boxes = || LineBoxes {
@@ -507,8 +482,15 @@ pub fn estimate_height_telling(
             }];
         }
         let wrapped = if wraps {
-            let starts = line_starts(paragraph, width, wrapping.rules.first_line);
-            wrap_paragraph(paragraph, starts, wrapping, default * scale, scale, m)
+            let lead = lead(paragraph, width, (default, scale), wrapping.rules, &mut counters, m);
+            wrap_paragraph(
+                paragraph,
+                (lead.starts, lead.widths),
+                wrapping,
+                default * scale,
+                scale,
+                m,
+            )
         } else {
             unwrapped_lines(paragraph)
         };

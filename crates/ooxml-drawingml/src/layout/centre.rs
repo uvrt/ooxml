@@ -2,7 +2,7 @@
 //!
 //! Must not: lay a line out, or move the box.
 
-use super::{Anchor, Column, LineContent};
+use super::{Column, LineContent};
 
 /// `column` moved across its box as a block as wide as its widest line, to the middle of its
 /// insets (`anchorCtr`, observations/text-anchorctr-horizontal.json): each line's alignment
@@ -10,11 +10,7 @@ use super::{Anchor, Column, LineContent};
 pub(super) fn centre_across(column: &mut Column) {
     let edges = column.lines.iter().filter(|l| l.width > 0.0).map(|l| {
         let width = l.drawn_width();
-        let left = match l.anchor {
-            Anchor::Start => l.x,
-            Anchor::Middle => l.x - width / 2.0,
-            Anchor::End => l.x - width,
-        };
+        let left = l.anchor.left(l.x, width);
         (left, left + width)
     });
     let (left, right) = edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
