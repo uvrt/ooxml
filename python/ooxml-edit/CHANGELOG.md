@@ -4,6 +4,38 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.12 -- v2026.12.30
+
+### Added
+
+- A tool that is never sent strict may take values by free names, each checked by its place (`eachValue`), a name or in its place the
+  value itself (`orObject`), and a number given as text (`orNumeric`); its arguments are sent in the order they are declared.
+  `ppt_set_text` and `ppt_add_shape` are such tools now (see pptx-agent). TOOLS.md, "Values named once".
+
+### Changed
+
+- `Toolbox.system_prompt` prints a sentence when its tools are there. That is among the tools you send (`tools=` or `groups=`), or
+  else among those the toolbox has. An agent with writing tools alone is no longer told to describe, render, check or save. One line
+  says instead that the document's state is in its task and in the replies. Nothing tells an agent with reading tools alone to change
+  or save. docs/TOOLS.md, "The prompt follows the tools".
+
+  **What stays.** With all the tools the texts for decks and for documents are the same bytes as before. So is the text of a reviewer
+  given by `roles=` alone (`review` without `edit`): it names the calls that would fix its findings.
+
+  **What changes.** The text for `tools=` and `groups=` where some tools are not sent, for a toolbox made of some tools, and for the
+  other role sets where they lack a tool (`roles=["edit"]` has none that reads, and its text says so). A prompt you cache is written to
+  the cache again once.
+
+  **If your model searches for tools**, pass the definitions, not the names: `system_prompt(tools=toolbox.definitions(...))`. Only they
+  say that there is a search, and with names the line about searching is left out.
+- A format's `prompt` may be a `tools.prompts.Fragment`: sentences, each with the tools it needs beside it. `tools.prompts.part` says
+  how to write one, and `fragment_problems` finds what a new one forgot. A plain string is printed as it is, as before. The constant
+  `tools.prompts.READS` is gone: its line is in the shared fragment, `tools.prompts.SHARED`.
+
+- The shared `batch` takes `detail` (`short`, `full`) for decks, whose batches answer short by default (see pptx-agent). Its
+  definition for documents and workbooks is unchanged. `Result.summary`, `created`, `changed`, `removed` and `checks`
+  are the whole reply's in any case; `to_json()`, `to_text()` and `data` are what the model reads. docs/TOOLS.md, "Refs and batches".
+
 ## 0.131.11 -- v2026.12.28.2
 
 ### Changed

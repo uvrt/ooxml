@@ -1,1 +1,0 @@
-- A chart title of several formats keeps them by words when `edit_chart` changes it: bold no longer ends inside a word.

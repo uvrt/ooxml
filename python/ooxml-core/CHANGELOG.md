@@ -3,6 +3,231 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.26 -- v2026.12.30
+
+### Added
+
+- `ppt_arrange` `align` takes a table's cell or row as `to`: `$t/cell2,0` puts a shape in the middle of the cell, `$t/row2` each of several
+  in the middle of the row in its own column, or on the `edge` given. The shape is tied to its cell from then on, as an icon
+  placed by `ppt_add_picture` is: it moves along with the row and goes with it. The reply names the `cells`, and what is
+  `not_tied` (a table, a connector, a placeholder, a member of a group); a warning names shapes the call put on each other in one
+  cell. `to` is a string now.
+- `check`'s `fix` for an icon off its row is that call where it puts the icon right, so one call repairs it and ties it.
+- `ppt_read_slides` `geometry` says of a tied icon which `cell` it is in.
+- Icons stay tied when they are duplicated in one call with their table as separate targets, and `ppt_follow_sample` ties the icons it
+  brings to a copy to the copy's own table and puts them in their rows there.
+
+- The logger `ooxml_core.fonts` warns once about each font file in your folders that cannot be used, and says at level `INFO`, one line per
+  family, which file and version each face comes from.
+
+- An icon placed in a table's cell stays with it: it moves along when a text makes a row taller, when rows or columns are put in, taken
+  out or sized, and when the table moves, whichever tool did it and in the same undo step, and it goes when its row, column or table
+  is deleted. A reply says so in `checks.icons`: `moved_along`, `deleted_with_cell` (also in `removed`), or `let_go` for one that
+  stood outside its cell. An icon moved by hand inside its cell keeps its distance from where the cell puts it. Where a
+  writer changes the theme and icons move along, other writers can no longer undo earlier changes of those tables and icons alone.
+- `check` tells the icons that stand wrong in a table (`icons`), each with the `fix` that ends it: off the place their cell gives
+  them, as when a row grew in PowerPoint; larger than their cell; over its text; or left behind by a deleted row. Pictures placed by
+  their box count only where three alike or more stand in one column. Icons in cells are no longer told as `misaligned`.
+
+- `ppt_add_picture` places several pictures in one call, in `items`, and an icon in a table's cell: `target: "$t/cell2,0"` puts it
+  in the middle of the row as PowerPoint draws it, or where `anchor` says. Without a `size` it is as large as the row's text, the
+  same for all icons of a call. `fill` colours an SVG as it is placed, and `tile` puts a shape behind it; the two are one group, whose
+  members `$name_icon` and `$name_tile` reach. A tiled icon on a card is one call too (`box` and `tile`). The definition shows
+  `items` alone; the arguments of one picture are taken, and answered, as before.
+
+- `check` names the characters the font of a text does not have (`missing_characters`), such as a word joiner (U+2060), a no-break hyphen or an
+  arrow in Open Sans: each once for a font, with the place of the first, how many there are and what PowerPoint does instead, where that is
+  known. East Asian text, emoji and other scripts are one entry each. It is a fact and is not counted as a problem. A changing call tells only a
+  character that shows and should not, such as U+FEFF in Arial or Aptos, which PowerPoint draws as a dot.
+- A `contrast` entry says how many more colors of the same text are too low (`other_colors`), so they can be changed in one go.
+
+- `ppt_set_text` and `ppt_add_shape` take formats named once a call (`styles`) and a symbol or text repeated (`repeat`), and are never
+  sent strict (see pptx-agent).
+
+- `ppt_compare_slides` with `texts: true` tells which texts the copies of a slide still have from it, such as "Three findings in the
+  north depot" on the slide about the south depot. It looks in shapes, groups, table cells, diagrams, charts, alternative texts and
+  speaker notes. You name the copies; the tool knows which slide they were made from, or takes the `reference` you give. The reply lists
+  copies nobody filled, texts left on some copies, and texts that are the same on every copy: those are labels, or texts nobody filled,
+  so read that list. In a made-up run of five copies the whole reply took 276 tokens, where the outlines of those slides take 1,353.
+
+- `ppt_add_svg` makes pictures: `<image href="asset:key" width="24" height="24" fill="var(--accent1)"/>` is an icon of your
+  catalogue, `href="b1"` an image blob. It takes its place in rows, columns and grids like a text or a shape, so a card with
+  an icon and a text is one call and one group. An SVG takes the `fill`'s colour; `preserveAspectRatio`, `opacity`, turned
+  and mirrored groups and `border-radius` are PowerPoint's own crop, transparency, turn and corners. A name that is not there
+  refuses the call with the nearest there are; a web address, a file and `data:` are told and the rest is made.
+  `object-fit:cover` and HTML's `<img src>` are read as well.
+- In `ppt_add_svg`'s reply `edges` judges a text over a photo by the photo's edge.
+
+- `ppt_edit_table`'s `fit_rows` takes `end`, the y on the slide where the table's last row ends:
+  `{"target": "256.7", "action": "fit_rows", "end": 420}`. The header keeps its text's height, the other rows are alike where
+  their texts allow it. Text that does not fit gets smaller by half points, all of it by as much and as little as it must: never
+  below `deck_format(min_text_size=...)` for tables (8 pt without one), and never larger than it was. The reply gives the heights,
+  the end and what became of the text, and where even the smallest is too tall by how much, and which cell to shorten. With
+  `targets`, tables side by side get the same rows and one text size.
+- `check` no longer names rows made alike on purpose in `row_slack`.
+
+- `ppt_read_slides` `geometry` says where a table's rows and columns are on the slide, as drawn: `row_y` and `column_x` in the
+  entry's `table`, points, each with the end of the last.
+
+- `check`, every changing call and a save tell a shape that covers or crosses a text its layout or master draws, such as a table
+  over the copyright line: `{"detail": "text", "shape": "257.2", "other": "L7.5", "area", "other_box": {"x", "y", "w", "h"}}` in
+  `collisions`. `other_box` is where that text is: move or shrink the shape so that it ends before it. The same text under more
+  than three shapes, on one slide or on many, is one entry: `shape` is the first, `also` holds the next and `more` counts the rest.
+  Not told, as meant: a picture or panel that hides the whole text and is about as large as the slide or takes a quarter of it or
+  more from edge to edge, as a half-slide picture does, and a fill less than half opaque, through which the text can be read.
+
+- `ppt_read_slides` has `detail: "write"`: texts with their formats in the form `ppt_set_text` takes (see pptx-agent).
+
+### Changed
+
+- A font in an application's own folder is used before the same font in the font package, before a table measured from Office and, for Word,
+  before an installed copy; for measuring and drawing alike.
+- `ooxml_core.word_font_folders` gives the application's folders first, as `"application"`; `ooxml_core.WordFonts` takes that location.
+
+- `ppt_set_text` lists only the targets it changed, and names those that were so already (see pptx-agent).
+
+- A deck's `batch` answers with what its calls did not say, and its checks tell only what they found; `detail: "full"` gives
+  the whole reply as before (see pptx-agent). Documents and workbooks answer as they did.
+
+- Text on slides is laid out in about a fifth less processor time: a body is broken into lines once, where its height took a second time. A full
+  check of a deck gains most. Drawing a slide costs no more than in the last release, though its letters now stand where PowerPoint puts them.
+
+### Fixed
+
+- `check`'s `misaligned` no longer lists the edges of shapes that are centred on each other, such as an icon and the title beside it or a
+  dot and its label. Following such an entry moved the title off the middle. In our test decks these were three of every ten entries,
+  and they hid real ones: of three cards with an icon and a title, the third 2 pt low, only the offset between icon and title was told.
+  Boxes of nearly the same size on one middle, such as 100 and 94 pt high, are still listed, and so is a text whose letters are not at
+  the middle of its frame.
+- Where one title of three or more is off its icon's middle, `misaligned` says so (`edge: middle`, `off: 2.0`) and gives the `fix` that
+  puts it back. It named the top edge before, off by what the two heights differ as well.
+
+- A chart's negative values are drawn as Office draws them. A bar under the axis is white with a thin black line where the file does not say
+  `c:invertIfNegative`, or says yes, for the series and for each point of its own (a file by Office 2007 or older means no by saying nothing);
+  its gradient runs the other way, its pattern swaps its colours, and a colour named for it is used. The names stand beside the axis line on
+  the side of the lower values, at the right of lying bars too, and take room only where they stand outside the plot. A value's label follows
+  the way its bar runs.
+- An axis crossed at a stated value (`c:crossesAt`) is drawn at that value, and bars and areas start from it, in charts of positive values too.
+  Before, it was drawn at zero. Scatter charts still do not read the value.
+- Bars in three dimensions start where their axis crosses, and the names under a plot crossed at its minimum are no longer cut off.
+- A bar's label is moved in where it would pass the chart's edge, and one by the end or in the middle of a bar shorter than it starts at the
+  bar's foot. This also moves labels of positive values.
+- In Word documents the first and the last number under a chart of lying bars stand half outside the plot, as Word draws them. The plot of
+  such a chart, of positive values too, moves by up to half a number's width.
+- Turning a line back into columns (`edit_chart`, `set_series_type`) no longer leaves out `c:invertIfNegative` on the points that were
+  formatted one by one. A negative one of those columns was white in Office, whatever colour it had been given.
+
+- `check` with `contrast` no longer reports a coloured square or a check mark as text that is hard to read. A run of symbols alone is a
+  graphic, held to 3:1 instead of 4.5:1. Its entry names the symbol (`"symbol": "Wingdings F06E", "as": "■"`) and the words `beside` it,
+  and alike ones on a slide are one entry (`more: 17`), so a page with 18 squares no longer fills the list. Where the symbol is all its
+  shape or cell holds, there is no `beside`: there it is the message. Emoji have their own colours and are no longer weighed. The same
+  holds for the `contrast` a changing call reports and for a render's facts.
+- A `contrast` entry quotes the words that are hard to read. It quoted the first words of the shape, cell or chart label, whatever
+  colour they had, so an orange word at the end of a black sentence was reported with the black words.
+
+- A picture could be lost from a Word document that several writers edit at once: copied from another document that shows the same
+  picture, while another change took away the only other place that showed it. The saved document then pointed at a file that was
+  not in it. The copy is worked out again now.
+
+- Pictures and charts in a deck edited here and in PowerPoint at once, when the version saved in PowerPoint came in: one shown there
+  from a file taken away here had no file; one taken away here left a link to a missing file; and one shown there could silently show
+  another, added here since under the same file name. Each keeps its own file now. A slide put on another layout here also stays on it
+  when only something else of that slide's files changed there.
+
+- Pictures and charts in a Word document edited here and in Word at once, when the version saved in Word came in: one shown there from a
+  file taken away here had no file; one taken away here left a link to a missing file; and one shown there could silently show another,
+  added here since under the same file name. Each keeps its own file now. A link added here also stays when the only other link to that
+  address was taken away there.
+
+- A slide's date, footer and number are drawn in the font, size and colour PowerPoint takes for them: after their placeholders on the layout and
+  the master comes the presentation's default text style, and not the master's style for other text. Where nothing states a font they are in Arial.
+  Before, a deck whose two styles differ had its slide number in another font than in PowerPoint. Reads and `check` name the same source.
+
+- A slide's lines end where PowerPoint ends them more often. Each letter now takes a whole number of eighths of a point, as PowerPoint lays text
+  out, and letters are moved closer together (kerned) only from the size the file gives, where before they were at every size. Open Sans at 9 pt
+  is 0.3 % narrower than before, and small text in Calibri or Arial up to 2 % wider. Measuring, `fit_rows`, `check` and the picture follow the same
+  rule, and in the picture every line starts and ends where it was measured, its letters within half a pixel. Word documents and charts are laid out as before.
+
+- Characters that show nothing (word joiner, zero width space and joiner, soft hyphen, U+FEFF) take no room on a slide, as in PowerPoint. They were
+  measured half an em wide in many fonts, so `check` reported broken words and overflows that PowerPoint does not have. A no-break hyphen is as wide
+  as the hyphen and is drawn as one.
+
+- A picture could be lost from a deck that several writers edit at once: placed, or used as a fill, from a file the deck already had,
+  while another change took away the last other picture that used that file. The saved deck then pointed at a file that was not
+  in it, and could need a repair. The change is worked out again now. The same for a picture recoloured while another change
+  places it elsewhere. An image that another writer's picture shows by now can no longer be undone on its own by who
+  brought it in.
+
+- A picture or a link could stop working in a Word document that several writers edit at once: added in a place that already had the same
+  picture or address, while another change took that one away. The new picture or link then pointed at nothing. The change is
+  worked out again now, for pictures, links and links in Markdown. Such a change, undone past another editor's version, can no longer be
+  redone once something else changed after the undo: the refusal says to make the change again instead.
+
+- A line feed in a run's text (`ppt_set_text`, `ppt_add_shape`) starts a new paragraph of the same format. Until now it did so too,
+  but every later paragraph got the format of the one before it, and nothing said so.
+
+- `ppt_add_svg` leaves out a text that a flex or grid group places more than 10,000 points out, and names it in `not_made`, as
+  it does any other text. It was made there, far off the slide.
+- A line whose arrowhead marker has a number that is none (`refX="NaN"`) shows. It was made 0 long.
+
+- A symbol of Wingdings, Webdings or Symbol on a slide is drawn about as large and as high as in PowerPoint where the machine lacks the font.
+  The square of Wingdings at 20 pt was 13.2 pt wide in our picture, and is 11.6 as in PowerPoint; a tick, a cross or a star no longer hangs below
+  the line, and arrows of Symbol are no longer half as long. This holds for runs and list markers, in text boxes, tables, charts and SmartArt.
+  A symbol whose stand-in has another shape keeps that shape. In a browser symbols keep the size of the browser's own font.
+
+- A symbol on a slide is drawn where it was measured. Without Wingdings on the machine, a count shown as 18 squares was drawn wider than
+  it was laid out, and the text after it lay over the last squares. Now each square, tick or arrow stands on its own measured width, and one that is
+  too wide for it is drawn a little smaller, so the row ends where its text begins, as in PowerPoint. This holds for symbols in runs, for list
+  markers in Symbol, Wingdings and Webdings, and for symbols and emoji the text's own font lacks (⇒ ★ ①), in text boxes, tables, charts and SmartArt.
+  A browser puts them in the same places. Bars and lines of characters such as ━ and ┼ are drawn without gaps and as long as they were measured.
+
+- `ppt_edit_table`'s borders are seen along the whole edge asked for, merged cells included: a line is written on the cell that
+  PowerPoint asks and on every cell on the other side of the edge, never on a cell that a merge covers. Width 0 writes no fill,
+  where it left a line of width 0 that PowerPoint may still draw, and a width without a color takes the edge's color, or the text's.
+- `insert_row`, `insert_column`, `delete_row`, `delete_column`, `merge` and `split` keep the lines around what they change: every
+  edge has one line, stated alike by the cells on both sides. A table keeps its closing line when its last row is deleted, which
+  goes further than PowerPoint.
+- `check` lists `hidden_lines`: a line that PowerPoint does not draw because only a cell it does not ask states it, one covered by a
+  merge, or the lower or right one of two, with the call that draws it.
+- Pictures draw a line of width 0 that has a color, a table's or a shape's outline, as thin as PowerPoint for Windows does,
+  0.14 pt; it was left out.
+
+- Pictures draw a table's lines as PowerPoint does: where two cells state different lines for the edge they share, the upper or
+  left one's, where both were drawn over each other; and no line that states a width but no color.
+
+- `content_area` (`describe`, `ppt_add_slide`) ends above a text the master draws at the slide's foot, as it did above one on the
+  layout. It ran over the master's.
+
+- The lines of a slide's text stand where PowerPoint puts them. Every text moves a little, down as well as up (Open Sans at 40 pt 1.4 pt lower, Arial
+  0.6 pt higher), and a line of several sizes stands on its largest text: a small word before a large one no longer lifts the line out of its box.
+  Line spacing under 100 %, several typefaces on a line and the typeface of a paragraph's end count as in PowerPoint. `ppt_add_svg` places its texts by
+  the same baselines, so a large number centred over a card (`dominant-baseline="middle"`) goes into the card more often instead of staying a text
+  box over it. Measured on PowerPoint for Windows 2612, within 0.15 pt. Word documents and charts are drawn as before.
+
+- New text over old keeps the right words bold. A format ends at a word's edge, and where it did in the old text: at the colon of
+  "**Open points:** two keys", also when the label gets longer. Until now it went by single letters, so bold could end inside a word or run
+  on over the next ones. Where the old text does not say which new words are bold, the reply does (`warnings`). A line added to a list gets
+  the label's format and the space between lines too, and a spacer line no longer gives its tiny size to the text after it.
+- In `paragraphs`, what a run or paragraph leaves out is no longer taken from one old letter or line: a run is not bold, linked or in the
+  accent colour because a part of the old text was, and three lines are spaced alike. All of the old text's size, font and colour still
+  stay. The tools README, "New text over old", has the rule.
+- A line break has the size of the text it stands in. Three lines of 12 pt joined by `\v` were measured as three lines of 18 pt. An emptied
+  text and a blank line keep their size, and an empty run's `size` sets a blank line's.
+- `replace_text` changes the matches alone, in a SmartArt node too; every other letter keeps its format.
+
+- A slide's text has the lines PowerPoint gives it more often. A line break at the end of a paragraph opens one more, empty line, so such a text
+  needs a line more than before (its height, its lines, a table's rows). Text no longer wraps at a space beside a no-break space. A line ends at a
+  soft hyphen only where the hyphen fits, and the picture shows it. And each line is as high as its own largest text: one large word no longer makes
+  every line of its paragraph high in what a text needs, in `check` and in table rows, and centred or bottom-anchored text of several sizes stands
+  where PowerPoint puts it. Word documents and charts are laid out as before.
+
+- `ppt_set_text` leaves a text alone whose `paragraphs` state what is there, and keeps a link to another slide on words that stay (see
+  pptx-agent).
+
+- Greek and Cyrillic text, and symbols such as ★ and ⇒, in a font PowerPoint does not have (Inter, for example) were measured too narrow, so on
+  the slide's picture they ran into the text after them. They are now measured as PowerPoint draws them, in Calibri. Lines with such text can
+  break at another word than before.
+
 ## 0.13.25 -- v2026.12.28.2
 
 ### Changed
