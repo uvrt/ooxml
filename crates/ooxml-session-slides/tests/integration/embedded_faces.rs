@@ -8,11 +8,11 @@
 
 use crate::common::{session_budgeted, DECK};
 use ooxml_base::CacheBudget;
-use ooxml_fonts::testing::repo_office_tables;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
-use ooxml_slides_render::SlideRaster;
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts, SlideRaster};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -52,6 +52,11 @@ fn replaced(package: &Package, part: &str, from: &str, to: &str) -> Package {
 /// The made-up deck with its title in the probe family, the family listed as embedded and,
 /// with `data`, its regular cut carried.
 fn deck(data: bool) -> Vec<u8> {
+    carrying(data.then(probe).as_deref())
+}
+
+/// [`deck`], its regular cut the file `font`.
+fn carrying(font: Option<&[u8]>) -> Vec<u8> {
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
     let package = replaced(
         &package,
@@ -61,7 +66,11 @@ fn deck(data: bool) -> Vec<u8> {
             r#"<a:r><a:rPr lang="en-US"><a:latin typeface="{FAMILY}"/></a:rPr><a:t>Authoring integration fixture</a:t></a:r>"#
         ),
     );
-    let cut = if data { r#"<p:regular r:id="rId90"/>"# } else { "" };
+    let cut = if font.is_some() {
+        r#"<p:regular r:id="rId90"/>"#
+    } else {
+        ""
+    };
     let mut package = replaced(
         &package,
         "ppt/presentation.xml",
@@ -70,7 +79,7 @@ fn deck(data: bool) -> Vec<u8> {
             r#"<p:embeddedFontLst><p:embeddedFont><p:font typeface="{FAMILY}"/>{cut}</p:embeddedFont></p:embeddedFontLst><p:defaultTextStyle>"#
         ),
     );
-    if data {
+    if let Some(font) = font {
         package = replaced(
             &package,
             "ppt/_rels/presentation.xml.rels",
@@ -83,7 +92,7 @@ fn deck(data: bool) -> Vec<u8> {
             "</Types>",
             r#"<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>"#,
         );
-        package = package.with_bytes("ppt/fonts/font1.fntdata", Arc::from(eot(&probe())));
+        package = package.with_bytes("ppt/fonts/font1.fntdata", Arc::from(eot(font)));
     }
     package.save().unwrap()
 }
@@ -155,4 +164,43 @@ fn a_deck_draws_its_text_with_the_faces_it_embeds() {
     let kept = ooxml_slides_layout::faces::KeptFaces::of(&faces);
     let named = [FAMILY.to_owned(), "Calibri".to_owned()];
     assert_eq!(kept.wanted(&named).len(), 1, "of the families named, the one it embeds");
+}
+
+/// Where a line stands is the embedded file's to say, by the `OS/2` numbers Windows reads
+/// (decision text-reaches-2026-12-30), for a family we have no row of: the same face with half its
+/// reach above the baseline, and with three quarters of it.
+#[test]
+fn a_line_stands_as_the_embedded_face_reaches() {
+    let title = |up: u16, down: u16| -> (f64, f64) {
+        let mut font = probe();
+        let word = |at: usize| usize::from(u16::from_be_bytes([font[at], font[at + 1]]));
+        let entry = (0..word(4))
+            .map(|i| 12 + 16 * i)
+            .find(|at| font[*at..].starts_with(b"OS/2"));
+        let entry = entry.unwrap();
+        let os2 = (word(entry + 8) << 16) + word(entry + 10);
+        for (at, value) in [(62, 0x40), (74, up), (76, down)] {
+            font[os2 + at..os2 + at + 2].copy_from_slice(&value.to_be_bytes());
+        }
+        let package = Package::open(Arc::from(carrying(Some(&font))), &Limits::default()).unwrap();
+        let deck = ooxml_slides::Deck::read(package).unwrap();
+        let options = RenderOptions::at(ooxml_tools_slides::clock_at("2026-03-04T09:00:00Z"));
+        let fonts = SlideFonts::of_deck(&deck, repo_office());
+        let svg = render_slide(&deck, &deck.slides()[0], &fonts, &options)
+            .unwrap()
+            .unwrap()
+            .svg;
+        let text = svg.split("<text ").find(|t| t.contains("Authoring")).unwrap();
+        let number = |name: &str| -> f64 {
+            let from = text.find(name).unwrap() + name.len();
+            text[from..from + text[from..].find('"').unwrap()].parse().unwrap()
+        };
+        (number("y=\""), number("font-size=\""))
+    };
+    let ((half, size), (most, _)) = (title(600, 600), title(900, 300));
+    let lower = 1.2 * size * (0.75 - 0.5);
+    assert!(
+        (most - half - lower).abs() < 0.01,
+        "{half} and {most}, {lower} apart at {size}"
+    );
 }
