@@ -234,3 +234,36 @@ fn a_call_that_cannot_be_is_refused_with_one_that_can() {
         assert_eq!(told["data"]["widths"], json!([383.2, 57.1, 119.0, 80.7]));
     }
 }
+
+/// PowerPoint keeps each measured term on one line in the column `fit_columns` makes for it, and breaks it in
+/// one a fifth of a point narrower than our layout needs.
+#[test]
+fn powerpoint_breaks_no_term_in_a_column_made_for_it() {
+    let observed = include_str!("../../powerpoint/observations/table-columns.json");
+    let observed: Value = serde_json::from_str(observed).unwrap();
+    let cases = observed["cases"].as_object().unwrap();
+    for (name, case) in cases {
+        let (ours, theirs) = (numbers(&case["ours"]), numbers(&case["model"]));
+        assert_eq!((theirs[0], theirs[4]), (ours[0], ours[4]), "{name}");
+        assert!(theirs[0] > theirs[4], "{name}");
+        // on Windows Open Sans has kerning its file on the Mac, which ours is measured from, has not
+        let lines = numbers(&case["windows"]);
+        let narrow = if name == "open-sans-14-kerned" { 1.0 } else { 2.0 };
+        assert_eq!((lines[0], lines[4]), (narrow, 1.0), "{name}");
+        // (a cell merged over columns widens none)
+        if name.ends_with("-over") {
+            continue;
+        }
+        let s = session(DECK);
+        run(&s, r#"ppt_add_slide {"layout": "Blank", "ref": "s"}"#);
+        let table = json!({"doc": "d1", "slide": "$s", "box": {"x": 40, "y": 100, "w": 280, "h": 0}, "ref": "t",
+            "size": case["size"], "data": [[case["text"]]]});
+        ok(&s, "ppt_add_table", table);
+        run(&s, r#"ppt_edit_table {"target": "$t", "action": "set_flags", "flags": {"first_row": false}}"#);
+        let format = json!({"target": "$t", "font": case["face"], "bold": case["bold"]});
+        ok(&s, "ppt_format_text", json!({"doc": "d1", "items": [format]}));
+        let width = numbers(&fitted(&s, "{}")["widths"])[0];
+        assert!((width - numbers(&case["widths"])[4]).abs() < 0.01, "{name}: {width}");
+    }
+    assert_eq!(cases.len(), 12);
+}

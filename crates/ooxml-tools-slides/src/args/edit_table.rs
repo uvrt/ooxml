@@ -146,7 +146,8 @@ pub struct EditTable {
     /// format_cells, set_widths, fit_columns: columns from 0. Default all.
     #[arg(minimum = 0, maximum = 10000, names_as = "from_columns")]
     pub columns: Option<Vec<i64>>,
-    /// fit_columns: column that takes the width left; without it the table gets narrower. fit_rows after it.
+    /// fit_columns: column that takes the width left; without it the table gets narrower, or wider if a word
+    /// would be cut. fit_rows after it.
     #[arg(minimum = 0, maximum = 10000, alias = "fill_column")]
     pub rest: Option<i64>,
     /// format_cells: colour or none.

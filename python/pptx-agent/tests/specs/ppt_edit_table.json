@@ -170,7 +170,7 @@
     "type": "integer"
    },
    "rest": {
-    "description": "fit_columns: column that takes the width left; without it the table gets narrower. fit_rows after it.",
+    "description": "fit_columns: column that takes the width left; without it the table gets narrower, or wider if a word would be cut. fit_rows after it.",
     "type": "integer"
    },
    "rows": {
