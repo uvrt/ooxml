@@ -2,13 +2,14 @@
 //! [`crate::OfficeTables::reach`]), from `data/reaches.tsv` (written by
 //! `crates/ooxml-fonts/tools/extract_font_metrics.py`): the `OS/2` win ascent and descent, or, where the
 //! face sets USE_TYPO_METRICS, the typographic ascender with its line gap, and the descender -- what
-//! PowerPoint stands a picture bullet by (decision text-bullets-2026-12-30). A line's own box is shared
-//! by the `hhea` metrics ([`crate::OfficeFace`]).
+//! PowerPoint stands a picture bullet by (decision text-bullets-2026-12-30) and shares a line's box
+//! by (text-reaches-2026-12-30).
 //!
 //! Must not: read a font file, or choose what stands in for a face without a row (the caller does).
 
 use crate::cap::{family_row, rows, Rows};
 use crate::office::OfficeFace;
+use crate::substitutes::{family_key, substitution_for};
 use std::sync::OnceLock;
 
 /// The reaches, by table key: up, down, units per em.
@@ -17,14 +18,18 @@ fn reaches() -> &'static Rows<3> {
     REACHES.get_or_init(|| rows(include_str!("../data/reaches.tsv")))
 }
 
-/// How far the face `family` is drawn with reaches up and down, in ems, found as
-/// [`crate::cap::cap_ratio`] finds its table; `None` for one without a row.
+/// How far the face `family` reaches up and down, in ems: by its own row, else that of the face its
+/// substitution row names (Arial, not the Arimo it is drawn with, whose numbers may be others), else
+/// as [`crate::cap::cap_ratio`] finds its table; `None` for one without a row.
 pub(crate) fn reach<'t>(
     family: &str,
     metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<(f64, f64)> {
-    let [up, down, em] = family_row(reaches(), family, metrics_for, own_face)?.map(f64::from);
+    let own = |name: &str| reaches().get(&family_key(name)).copied();
+    let named = own(family).or_else(|| own(&substitution_for(family)?.office));
+    let found = named.or_else(|| family_row(reaches(), family, metrics_for, own_face));
+    let [up, down, em] = found?.map(f64::from);
     (em > 0.0).then_some((up / em, down / em))
 }
 
@@ -41,6 +46,16 @@ mod tests {
         assert_eq!(reach("Consolas"), Some((1884.0 / 2048.0, 514.0 / 2048.0)));
         // Calibri is drawn with Carlito
         assert_eq!(reach("Calibri"), reach("Carlito"));
+        // Arial's own win ascent, not Arimo's (1921)
+        let arial = Some((1854.0 / 2048.0, 434.0 / 2048.0));
+        for name in ["Arial", "Arial Bold", "Helvetica", "Liberation Sans"] {
+            assert_eq!(reach(name), arial, "{name}");
+        }
+        assert_eq!(reach("Arimo"), Some((1921.0 / 2048.0, 434.0 / 2048.0)));
+        // its own, not those of the Noto Sans JP it is measured with
+        assert_eq!(reach("游ゴシック"), Some((2017.0 / 2048.0, 619.0 / 2048.0)));
+        // variable on Windows: without the line gap (563)
+        assert_eq!(reach("Sitka Text"), Some((1703.0 / 2250.0, 547.0 / 2250.0)));
         assert_eq!(reach("No Such Face 123"), None);
     }
 }
