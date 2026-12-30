@@ -334,3 +334,49 @@ fn word_takes_an_applications_face_before_an_installed_one() {
     };
     assert!(theirs("Open Sans", false) && !theirs("Open Sans", true) && !theirs("Lato", false));
 }
+
+/// `file` with these words of its `OS/2` table, by their place in it.
+fn reaching(mut file: Vec<u8>, words: &[(usize, i16)]) -> Vec<u8> {
+    let long = |at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+    let tables = usize::from(u16::from_be_bytes([file[4], file[5]]));
+    let entry = (0..tables)
+        .map(|i| 12 + 16 * i)
+        .find(|at| &file[*at..at + 4] == b"OS/2");
+    let table = long(entry.unwrap() + 8);
+    for (at, value) in words {
+        file[table + at..table + at + 2].copy_from_slice(&value.to_be_bytes());
+    }
+    file
+}
+
+/// Where a line stands is the supplied file's to say, by the numbers Windows reads: not the row's
+/// measured of another version of the face, nor its `hhea` metrics (decision
+/// text-reaches-2026-12-30).
+#[test]
+fn a_supplied_face_reaches_as_its_own_file_says() {
+    let win = [(62, 0x40), (74, 1500), (76, 500)];
+    let typo = [(62, 0xc0), (68, 1200), (70, -400), (72, 300), (74, 1500), (76, 500)];
+    let cut = |family| made("OpenSans-Regular.ttf", (family, "Regular"), 400).file();
+    let bold = made("OpenSans-Bold.ttf", ("Arial", "Bold"), 700).file();
+    let variable = std::fs::read(Path::new(REPO_BUNDLE).join("Raleway[wght].ttf")).unwrap();
+    let (office, _) = supplied(
+        "reach",
+        &[
+            ("a.ttf", reaching(cut("Harbour Sans"), &win)),
+            ("b.ttf", reaching(cut("Consolas"), &typo)),
+            ("c.ttf", reaching(bold, &win)),
+            ("d.ttf", reaching(variable, &typo)),
+        ],
+    );
+    let ems = |up: f64, down: f64, em: f64| Some((up / em, down / em));
+    assert_eq!(office.reach("Harbour Sans"), ems(1500.0, 500.0, 2048.0));
+    assert_eq!(office.reach("Consolas"), ems(1500.0, 400.0, 2048.0), "not its row's");
+    // the bold alone is theirs: the upright stands as Arial's
+    assert_eq!(office.reach("Arial"), ems(1854.0, 434.0, 2048.0));
+    // variable, with a line gap: its hhea metrics
+    assert_eq!(office.reach("Raleway"), ems(940.0, 234.0, 1000.0));
+    // without the application's files
+    let plain = repo_office();
+    assert_eq!(plain.reach("Harbour Sans"), None);
+    assert_eq!(plain.reach("Consolas"), ems(1884.0, 514.0, 2048.0));
+}

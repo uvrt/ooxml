@@ -257,5 +257,12 @@
   "case": "sweep-04-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/sweep-04-powerpoint.svg",
   "cause": "the three picture bullets are 0.7 times the bullet's size high, their middle where PowerPoint has it; 0.3.10 drew them the full size, standing on the baseline"
+ },
+ {
+  "decision": "text-reaches-2026-12-30",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/windows/bullets.json",
+  "case": "sweep-04-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/sweep-04-powerpoint.svg",
+  "cause": "the three picture bullets stand by how far Arial reaches, 0.26 pt lower than by Arimo's numbers"
  }
 ]
