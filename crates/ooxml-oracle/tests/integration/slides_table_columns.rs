@@ -246,7 +246,7 @@ fn powerpoint_breaks_no_term_in_a_column_made_for_it() {
         let (ours, theirs) = (numbers(&case["ours"]), numbers(&case["model"]));
         assert_eq!((theirs[0], theirs[4]), (ours[0], ours[4]), "{name}");
         assert!(theirs[0] > theirs[4], "{name}");
-        // on Windows Open Sans has kerning its file on the Mac, which ours is measured from, has not
+        // the Windows machine has Open Sans 1.101, which is kerned; the Mac and our bundle have 3.003, which is not
         let lines = numbers(&case["windows"]);
         let narrow = if name == "open-sans-14-kerned" { 1.0 } else { 2.0 };
         assert_eq!((lines[0], lines[4]), (narrow, 1.0), "{name}");

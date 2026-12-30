@@ -344,6 +344,36 @@ fn icons_stay_in_the_middle_of_the_rows_that_share_the_room() {
     assert!(part(&s, "slides/slide4") == before, "rows and icons in one step");
 }
 
+/// A table a little too tall for the slide is told with the call that makes it end above its bottom; one far
+/// too tall, or turned, without.
+#[test]
+fn a_table_past_the_slide_is_told_with_the_call_that_fits_it() {
+    let s = one();
+    let tall = |sizes: &str| edit(&s, &format!(r#"{{"action": "set_heights", "sizes": {sizes}}}"#));
+    let told = tall("[40, 105, 105, 105, 105]");
+    let entry = said(&told, "/checks/off_slide/0");
+    assert_eq!(
+        (&entry["past"], &entry["rows_fit"]),
+        (&json!(20.0), &json!(4)),
+        "{told:#}"
+    );
+    let mut fix = entry["fix"].clone();
+    let given = fix.as_object_mut().unwrap();
+    assert_eq!(given.remove("tool"), Some(json!("ppt_edit_table")));
+    given.insert("doc".into(), json!("d1"));
+    let end = fix["end"].clone();
+    let done = ok(&s, "ppt_edit_table", fix);
+    assert_eq!(done["data"]["end"], end);
+    assert_eq!(said(&done, "/checks/off_slide"), &json!([]));
+    let far = tall("[40, 200, 200, 200, 200]");
+    let entry = said(&far, "/checks/off_slide/0");
+    assert_eq!(
+        (entry["rows_fit"].is_null(), entry.get("fix")),
+        (false, None),
+        "{far:#}"
+    );
+}
+
 /// PowerPoint draws the rows of the tables our tools fitted as tall as the reply told: its object model's
 /// heights, to a tenth of a point, and the table ends where it was asked to.
 #[test]

@@ -60,7 +60,6 @@ const CHART_TITLE_FONT_NOTE: &str = "chart_title_font: chart title states no fon
 const SMALL_TABLE_NOTE: &str = "A table is one entry: how many cells are below its min, the smallest size and where it comes from; format the cells (<table>/cell1,1).";
 const SMALL_CHART_NOTE: &str =
     "A chart is one entry, each part's smallest size: edit_chart set_text_style with that part and style.size.";
-const ROWS_NOTE: &str = "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text";
 
 /// At most this many layout facts in one result.
 const LAYOUT_LIMIT: usize = 5;
@@ -239,6 +238,8 @@ struct Measured {
     small: Vec<SmallText>,
     titles: Vec<Value>,
     slack: Vec<RowSlack>,
+    /// Where its tables past the slide's bottom can end.
+    ends: rows_past::Ends,
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
     glyphs: Vec<glyphs::MissingGlyph>,
@@ -362,6 +363,7 @@ fn measure(
     let (width, height) = deck.size();
     let mut report = slide_report_with(&fitting, &slide, &context, (width as f64, height as f64), asked.boxes);
     let slack = std::mem::take(&mut report.row_slack);
+    let ends = rows_past::ends(&report, (deck, entry), &context);
     let empty = empty_placeholders(&context);
     let sheet = Sheet::of(deck, &entry.part).ok()?;
     let ids = sheet.addresses(entry.id);
@@ -412,6 +414,7 @@ fn measure(
         small,
         titles: texts.titles,
         slack,
+        ends,
         overrides,
         layout,
         glyphs,
@@ -890,8 +893,7 @@ impl Facts {
                         entry.insert("text".into(), Value::Bool(true));
                     }
                     if let Some(rows) = rows {
-                        entry.insert("rows_past".into(), Value::from(vec![rows.first, rows.last]));
-                        entry.insert("rows_fit".into(), Value::from(rows.fit));
+                        rows_past::into(rows, measured.ends.get(path), &mut entry);
                         self.rows = true;
                     }
                     self.off_slide.push(Value::Object(entry));
@@ -947,7 +949,7 @@ impl Facts {
             out.insert("allowance_note".into(), Value::from(ALLOWANCE_NOTE));
         }
         if self.rows {
-            out.insert("rows_note".into(), Value::from(ROWS_NOTE));
+            out.insert("rows_note".into(), Value::from(rows_past::NOTE));
         }
         if !self.empty.is_empty() {
             out.insert("empty_placeholders".into(), Value::Array(self.empty));
@@ -1020,6 +1022,7 @@ mod layout;
 mod no_bold;
 pub(crate) mod room;
 mod row_slack;
+mod rows_past;
 mod text_facts;
 mod told;
 pub(crate) mod typefaces;
