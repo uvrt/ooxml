@@ -10,7 +10,9 @@
 //!   end on its last line ([`Paragraph::end_properties`]; where the file states none it is the last
 //!   run's), a line break on the line it ends. A bullet counts for nothing;
 //! - line spacing ([`LineBox::baseline`]): the letters keep what is under them on a line made lower,
-//!   but stand no higher than three quarters down it, where they stand on every line made higher.
+//!   but stand no higher than three quarters down it, where they stand on every line made higher;
+//!   ones that stand higher than that in their own box stay as far above it, except that a line made
+//!   higher keeps what is under them until they are three quarters down.
 //!
 //! A chart's text keeps the share its layout places it by ([`LineShare::Descender`]).
 //!
@@ -72,13 +74,18 @@ impl LineBox {
     /// How far below its top its baseline is where `a:lnSpc` makes it `spaced` px high, px.
     #[must_use]
     pub fn baseline(&self, spaced: f64) -> f64 {
-        let own = self.height * PX_PER_PT;
+        let (own, above) = (self.height * PX_PER_PT, self.above * PX_PER_PT);
+        // where what is under the letters stays, and how far above three quarters down they stand
+        let kept = spaced - self.below * PX_PER_PT;
+        let short = (SPACED * own - above).max(0.0);
         if (spaced - own).abs() <= own * 1e-9 {
-            self.above * PX_PER_PT
-        } else if spaced > own {
-            SPACED * spaced
+            above
+        } else if spaced < own {
+            kept.max(SPACED * spaced - short)
+        } else if kept <= SPACED * spaced {
+            kept
         } else {
-            (SPACED * spaced).max(spaced - self.below * PX_PER_PT)
+            SPACED * spaced - short
         }
     }
 }
@@ -179,7 +186,7 @@ mod tests {
     use super::*;
     use ooxml_text::Style;
 
-    /// Two faces: `High` nine parts above to one below, any other three to one.
+    /// Three faces: `High` nine parts above to one below, `Short` three to two, any other three to one.
     struct Two;
 
     impl DrawingMeasure for Two {
@@ -198,6 +205,7 @@ mod tests {
         fn em_box(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
             Some(match faces.latin {
                 Some("High") => (1.8, 0.2),
+                Some("Short") => (0.6, 0.4),
                 _ => (0.75, 0.25),
             })
         }
@@ -243,5 +251,21 @@ mod tests {
         near(at(0.4), 0.75 * 4.8);
         near(at(1.01), 0.75 * 12.12);
         near(at(1.5), 0.75 * 18.0);
+    }
+
+    /// 7.2 of 12 above, 1.8 short of three quarters: as Pristina and Papyrus stand in
+    /// `powerpoint/observations/windows/faces.json`.
+    #[test]
+    fn a_face_that_stands_high_stays_as_far_above_three_quarters() {
+        let short = set("Short");
+        let line = LineBox::around([(&short, 10.0)], LineShare::Faces, &Two);
+        let at = |spaced: f64| line.baseline(spaced * PX_PER_PT) / PX_PER_PT;
+        near(at(12.0), 7.2);
+        near(at(10.0), 7.5 - 1.8);
+        near(at(5.0), 3.75 - 1.8);
+        // what is under it stays, until it is three quarters down at 19.2
+        near(at(15.0), 7.2 + 3.0);
+        near(at(19.0), 7.2 + 7.0);
+        near(at(20.0), 15.0 - 1.8);
     }
 }
