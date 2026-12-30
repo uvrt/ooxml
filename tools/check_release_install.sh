@@ -79,6 +79,8 @@
 # group too small once, and text past a very pale card; ooxml-common is without the measured tables.
 # v2026.12.30: pptx-agent reads a page as it is written and fills its copy, says when nothing changed, fits a
 # table to an end, draws a line below a merged cell whole and names the characters a font lacks.
+# v2026.12.30.1: pptx-agent makes columns as wide as their text, tells a table too tall with the call that
+# fits it, and gives text that does not wrap a line for each break.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1822,6 +1824,42 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert lacked, "no missing character told"
 print("  page ok: 12 formatted cells read and sent back change nothing, a table ends at 420 pt, a line below a merged cell",
       "is whole, a character its font lacks is named")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: columns as wide as their text with the rest to one of them, a table a little too tall told with the call
+# that fits it, a line for each break where text does not wrap (v2026.12.30.1)
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-columns.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, dict(doc=doc, **arguments))
+        assert reply.ok, reply.to_json()
+        return reply.to_json()
+    layout = next(l["name"] for l in call("describe")["data"]["layouts"] if l["name"] == "Title Only")
+    slide = call("ppt_add_slide", layout=layout)["created"][0]
+    rows = [["Measure", "Level", "Owner", "Term"], ["Check the van at the south depot before it leaves, and once a week in full", "High", "Ada", "0\u20133 months"],
+            ["Move the keys", "Medium", "Ben", "6\u201312 months"]]
+    table = call("ppt_add_table", slide=slide, box={"x": 40, "y": 130, "w": 440, "h": 90}, data=rows, size=12)["created"][0]
+    fitted = call("ppt_edit_table", target=table, action="fit_columns", rest=0)["data"]
+    assert abs(sum(fitted["widths"]) - 440) < 0.3 and fitted["widths"][0] == max(fitted["widths"]) and fitted["wraps"] == [0], fitted
+    again = call("ppt_edit_table", target=table, action="fit_columns", rest=0)
+    assert not again.get("changed") and again["data"]["widths"] == fitted["widths"], again
+    told = call("ppt_edit_table", target=table, action="set_heights", sizes=[60, 180, 190])["checks"]["off_slide"][0]
+    fix = dict(told["fix"])
+    ended = call(fix.pop("tool"), **fix)
+    assert ended["data"]["end"] == told["fix"]["end"] and not ended["checks"].get("off_slide"), ended
+    box = {"preset": "textbox", "box": {"x": 520, "y": 130, "w": 60, "h": 0}, "fit_height": True,
+           "frame": {"wrap": False, "insets": dict.fromkeys(("left", "top", "right", "bottom"), 0)}}
+    one, three = (call("ppt_add_shape", slide=slide, measure=True, items=[{**box, "paragraphs": [{"runs": [{"text": text, "size": 14}]}]}])
+                  ["data"]["measured"][0]["text_height"] for text in ("First", "First\vSecond one\vThird"))
+    assert abs(three - 3 * one) < 0.2, (one, three)
+print("  columns ok: a term stays on its line and the first column takes the rest, a table too tall told with the call that",
+      "ends it on the slide, three lines where text does not wrap")
 PY
   fi
 done
