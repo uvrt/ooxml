@@ -63,6 +63,16 @@ pub enum AutoTitleRule {
     PowerPoint,
 }
 
+/// How wide a line is that states no width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineWidthRule {
+    /// PowerPoint's: so many times the first line of the theme, by the chart's style and what
+    /// the line is part of (chart-line-widths-2026-12-30).
+    Theme,
+    /// Word's: a width for each part, whatever the theme (its theme and style are not measured).
+    Word,
+}
+
 /// How one application lays out and draws a chart (fields as `ChartRules` documents them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartRules {
@@ -90,8 +100,8 @@ pub struct ChartRules {
     pub legend_order: LegendOrderRule,
     /// Whether clustered horizontal bars put the first series at the bottom.
     pub bars_upward: bool,
-    /// Whether a line series' stated width without colour is drawn at that width.
-    pub stated_line_width: bool,
+    /// How wide a line is that states no width.
+    pub line_widths: LineWidthRule,
     /// Whether a legend key is outlined with its series' line.
     pub legend_key_outlines: bool,
     /// The automatic title.
@@ -136,7 +146,7 @@ pub const POWERPOINT: ChartRules = ChartRules {
     top_right_legend: TopRightLegendRule::Band,
     legend_order: LegendOrderRule::Stack,
     bars_upward: true,
-    stated_line_width: false,
+    line_widths: LineWidthRule::Theme,
     legend_key_outlines: false,
     auto_title: AutoTitleRule::PowerPoint,
     chart_style_line: "898989",
@@ -163,7 +173,7 @@ pub const WORD: ChartRules = ChartRules {
     top_right_legend: TopRightLegendRule::Column,
     legend_order: LegendOrderRule::Stack,
     bars_upward: true,
-    stated_line_width: true,
+    line_widths: LineWidthRule::Word,
     legend_key_outlines: true,
     auto_title: AutoTitleRule::Word,
     chart_style_line: "898989",

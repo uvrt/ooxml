@@ -146,6 +146,7 @@ pub fn chart_space(root: &Element) -> Option<Chart> {
         title_text_properties: title.and_then(|t| body(t.text_properties())),
         plot_layout: plot_area.and_then(|p| manual_layout(p.element())),
         chart_style: crate::layout::has_chart_style(root),
+        style_number: crate::layout::style_number(root),
     })
 }
 

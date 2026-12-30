@@ -288,6 +288,8 @@ fn chart_style<'a>(job: &ChartJob<'a>, chart: &Chart, said: &mut Said) -> (WordC
         font_family_ea: minor.map(|m| m.east_asian.to_string()).filter(|s| !s.is_empty()),
         office_2007: job.office_2007,
         line_colour: styled.then(|| format!("#{}", ooxml_chart::rules::WORD.chart_style_line)),
+        // (Word's rules take no width from the theme)
+        first_line: None,
     };
     (colours, style)
 }

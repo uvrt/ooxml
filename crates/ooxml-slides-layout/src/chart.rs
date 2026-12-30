@@ -60,6 +60,17 @@ impl ChartScope<'_> {
         self.sheet.theme.as_ref().map(|(t, _)| &t.fonts)
     }
 
+    /// How wide the first line of the deck's theme is, EMU (not the one of a theme override of
+    /// the chart's own, which gives colours only: chart-line-widths-2026-12-30); `None` where it
+    /// states no width. Without a theme or a line in it, the width in Office's own themes until
+    /// 2023: a guess.
+    #[must_use]
+    pub fn first_line(&self) -> Option<f64> {
+        let theme = self.sheet.theme.as_ref();
+        let first = theme.and_then(|(t, _)| t.formats.line_styles.first());
+        first.map_or(Some(6_350.0), |line| line.width)
+    }
+
     /// A stated fill in the chart's colours, read in its part (a pattern missing a colour
     /// black on white, as PowerPoint takes it).
     #[must_use]

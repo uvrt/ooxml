@@ -4,10 +4,11 @@
 //!
 //! Must not: lay out the scene (`layout::three_d`).
 
+use super::widths::{LinePart, Said};
 use super::{at, blanks_as, Builder, Series};
 use crate::layout::consts::{
-    face_shade, surface_light, BAND_COLOR_CYCLE_SLACK, DEFAULT_AXIS_LINE_EMU, DEFAULT_GAP_DEPTH,
-    SURFACE_SEAM_WIDTH_EMU, SURFACE_WIREFRAME_WIDTH_EMU, VIEW_3D_FLOOR_COLOR, VIEW_3D_RIBBON_THICKNESS,
+    face_shade, surface_light, BAND_COLOR_CYCLE_SLACK, DEFAULT_GAP_DEPTH, SURFACE_SEAM_WIDTH_EMU, VIEW_3D_FLOOR_COLOR,
+    VIEW_3D_RIBBON_THICKNESS,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::{nice_axis_scale, NiceOptions, Scale};
@@ -152,12 +153,12 @@ impl<'a> Builder<'a> {
     fn band_outline(&self, index: usize, count: usize) -> Option<Outline> {
         let key = i64::try_from(index).unwrap_or(i64::MAX);
         if let Some(stated) = self.plot.band_outlines.iter().find(|(k, _)| *k == key).map(|(_, o)| o) {
-            if let Some(outline) = self.resolve.outline(Some(stated)) {
+            if let Some(outline) = self.stated_line(Some(stated), LinePart::Axis) {
                 return Some(outline);
             }
         }
         Some(Outline::solid(
-            SURFACE_WIREFRAME_WIDTH_EMU,
+            self.unstated_width(LinePart::Axis, Said::Nothing),
             self.band_colour(index, count),
         ))
     }
@@ -414,7 +415,10 @@ impl<'a> Builder<'a> {
             ((rect.left, crossing), (rect.right, crossing))
         };
         let points = [near, scene.at(near.0, near.1, 1.0), scene.at(far.0, far.1, 1.0), far];
-        let outline = Outline::solid(DEFAULT_AXIS_LINE_EMU, Colour::opaque(VIEW_3D_FLOOR_COLOR));
+        let outline = Outline::solid(
+            self.unstated_width(LinePart::Axis, Said::Nothing),
+            Colour::opaque(VIEW_3D_FLOOR_COLOR),
+        );
         self.polygon(&points, Some(Fill::None), Some(outline));
     }
 

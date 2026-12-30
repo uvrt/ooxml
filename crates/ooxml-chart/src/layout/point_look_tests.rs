@@ -138,6 +138,7 @@ pub(super) fn laid_as(
             font_family_ea: None,
             office_2007,
             line_colour: None,
+            first_line: Some(6350.0),
         },
         resolve: &Stated,
         rules,
@@ -573,4 +574,31 @@ fn a_line_charts_label_stands_on_the_side_it_states() {
     assert_eq!(one[1], top);
     assert_ne!(one[1], right);
     assert_eq!(one[0], label_boxes(&labelled("lineChart", "r", ""))[0]);
+}
+
+/// A line without a width keeps Word's own there; PowerPoint's is three times the theme's first
+/// (6350 here), without a colour too (chart-line-widths-2026-12-30).
+#[test]
+fn a_line_without_a_width_is_word_s_own_in_word() {
+    let coloured = format!("<c:spPr><a:ln>{RED}</a:ln></c:spPr>");
+    let bare = "<c:spPr><a:ln/></c:spPr>";
+    let line = |style: &str, rules: &ChartRules| {
+        let laid = laid_by(&chart("lineChart", false, &format!("{style}{NO_MARKER}")), rules);
+        let mut lines = shapes(&laid).filter(|s| matches!(s.geometry, Geometry::Custom(_)));
+        lines
+            .find_map(|s| s.outline.as_ref().map(|o| o.width))
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        [line("", &WORD), line(&coloured, &WORD), line(bare, &WORD)],
+        [19_050.0, 19_050.0, 9_525.0]
+    );
+    assert_eq!(
+        [
+            line("", &POWERPOINT),
+            line(&coloured, &POWERPOINT),
+            line(bare, &POWERPOINT)
+        ],
+        [19_050.0; 3]
+    );
 }

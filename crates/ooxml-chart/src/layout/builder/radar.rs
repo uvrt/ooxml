@@ -6,6 +6,7 @@
 use super::labels::LabelPoint;
 use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
+use super::widths::LinePart;
 use super::{at, blanks_as, Builder, Series};
 use crate::layout::consts::{
     RADAR_LABEL_FOOT_PT, RADAR_LABEL_GAP_FRACTION, RADAR_LABEL_GAP_PT, RADAR_LABEL_MAX_FRACTION,
@@ -153,7 +154,7 @@ impl<'a> Builder<'a> {
         let Some(axis) = axis.filter(|a| count > 0 && !a.delete && a.outline.is_some()) else {
             return;
         };
-        let Some(spoke) = self.resolve.outline(axis.outline.as_ref()) else {
+        let Some(spoke) = self.stated_line(axis.outline.as_ref(), LinePart::Axis) else {
             return;
         };
         if matches!(spoke.fill, None | Some(Fill::None)) {

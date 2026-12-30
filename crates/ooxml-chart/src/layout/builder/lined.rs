@@ -6,10 +6,10 @@
 //! Must not: work out where a point stands.
 
 use super::series::no_fill_outline;
+use super::widths::{LinePart, Said};
 use super::{Builder, Series};
 use crate::layout::consts::{
-    marker_preset, DEFAULT_LINE_SERIES_WIDTH_EMU, DEFAULT_MARKER_CYCLE, DEFAULT_MARKER_OUTLINE_EMU,
-    DEFAULT_MARKER_SIZE_PT, NAMED_MARKER_SIZE_PT, RADAR_MARKER_SIZE_PT,
+    marker_preset, DEFAULT_MARKER_CYCLE, DEFAULT_MARKER_SIZE_PT, NAMED_MARKER_SIZE_PT, RADAR_MARKER_SIZE_PT,
 };
 use crate::layout::paths::Point;
 use crate::layout::three_d::Rect;
@@ -86,8 +86,7 @@ impl Builder<'_> {
         } else if let Some(accent) = &accent {
             item.colour = accent.clone();
         }
-        let width_drawn = self.rules.stated_line_width;
-        item.line = self.line_look(source.outline.as_ref(), &item.colour, width_drawn);
+        item.line = self.line_look(source.outline.as_ref(), &item.colour);
         item.smooth = source.smooth != Some(false);
         let automatic = Automatic {
             place: source.index,
@@ -156,27 +155,22 @@ impl Builder<'_> {
             item.point_markers.insert(point.index, look);
         }
         if point.styled {
-            let line = self.line_look(point.outline.as_ref(), &automatic.colour, true);
+            let line = self.line_look(point.outline.as_ref(), &automatic.colour);
             item.point_lines.insert(point.index, line);
         }
     }
 
-    /// The line `stated` draws, automatic in the colour (`colour`) and the width it leaves out:
-    /// without a colour, its own width only with `width_drawn`. `None` for a stated no line.
-    fn line_look(&self, stated: Option<&source::Outline>, colour: &Colour, width_drawn: bool) -> Option<Outline> {
+    /// The line `stated` draws, automatic in the colour (`colour`) and the width it leaves out.
+    /// `None` for a stated no line.
+    fn line_look(&self, stated: Option<&source::Outline>, colour: &Colour) -> Option<Outline> {
         if no_fill_outline(stated) {
             return None;
         }
-        let mut line = match self.resolve.outline(stated) {
-            Some(mut o) if o.fill.is_some() => {
-                if stated.is_some_and(|s| s.width.is_none()) {
-                    o.width = DEFAULT_LINE_SERIES_WIDTH_EMU;
-                }
-                o
-            }
+        let mut line = match self.stated_line(stated, LinePart::Series) {
+            Some(o) if o.fill.is_some() => o,
             other => {
-                let width = other.filter(|_| width_drawn).map(|o| o.width);
-                Outline::solid(width.unwrap_or(DEFAULT_LINE_SERIES_WIDTH_EMU), colour.clone())
+                let width = other.map_or_else(|| self.unstated_width(LinePart::Series, Said::Nothing), |o| o.width);
+                Outline::solid(width, colour.clone())
             }
         };
         if line.line_cap.is_none() {
@@ -220,15 +214,14 @@ impl Builder<'_> {
         if no_fill_outline(stated) {
             return None;
         }
-        let coloured = |mut line: Outline| {
+        let line = self.stated_line(stated, LinePart::Marker).map(|mut line| {
             line.fill = line.fill.or_else(|| Some(Fill::Solid(automatic.clone())));
-            if stated.is_some_and(|s| s.width.is_none()) {
-                line.width = DEFAULT_MARKER_OUTLINE_EMU;
-            }
             line
-        };
-        let line = self.resolve.outline(stated).map(coloured);
-        line.or_else(|| Some(Outline::solid(DEFAULT_MARKER_OUTLINE_EMU, automatic.clone())))
+        });
+        line.or_else(|| {
+            let width = self.unstated_width(LinePart::Marker, Said::Nothing);
+            Some(Outline::solid(width, automatic.clone()))
+        })
     }
 
     /// A series' line through each of `runs`, then the markers of `points`.

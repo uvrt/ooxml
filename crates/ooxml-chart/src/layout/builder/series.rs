@@ -5,6 +5,7 @@
 //!
 //! Must not: place or draw anything.
 
+use super::widths::LinePart;
 use super::{at, blanks_as, Builder, Labels, Series};
 use crate::layout::consts::{
     ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, TICK_SLACK,
@@ -45,7 +46,7 @@ impl<'a> Builder<'a> {
             if fill.is_none() {
                 fill = Some(Fill::Solid(colour.clone()));
             }
-            let outline = self.resolve.outline(source.outline.as_ref());
+            let outline = self.stated_line(source.outline.as_ref(), LinePart::Filled);
             let mut item = Series::new(source.name.as_ref().and_then(|n| n.plain()), colour, fill, outline);
             item.index = Some(source.index);
             item.values = source.values.clone();
@@ -82,7 +83,7 @@ impl<'a> Builder<'a> {
                 if let Some(f) = self.resolve.fill(point.fill.as_ref()) {
                     item.point_fills.insert(point.index, f);
                 }
-                if let Some(o) = self.resolve.outline(point.outline.as_ref()) {
+                if let Some(o) = self.stated_line(point.outline.as_ref(), LinePart::Filled) {
                     item.point_outlines.insert(point.index, o);
                 }
             }

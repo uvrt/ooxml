@@ -6,6 +6,7 @@
 
 use super::names::{Names, NamesStand};
 use super::second::{Across, Beyond};
+use super::widths::LinePart;
 use super::{Beside, Builder, Title};
 use crate::layout::consts::{
     EDGE_INSET_PT, EMU_PER_POINT, FRAME_PADDING_PT, LEGEND_BAND_PAD_PT, MANUAL_OUTER_INSET_PT,
@@ -802,7 +803,7 @@ impl<'a> Builder<'a> {
     pub fn draw_background(&mut self, rect: Rect, plot: Option<Rect>) {
         let rules = self.rules;
         let mut fill = self.resolve.fill(self.chart.fill.as_ref());
-        let mut outline = self.resolve.outline(self.chart.outline.as_ref());
+        let mut outline = self.stated_line(self.chart.outline.as_ref(), LinePart::ChartArea);
         if self.chart.fill.is_none() {
             if let Some(colour) = rules.chart_fill {
                 fill = Some(Fill::solid(&format!("#{colour}")));
@@ -830,7 +831,7 @@ impl<'a> Builder<'a> {
             }
         }
         let plot_line = if rules.plot_line {
-            self.resolve.outline(self.chart.plot_area_outline.as_ref())
+            self.stated_line(self.chart.plot_area_outline.as_ref(), LinePart::PlotArea)
         } else {
             None
         };

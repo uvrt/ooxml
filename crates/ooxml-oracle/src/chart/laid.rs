@@ -579,6 +579,8 @@ pub fn lay(case: &Case<'_>) -> Option<ooxml_chart::layout::Laid> {
         font_family_ea: None,
         office_2007: false,
         line_colour: None,
+        // the harness has no theme: as a deck without one
+        first_line: Some(6350.0),
     };
     let (style, default_title) = varied(style, case.variant);
     let input = ChartInput {
