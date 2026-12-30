@@ -23,7 +23,7 @@ use crate::layout::sources::{
 use crate::layout::text::{font_box, ChartFont, FontBox};
 use crate::layout::three_d::{camera, scene, Rect, Scene, SceneSpec};
 use crate::model::{Axis, Crossing, ManualLayout, View3D};
-use crate::rules::{AutoTitleRule, SideLegendRule, TitleRule, TopRightLegendRule};
+use crate::rules::{AutoTitleRule, PlotLineRule, SideLegendRule, TitleRule, TopRightLegendRule};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Element, Fill, Geometry, Outline, Shape, Transform};
 
@@ -830,7 +830,7 @@ impl<'a> Builder<'a> {
                 plot_fill = Some(Fill::solid(&format!("#{colour}")));
             }
         }
-        let plot_line = if rules.plot_line {
+        let plot_line = if rules.plot_line == PlotLineRule::UnderGridlines {
             self.stated_line(self.chart.plot_area_outline.as_ref(), LinePart::PlotArea)
         } else {
             None

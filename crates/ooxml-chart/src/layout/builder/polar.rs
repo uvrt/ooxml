@@ -36,6 +36,7 @@ impl<'a> Builder<'a> {
         let categories = self.categories(&series, true);
         let region = self.polar_region();
         self.draw_background(region, None);
+        self.draw_plot_line(region);
         self.draw_title();
         if of_pie {
             self.draw_of_pie(region, &series, &categories);

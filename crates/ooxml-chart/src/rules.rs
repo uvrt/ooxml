@@ -73,6 +73,15 @@ pub enum LineWidthRule {
     Word,
 }
 
+/// Where the plot area's own line is painted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotLineRule {
+    /// PowerPoint's: over the gridlines, under the marks (chart-line-widths-2026-12-30).
+    OverGridlines,
+    /// Word's: with the plot area's fill.
+    UnderGridlines,
+}
+
 /// How one application lays out and draws a chart (fields as `ChartRules` documents them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartRules {
@@ -86,8 +95,8 @@ pub struct ChartRules {
     pub chart_line: Option<(&'static str, f64)>,
     /// The plot area's fill where it states none.
     pub plot_fill: Option<&'static str>,
-    /// Whether the plot area's own line is drawn.
-    pub plot_line: bool,
+    /// Where the plot area's own line is painted.
+    pub plot_line: PlotLineRule,
     /// The title's band and baseline.
     pub title: TitleRule,
     /// The pads round a side legend.
@@ -139,7 +148,7 @@ pub const POWERPOINT: ChartRules = ChartRules {
     chart_fill: None,
     chart_line: None,
     plot_fill: None,
-    plot_line: false,
+    plot_line: PlotLineRule::OverGridlines,
     title: TitleRule::Lines,
     side_legend: SideLegendRule::Em,
     legend_under_title: true,
@@ -166,7 +175,7 @@ pub const WORD: ChartRules = ChartRules {
     chart_fill: Some("FFFFFF"),
     chart_line: Some(("898989", 6350.0)),
     plot_fill: Some("FFFFFF"),
-    plot_line: true,
+    plot_line: PlotLineRule::UnderGridlines,
     title: TitleRule::Pitch,
     side_legend: SideLegendRule::Word,
     legend_under_title: true,

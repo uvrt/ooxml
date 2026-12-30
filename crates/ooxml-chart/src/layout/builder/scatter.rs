@@ -166,6 +166,7 @@ impl<'a> Builder<'a> {
             let Some(axis) = axis else { continue };
             self.scatter_gridlines(rect, axis, axis_scale, (along, crossing, across));
         }
+        self.draw_plot_line(rect);
         self.draw_scatters(rect, series, x_values, (x_scale, y_scale));
     }
 

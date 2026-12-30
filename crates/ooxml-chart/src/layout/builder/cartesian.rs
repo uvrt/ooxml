@@ -303,6 +303,7 @@ impl<'a> Builder<'a> {
             self.draw_gridlines(plot_rect, combo.scale, value_axis, true);
             self.draw_category_gridlines(plot_rect, category_axis, combo.categories.len());
         }
+        self.draw_plot_line(plot_rect);
         for index in 0..combo.groups.len() {
             let scale = Self::group_scale(combo, index);
             let items = combo.drawn.get(index).cloned().unwrap_or_default();

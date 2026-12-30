@@ -6,8 +6,9 @@
 //! Must not: choose a colour, or change a width the file states.
 
 use super::Builder;
-use crate::rules::LineWidthRule;
-use ooxml_drawingml::drawable::Outline;
+use crate::layout::three_d::Rect;
+use crate::rules::{LineWidthRule, PlotLineRule};
+use ooxml_drawingml::drawable::{Fill, Outline};
 use ooxml_drawingml::resolve::{powerpoint_line_width, DEFAULT_LINE_WIDTH};
 use ooxml_drawingml::source;
 
@@ -90,5 +91,18 @@ impl Builder<'_> {
             line.width = self.unstated_width(part, said);
         }
         Some(line)
+    }
+
+    /// The plot area's own line over the gridlines, where PowerPoint paints it and it has a
+    /// colour. Not round a 3-D scene, whose own box is not measured.
+    pub(super) fn draw_plot_line(&mut self, rect: Rect) {
+        if self.rules.plot_line != PlotLineRule::OverGridlines || self.draws_a_scene() {
+            return;
+        }
+        let line = self.stated_line(self.chart.plot_area_outline.as_ref(), LinePart::PlotArea);
+        let line = line.filter(|l| !matches!(l.fill, None | Some(Fill::None)));
+        if line.is_some() {
+            self.rect(rect, None, line, "rect");
+        }
     }
 }

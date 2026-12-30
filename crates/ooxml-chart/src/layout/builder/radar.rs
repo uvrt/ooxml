@@ -46,6 +46,7 @@ impl<'a> Builder<'a> {
         self.draw_title();
         let count = categories.len();
         self.draw_radar_web(centre, radius, scale, count, value_axis);
+        self.draw_plot_line(region);
         let filled = self.radar_style() == "filled";
         if !filled {
             self.draw_radar_spokes(centre, radius, count, value_axis);
