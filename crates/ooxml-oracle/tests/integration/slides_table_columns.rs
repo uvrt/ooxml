@@ -259,7 +259,10 @@ fn powerpoint_breaks_no_term_in_a_column_made_for_it() {
         let table = json!({"doc": "d1", "slide": "$s", "box": {"x": 40, "y": 100, "w": 280, "h": 0}, "ref": "t",
             "size": case["size"], "data": [[case["text"]]]});
         ok(&s, "ppt_add_table", table);
-        run(&s, r#"ppt_edit_table {"target": "$t", "action": "set_flags", "flags": {"first_row": false}}"#);
+        run(
+            &s,
+            r#"ppt_edit_table {"target": "$t", "action": "set_flags", "flags": {"first_row": false}}"#,
+        );
         let format = json!({"target": "$t", "font": case["face"], "bold": case["bold"]});
         ok(&s, "ppt_format_text", json!({"doc": "d1", "items": [format]}));
         let width = numbers(&fitted(&s, "{}")["widths"])[0];
