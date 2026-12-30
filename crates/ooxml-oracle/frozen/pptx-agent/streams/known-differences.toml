@@ -2583,6 +2583,15 @@ fields = ["result.data.overflows[0].no_room"]
 cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
 
 [[difference]]
+decision = "off-slide-fix-2026-12-30"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_lists_forty_rows_and_counts_the_rest#1"
+tool = "ppt_edit_table"
+at = 9
+fields = ["result.checks.off_slide[0].fix.action", "result.checks.off_slide[0].fix.end", "result.checks.off_slide[0].fix.target", "result.checks.off_slide[0].fix.tool"]
+cause = "round 86 (lane columns): a table 14 pt past the slide's bottom is told with the call that makes it end above it"
+
+[[difference]]
 decision = "text-room-2026-12-26"
 stream = "tests/test_fit_rows"
 case = "test_fit_rows::test_before_copied_rows_keep_the_sample_height_and_check_names_them#1"
