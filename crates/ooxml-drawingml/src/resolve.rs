@@ -18,6 +18,17 @@ use ooxml_colour::{ColourContext, ColourError, ColourMap, ColourRules, ResolvedC
 /// A line's width where it states none: 0.75 pt, in EMU.
 pub const DEFAULT_LINE_WIDTH: f64 = 9525.0;
 
+/// The thinnest line PowerPoint draws, EMU: 0.14 pt in the PDFs of PowerPoint for Windows 2612, for
+/// every width from 0 up to it (chart-line-widths-2026-12-30).
+pub const POWERPOINT_HAIRLINE: f64 = 1_778.0;
+
+/// The width PowerPoint draws a line of `stated` EMU with, a shape's or a chart's. (A table's
+/// border is measured at 0 alone, and Word not at all.)
+#[must_use]
+pub fn powerpoint_line_width(stated: f64) -> f64 {
+    stated.max(POWERPOINT_HAIRLINE)
+}
+
 /// A colour context for `theme` (the Office fallback where there is none) under `map`.
 pub fn colour_context(theme: Option<&Theme>, map: ColourMap, rules: ColourRules) -> ColourContext {
     ColourContext::new(theme.map(Theme::colour_map), map, rules)

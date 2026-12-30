@@ -25,10 +25,12 @@
 //! Must not: lay out a row or paint (the painter's), or hold a built-in style's data
 //! (ooxml-drawingml's catalogue).
 
-use super::{OnlyCells, Paint, PartLine, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook};
+use super::{
+    stroke, OnlyCells, Paint, PartLine, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
+};
 use crate::text_chain::Holder;
 use ooxml_colour::ResolvedColour;
-use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline};
+use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{Fill, Outline, StyleRef};
 use ooxml_drawingml::table_styles::{self, Border, Region, RegionStyle, RegionText, TableStyle};
 use ooxml_drawingml::text::{ListStyle, ParagraphProperties, RunProperties};
@@ -568,7 +570,14 @@ impl SheetContext<'_> {
     /// style its `a:lnRef` names, `phClr` the reference's colour.
     fn table_border(&self, border: &Border) -> Option<ResolvedOutline> {
         match border {
-            Border::Reference(reference) => self.line_reference(reference),
+            Border::Reference(reference) => {
+                let mut line = self.line_reference(reference)?;
+                let (theme, _) = self.theme.as_ref()?;
+                if let Some(width) = theme.formats.line_style(reference.idx).and_then(|l| l.width) {
+                    line.width = stroke::border(width);
+                }
+                Some(line)
+            }
             Border::Line(line) => self.table_line(line),
         }
     }
@@ -582,7 +591,8 @@ impl SheetContext<'_> {
 
     /// A line, black where it states no colour it can draw.
     fn table_line(&self, line: &Outline) -> Option<ResolvedOutline> {
-        let mut resolved = self.outline(line, None)?;
+        let mut resolved = resolve::outline(&self.colours, line, None).ok().flatten()?;
+        resolved.width = stroke::border(resolved.width);
         resolved.fill.get_or_insert(Resolved::Solid(ResolvedColour::BLACK));
         Some(resolved)
     }

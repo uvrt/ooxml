@@ -5,8 +5,9 @@
 //!
 //! Must not: decide where anything goes.
 
+use super::widths::{LinePart, Said};
 use super::Builder;
-use crate::layout::consts::{DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, EMU_PER_POINT, OFFICE_2007_AXIS_COLOR};
+use crate::layout::consts::{DEFAULT_AXIS_COLOR, EMU_PER_POINT, OFFICE_2007_AXIS_COLOR};
 use crate::layout::parts::{ChartPart, TextPart};
 use crate::layout::paths::{path_commands, ring_path, translate_path, Point};
 use crate::layout::scale::Scale;
@@ -80,13 +81,13 @@ impl<'a> Builder<'a> {
     }
 
     /// An axis line's outline: the stated one where it has a fill, none for `a:noFill`,
-    /// else the default 0.5 pt line.
+    /// else an automatic one.
     pub fn axis_outline(&self, outline: Option<&source::Outline>) -> Option<Outline> {
         if super::series::no_fill_outline(outline) {
             return None;
         }
-        let resolved = outline.and_then(|o| self.resolve.outline(Some(o)));
-        if let Some(found) = resolved.filter(|o| o.fill.is_some()) {
+        let stated = self.stated_line(outline, LinePart::Axis);
+        if let Some(found) = stated.filter(|o| o.fill.is_some()) {
             return Some(found);
         }
         let colour = self
@@ -102,7 +103,8 @@ impl<'a> Builder<'a> {
                 })
                 .to_owned()
             });
-        Some(Outline::solid(DEFAULT_AXIS_LINE_EMU, Colour::opaque(&colour)))
+        let width = self.unstated_width(LinePart::Axis, Said::Nothing);
+        Some(Outline::solid(width, Colour::opaque(&colour)))
     }
 
     /// A shape of preset geometry over `rect`.

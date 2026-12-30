@@ -8,10 +8,11 @@ use super::cartesian::Along;
 use super::errors::ErrorSpot;
 use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
+use super::widths::{LinePart, Said};
 use super::{at, blanks_as, percent_totals, Builder, Prism, Series};
 use crate::layout::consts::{
-    DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH,
-    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
+    DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH, DEFAULT_UP_BAR_FILL,
+    DEFAULT_UP_DOWN_GAP_WIDTH, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::Scale;
@@ -344,7 +345,10 @@ impl<'a> Builder<'a> {
         let band = rect.width() / categories.len().max(1) as f64;
         let width = band / py_max(1.0 + py_max(gap, 0.0) / 100.0, MIN_BAR_SLOTS);
         let xs = self.category_positions(rect, categories.len());
-        let default_outline = Outline::solid(DEFAULT_AXIS_LINE_EMU, Colour::opaque(DEFAULT_AXIS_COLOR));
+        let default_outline = Outline::solid(
+            self.unstated_width(LinePart::UpDown, Said::Nothing),
+            Colour::opaque(DEFAULT_AXIS_COLOR),
+        );
         let up_fill = self
             .resolve
             .fill(bars.up_fill.as_ref())
@@ -354,12 +358,10 @@ impl<'a> Builder<'a> {
             .fill(bars.down_fill.as_ref())
             .unwrap_or_else(|| Fill::solid(DEFAULT_DOWN_BAR_FILL));
         let up_outline = self
-            .resolve
-            .outline(bars.up_outline.as_ref())
+            .stated_line(bars.up_outline.as_ref(), LinePart::UpDown)
             .unwrap_or_else(|| default_outline.clone());
         let down_outline = self
-            .resolve
-            .outline(bars.down_outline.as_ref())
+            .stated_line(bars.down_outline.as_ref(), LinePart::UpDown)
             .unwrap_or(default_outline);
         let (Some(first), Some(last)) = (series.first(), series.last()) else {
             return;

@@ -1,5 +1,5 @@
 //! Owns: what Word and PowerPoint both read off a chart part and its package before laying it
-//! out: whether the chart states Office's chart style (`c14:style`), the text size its
+//! out: whether the chart states Office's chart style (`c14:style`), its number, the text size its
 //! `c:txPr` states, which title paragraphs state their own defaults, and whether the package
 //! was written by Office 2007 or older (`docProps/app.xml`'s `Application` and `AppVersion`).
 //!
@@ -23,6 +23,28 @@ pub fn has_chart_style(root: &Element) -> bool {
         (local(e) == "style" && e.name().namespace() == Some(C14)) || elements(e).any(any)
     }
     any(root)
+}
+
+/// The number of the chart part `root`'s style, 1 to 48: `c14:style` less 100, which PowerPoint
+/// takes before `c:style` (chart-line-widths-2026-12-30), else `c:style`; `None` for neither.
+#[must_use]
+pub fn style_number(root: &Element) -> Option<i64> {
+    fn stated(e: &Element, namespace: Option<&str>) -> Option<i64> {
+        if local(e) == "style" && e.name().namespace() == namespace {
+            return view::attr(e, "val")?.trim().parse().ok();
+        }
+        elements(e).find_map(|inner| stated(inner, namespace))
+    }
+    // stated under the root, both of them as the choices of one mc:AlternateContent
+    let find = |namespace| {
+        let mut places = elements(root).filter(|e| matches!(local(e), "style" | "AlternateContent"));
+        places.find_map(|e| stated(e, namespace))
+    };
+    let known = |number: &i64| (1..=48).contains(number);
+    find(Some(C14))
+        .map(|number| number - 100)
+        .filter(known)
+        .or_else(|| find(root.name().namespace()).filter(known))
 }
 
 /// `c:txPr`'s first `a:defRPr` size, where a paragraph states one (not 0).
@@ -97,6 +119,28 @@ mod tests {
         );
         assert!(!has_chart_style(plain.root()));
         assert!(title_defaults(Some(plain.root())).is_empty());
+    }
+
+    #[test]
+    fn a_style_s_number_is_c14_s_less_100_before_c_s() {
+        let number = |inner: &str| {
+            let xml = format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:c14="http://schemas.microsoft.com/office/drawing/2007/8/2/chart">{inner}<c:chart/></c:chartSpace>"#
+            );
+            style_number(root(&xml).root())
+        };
+        let both = |new: &str, old: &str| {
+            number(&format!(
+                r#"<mc:AlternateContent><mc:Choice Requires="c14"><c14:style val="{new}"/></mc:Choice><mc:Fallback><c:style val="{old}"/></mc:Fallback></mc:AlternateContent>"#
+            ))
+        };
+        assert_eq!(number(""), None);
+        assert_eq!(number(r#"<c:style val="26"/>"#), Some(26));
+        assert_eq!(both("110", "10"), Some(10));
+        assert_eq!(both("126", "2"), Some(26));
+        // out of the gallery: the other, or none
+        assert_eq!(both("7", "34"), Some(34));
+        assert_eq!(number(r#"<c:style val="49"/>"#), None);
     }
 
     #[test]

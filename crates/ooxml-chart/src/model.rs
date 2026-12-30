@@ -523,4 +523,6 @@ pub struct Chart {
     pub plot_layout: Option<ManualLayout>,
     /// Whether the chart states Office's chart style (`c14:style`).
     pub chart_style: bool,
+    /// The chart style's number, 1 to 48 (`c14:style` less 100, else `c:style`).
+    pub style_number: Option<i64>,
 }

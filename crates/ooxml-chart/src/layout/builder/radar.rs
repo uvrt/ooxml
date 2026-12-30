@@ -6,6 +6,7 @@
 use super::labels::LabelPoint;
 use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
+use super::widths::LinePart;
 use super::{at, blanks_as, Builder, Series};
 use crate::layout::consts::{
     RADAR_LABEL_FOOT_PT, RADAR_LABEL_GAP_FRACTION, RADAR_LABEL_GAP_PT, RADAR_LABEL_MAX_FRACTION,
@@ -45,6 +46,7 @@ impl<'a> Builder<'a> {
         self.draw_title();
         let count = categories.len();
         self.draw_radar_web(centre, radius, scale, count, value_axis);
+        self.draw_plot_line(region);
         let filled = self.radar_style() == "filled";
         if !filled {
             self.draw_radar_spokes(centre, radius, count, value_axis);
@@ -153,7 +155,7 @@ impl<'a> Builder<'a> {
         let Some(axis) = axis.filter(|a| count > 0 && !a.delete && a.outline.is_some()) else {
             return;
         };
-        let Some(spoke) = self.resolve.outline(axis.outline.as_ref()) else {
+        let Some(spoke) = self.stated_line(axis.outline.as_ref(), LinePart::Axis) else {
             return;
         };
         if matches!(spoke.fill, None | Some(Fill::None)) {

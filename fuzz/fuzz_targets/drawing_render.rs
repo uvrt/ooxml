@@ -7,6 +7,8 @@
 //! rules and Word's, written as SVG.
 #![no_main]
 
+mod theme_line;
+
 use libfuzzer_sys::fuzz_target;
 use ooxml_chart::layout::{chart_text_body, drawable_plots, lay_out, ChartInput, ChartStyle, Resolve};
 use ooxml_colour::ColourContext;
@@ -323,6 +325,7 @@ fn chart(data: &[u8]) -> Vec<Element> {
         font_family_ea: Some("MS Gothic".into()),
         office_2007: false,
         line_colour: None,
+        first_line: theme_line::first_line(data),
     };
     let input = ChartInput {
         chart: &chart,

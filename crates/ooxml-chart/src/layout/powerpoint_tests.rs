@@ -79,6 +79,7 @@ fn laid(xml: &str, rules: &ChartRules) -> Laid {
             font_family_ea: None,
             office_2007: false,
             line_colour: None,
+            first_line: Some(6350.0),
         },
         resolve: &Plain,
         rules,

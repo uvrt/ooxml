@@ -187,7 +187,8 @@ fn scheme(scope: &ChartScope<'_>, slot: &str) -> Option<Colour> {
 /// `authoring-integration.pptx` and `real-financial-report.pptx`: the theme's minor Latin
 /// face at the chart's size, `tx1`, the accents, and the East Asian face of the theme's body
 /// collection before its heading's (its `a:ea`, then its Japanese face); under Office's chart
-/// style (`c14:style`), its grey lines (chart-style-line-2026-12-09).
+/// style (`c14:style`), its grey lines (chart-style-line-2026-12-09); and the theme's first line,
+/// whose width others follow (chart-line-widths-2026-12-30).
 fn chart_style(scope: &ChartScope<'_>, chart: &Chart, package: &Package) -> ChartStyle {
     let fonts = scope.fonts();
     let japanese = |c: &ooxml_drawingml::read::theme::FontCollection| {
@@ -210,6 +211,7 @@ fn chart_style(scope: &ChartScope<'_>, chart: &Chart, package: &Package) -> Char
         font_family_ea,
         office_2007: office_2007(package),
         line_colour: chart.chart_style.then(|| format!("#{}", POWERPOINT.chart_style_line)),
+        first_line: scope.first_line(),
     }
 }
 

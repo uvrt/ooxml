@@ -169,12 +169,27 @@ fn every_measured_table_has_the_lines_powerpoint_draws() {
     }
 }
 
-/// Slide 47 of the deck PowerPoint for Windows drew: a rectangle whose red outline states width 0.
+/// A rectangle with a red outline: of width 0 slide 47 of the deck PowerPoint for Windows drew, the others
+/// `windows/chart-lines.json` (chart-line-widths-2026-12-30).
 #[test]
-fn an_outline_of_width_0_is_a_hairline_too() {
+fn an_outline_of_next_to_no_width_is_a_hairline_too() {
+    let seen: Value =
+        serde_json::from_str(include_str!("../../powerpoint/observations/windows/chart-lines.json")).unwrap();
+    for (stated, points) in seen["shapes"].as_object().unwrap() {
+        let drawn = outline_of(stated);
+        assert!(
+            (drawn / 12_700.0 - points.as_f64().unwrap()).abs() < 0.006,
+            "{stated}: {drawn}"
+        );
+    }
+    assert_eq!(outline_of("0"), 1_778.0);
+}
+
+/// The width a rectangle's red outline stating `width` is drawn with.
+fn outline_of(width: &str) -> f64 {
     let red = r#"<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>"#;
     let shape = format!(
-        r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1397000" cy="558800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="0">{red}</a:ln></p:spPr></p:sp></p:spTree>"#
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1397000" cy="558800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="{width}">{red}</a:ln></p:spPr></p:sp></p:spTree>"#
     );
     let xml = slide(&json!({"merges": [], "states": [], "grid": false})).replace("</p:spTree>", &shape);
     let sample = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
@@ -184,8 +199,8 @@ fn an_outline_of_width_0_is_a_hairline_too() {
         Kind::Shape(look) => look.outline.as_ref(),
         _ => None,
     });
-    assert_eq!(outline.map(|line| line.width), Some(1_778.0));
     assert_eq!(ink(outline).as_deref(), Some("#C00000"));
+    outline.unwrap().width
 }
 
 /// A session with a slide `$s` and the table `$t`, a header and three rows of three columns, its
