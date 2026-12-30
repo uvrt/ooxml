@@ -3,11 +3,11 @@
 //!
 //! Must not: divide the frame (the frame's own part does), or break a line.
 
-use super::{Builder, Title};
+use super::{AxisTitle, Builder, Title};
 use crate::layout::consts::{
-    EDGE_INSET_PT, EMU_PER_POINT, RICH_TITLE_FALLBACK_FACE, TITLE_BOX_EDGE_PT, TITLE_BOX_HEIGHT, TITLE_BOX_SIDE_PT,
-    TITLE_BOX_TOP_PT, TITLE_BOX_WIDTH, TITLE_PAD_PT, WORD_AXIS_TITLE_INSET_PT, WORD_TITLE_BASELINE_EM,
-    WORD_TITLE_BASELINE_PT,
+    AXIS_TITLE_BOX_HEIGHT, EDGE_INSET_PT, EMU_PER_POINT, RICH_TITLE_FALLBACK_FACE, TITLE_BOX_EDGE_PT, TITLE_BOX_HEIGHT,
+    TITLE_BOX_SIDE_PT, TITLE_BOX_TOP_PT, TITLE_BOX_WIDTH, TITLE_PAD_PT, WORD_AXIS_TITLE_INSET_PT,
+    WORD_TITLE_BASELINE_EM, WORD_TITLE_BASELINE_PT,
 };
 use crate::layout::parts::ChartPart;
 use crate::layout::sources::{
@@ -28,10 +28,7 @@ impl<'a> Builder<'a> {
         if let Some(cached) = &self.group.title {
             return cached.clone();
         }
-        let room = Room {
-            width: TITLE_BOX_WIDTH * self.frame.width() - 2.0 * TITLE_BOX_SIDE_PT,
-            height: TITLE_BOX_HEIGHT * self.frame.height() - 2.0 * TITLE_BOX_EDGE_PT,
-        };
+        let room = title_room(self.frame.width(), TITLE_BOX_HEIGHT * self.frame.height());
         let built = self.build_title().map(|title| Arc::new(self.in_lines(title, room)));
         self.group.title = Some(built.clone());
         built
@@ -214,7 +211,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The axis titles by side, resolved once.
-    pub fn axis_titles(&mut self) -> Vec<(String, super::AxisTitle<'a>)> {
+    pub fn axis_titles(&mut self) -> Vec<(String, AxisTitle<'a>)> {
         if let Some(found) = &self.group.axis_titles {
             return found.clone();
         }
@@ -223,8 +220,8 @@ impl<'a> Builder<'a> {
         found
     }
 
-    fn find_axis_titles(&mut self) -> Vec<(String, super::AxisTitle<'a>)> {
-        let mut found: Vec<(String, super::AxisTitle<'a>)> = Vec::new();
+    fn find_axis_titles(&mut self) -> Vec<(String, AxisTitle<'a>)> {
+        let mut found: Vec<(String, AxisTitle<'a>)> = Vec::new();
         if !self.rules.axis_titles {
             return found;
         }
@@ -269,8 +266,14 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let plain = title.plain().unwrap_or_default();
-            let (body, box_) = self.resolved_text(title.rich.as_ref(), &plain, title_size(Some(title)), None, None);
-            found.push((side.to_owned(), (axis, body, box_)));
+            let (long, high) = if side == "l" {
+                (self.frame.height(), self.frame.width())
+            } else {
+                (self.frame.width(), self.frame.height())
+            };
+            let room = title_room(long, AXIS_TITLE_BOX_HEIGHT * high);
+            let title = self.resolved_text(title.rich.as_ref(), &plain, title_size(Some(title)), None, None);
+            found.push((side.to_owned(), (axis, Arc::new(self.in_lines(title, room)))));
         }
         found
     }
@@ -286,7 +289,7 @@ impl<'a> Builder<'a> {
         self.axis_titles()
             .iter()
             .find(|(s, _)| s == side)
-            .map_or(0.0, |(_, t)| t.2.pitch() + TITLE_PAD_PT)
+            .map_or(0.0, |(_, (_, title))| title.height + TITLE_PAD_PT)
     }
 
     /// The axis titles, drawn beside `rect`.
@@ -304,51 +307,70 @@ impl<'a> Builder<'a> {
         // baseline on the band's edge, and the legend takes no room from them.
         let placed = self.beside.titles;
         let bottom_band = self.axis_title_band("b");
-        if let Some((_, (axis, body, box_))) = titles.iter().find(|(s, _)| s == "b") {
+        if let Some((_, (axis, title))) = titles.iter().find(|(s, _)| s == "b") {
             let mut edge = placed.map_or(self.frame.bottom, |p| p.bottom + bottom_band);
             if legend == Some("b") && placed.is_none() {
                 let font = self.legend_font();
                 edge -= self.legend_band_height(&font);
             }
-            let baseline = edge - WORD_AXIS_TITLE_INSET_PT - box_.descent;
+            let top = edge - WORD_AXIS_TITLE_INSET_PT - title.height;
             let width = self.frame.width();
             let part = ChartPart::AxisTitle(self.axis_place(Some(axis)));
             let left = rect.left + rect.width() / 2.0 - width / 2.0;
-            self.named(part, None, |b| b.text(body.clone(), left, width, baseline, box_));
+            for TitleLine { body, box_, baseline } in &title.lines {
+                self.named(part, None, |b| b.text(body.clone(), left, width, top + baseline, box_));
+            }
         }
-        if let Some((_, (axis, body, box_))) = titles.iter().find(|(s, _)| s == "l") {
-            let baseline_x = if let Some(placed) = placed {
-                placed.left
+        if let Some((_, (axis, title))) = titles.iter().find(|(s, _)| s == "l") {
+            let last = title.lines.last().map_or(0.0, |line| line.baseline);
+            let text_left = if let Some(placed) = placed {
+                placed.left - last
             } else {
                 let mut edge = self.frame.left;
                 if legend == Some("l") {
                     let font = self.legend_font();
                     edge += self.legend_side_width(&font) - EDGE_INSET_PT;
                 }
-                edge + WORD_AXIS_TITLE_INSET_PT + box_.gap + box_.ascent
+                edge + WORD_AXIS_TITLE_INSET_PT
             };
-            let width = self.frame.height();
-            let height = box_.line_height() * 1.5;
-            let centre_x = baseline_x - (self.first_baseline(box_) - height / 2.0);
-            let centre_y = rect.top + rect.height() / 2.0;
-            self.named(ChartPart::AxisTitle(self.axis_place(Some(axis))), None, Self::note_text);
-            self.elements.push(Element::Shape(Box::new(Shape {
-                transform: Transform {
-                    rotation: -90.0,
-                    ..Transform::of(
-                        (centre_x - width / 2.0) * EMU_PER_POINT,
-                        (centre_y - height / 2.0) * EMU_PER_POINT,
-                        width * EMU_PER_POINT,
-                        height * EMU_PER_POINT,
-                    )
-                },
-                geometry: Geometry::preset("rect"),
-                fill: None,
-                outline: None,
-                text: Some(body.clone()),
-                ..Shape::default()
-            })));
+            let part = ChartPart::AxisTitle(self.axis_place(Some(axis)));
+            let middle = rect.top + rect.height() / 2.0;
+            for line in &title.lines {
+                self.turned_line(part, line, text_left + line.baseline, middle);
+            }
         }
+    }
+
+    /// `line` read upwards, its baseline at `x` and its middle at `middle`.
+    fn turned_line(&mut self, part: ChartPart, line: &TitleLine, x: f64, middle: f64) {
+        let width = self.frame.height();
+        let height = line.box_.line_height() * 1.5;
+        let centre = x - (self.first_baseline(&line.box_) - height / 2.0);
+        self.named(part, None, Self::note_text);
+        self.elements.push(Element::Shape(Box::new(Shape {
+            transform: Transform {
+                rotation: -90.0,
+                ..Transform::of(
+                    (centre - width / 2.0) * EMU_PER_POINT,
+                    (middle - height / 2.0) * EMU_PER_POINT,
+                    width * EMU_PER_POINT,
+                    height * EMU_PER_POINT,
+                )
+            },
+            geometry: Geometry::preset("rect"),
+            fill: None,
+            outline: None,
+            text: Some(line.body.clone()),
+            ..Shape::default()
+        })));
+    }
+}
+
+/// The room for the text of a title along `long`, its box `high` at most.
+fn title_room(long: f64, high: f64) -> Room {
+    Room {
+        width: TITLE_BOX_WIDTH * long - 2.0 * TITLE_BOX_SIDE_PT,
+        height: high - 2.0 * TITLE_BOX_EDGE_PT,
     }
 }
 

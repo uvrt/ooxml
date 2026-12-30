@@ -351,8 +351,8 @@ pub(crate) struct Prism {
 /// A resolved title: its body and box.
 pub(crate) type Title = (TextBody, FontBox);
 
-/// An axis title on one side: its axis, body and box.
-pub(crate) type AxisTitle<'a> = (&'a Axis, TextBody, FontBox);
+/// An axis title on one side: its axis and its lines.
+pub(crate) type AxisTitle<'a> = (&'a Axis, Arc<Filled>);
 
 /// What a plot's builder holds of its own (a Python shallow copy's own attributes).
 #[derive(Debug, Clone, Default)]

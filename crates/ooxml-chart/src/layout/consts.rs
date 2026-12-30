@@ -42,6 +42,8 @@ pub const TITLE_BOX_SIDE_PT: f64 = 3.0;
 pub const TITLE_BOX_EDGE_PT: f64 = 1.5;
 pub const TITLE_BOX_WIDTH: f64 = 0.8;
 pub const TITLE_BOX_HEIGHT: f64 = 0.5;
+/// The part of the chart an axis title may take across its axis; along it, the same as a title's.
+pub const AXIS_TITLE_BOX_HEIGHT: f64 = 0.2;
 /// How much of what a line spacing adds to a title's line stands above its letters (one case,
 /// Arial 18 at 150 %).
 pub const SPACED_TITLE_LINE_ABOVE: f64 = 0.62;
