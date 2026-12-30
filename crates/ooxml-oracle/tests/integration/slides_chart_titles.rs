@@ -19,7 +19,14 @@ const NEAR_ACROSS: f64 = 1.2;
 const PLOT: &str = "#eeeeee";
 
 /// What is drawn otherwise, and why.
-const OTHERWISE: [(&str, &str); 0] = [];
+const OTHERWISE: [(&str, &str); 4] = [
+    // our Times New Roman is the Mac's, which has no line gap; Windows' has 0.0425 em
+    ("one: Times New Roman", "its line gap"),
+    ("more: tiny", "a chart with no room left for its plot"),
+    ("more: cut 5: no", "3.5 pt to the right, alone among the cut titles"),
+    // the PDF ends such a line with a sign for the break, 6 pt: its start is ours, its middle is not
+    ("wrap: 12 breaks: no", "the break's sign"),
+];
 
 /// One text of a drawn chart: its words, its middle and its baseline, points from the chart's corner.
 type Line = (String, f64, f64);
@@ -34,7 +41,17 @@ fn number(tag: &str, name: &str) -> f64 {
     first.unwrap_or(0.0)
 }
 
-/// The plot's rectangle and the level texts of the chart `svg`.
+/// How far right the baseline of the text read upwards in `part` stands, its shape at `x`.
+fn upright(x: f64, part: &str) -> Option<f64> {
+    let (_, turn) = part.split_once("rotate(-90, ")?;
+    let (cx, cy) = turn.split_once(')')?.0.split_once(", ")?;
+    let (_, text) = part.split_once("<text ")?;
+    let down = number(&format!(" {text}"), "y");
+    Some(x + cx.parse::<f64>().ok()? - cy.parse::<f64>().ok()? + down)
+}
+
+/// The plot's rectangle and the level texts of the chart `svg`; a text read upwards as one of no words, its
+/// baseline's place across the chart.
 fn drawn(svg: &str) -> (Option<[f64; 4]>, Vec<Line>) {
     let (mut plot, mut lines) = (None, Vec::new());
     for part in svg.split(r#"<g transform="translate("#).skip(1) {
@@ -46,6 +63,8 @@ fn drawn(svg: &str) -> (Option<[f64; 4]>, Vec<Line>) {
             plot = Some([x, y, x + w, y + h].map(|v| v * 0.75));
         }
         if rest.starts_with(" rotate") {
+            let place = upright(x, rest).map_or(f64::NAN, |across| across * 0.75);
+            lines.push((String::new(), place, f64::NAN));
             continue;
         }
         let Some((_, text)) = rest.split_once("<text ") else {
@@ -91,6 +110,15 @@ fn differs(case: &Value, svg: &str) -> Vec<String> {
         // (beside a legend the plot ends 0.33 pt off, as it did)
         if (ours - theirs).abs() > if side % 2 == 0 { 0.4 } else { NEAR } {
             wrong.push(format!("{name}: plot side {side} at {ours:.2}, not {theirs}"));
+        }
+    }
+    for at in case["axis"].as_array().into_iter().flatten().filter_map(Value::as_f64) {
+        let found = lines.iter().any(|(words, across, down)| match words.as_str() {
+            "" => (across - at).abs() < NEAR,
+            _ => words.len() > 2 && (down - at).abs() < NEAR,
+        });
+        if !found {
+            wrong.push(format!("{name}: no axis title's line at {at}"));
         }
     }
     let titles = case["title"].as_array().unwrap();
