@@ -111,7 +111,7 @@ const TITLED: [(&str, &[u32]); 12] = [
 
 /// Whether `case` is one of [`TITLED`].
 fn titled(case: &Value) -> bool {
-    let (file, part) = (case["file"].as_str().unwrap(), case["part"].as_str());
+    let (file, part) = (case["file"].as_str().unwrap_or_default(), case["part"].as_str());
     case["rules"] == "powerpoint"
         && TITLED.iter().any(|(name, charts)| {
             let of = |n: &u32| part.is_some_and(|p| p.ends_with(&format!("/chart{n}.xml")));
