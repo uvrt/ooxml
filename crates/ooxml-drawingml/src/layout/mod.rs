@@ -12,6 +12,7 @@
 
 pub mod bullet;
 pub mod capitals;
+mod centre;
 mod columns;
 pub mod justify;
 pub mod line_box;
@@ -23,6 +24,7 @@ use crate::drawable::{BodyProperties, LineShare, Paragraph, RunProperties, TextB
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
+use centre::centre_across;
 use columns::{line_top, shares};
 use justify::alignment;
 pub use justify::{Justify, Spread};
@@ -32,7 +34,7 @@ use metrics::{
     default_font_size, default_line_ratio, estimate_height, estimate_height_telling, first_ascent,
     first_line_whitespace, height_of_lines, hyphenated, line_descent, line_font_size, line_height_px,
     line_natural_height, line_starts, paragraph_descent, paragraph_natural_height, run_properties, setting,
-    shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
+    shrink_to_fit, size_or, spacing_px, stored_autofit, unwrapped_lines, wrap_paragraph, ParagraphTabs, Wrapping,
 };
 use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
@@ -110,6 +112,15 @@ pub enum AnchorRoom {
     Insets,
 }
 
+/// Where a line of text that does not wrap ends (`bodyPr@wrap` none).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwrapped {
+    /// Nowhere: a paragraph is one line, its line breaks white space on it (0.3.10's).
+    OneLine,
+    /// At its line breaks: PowerPoint's (`powerpoint/observations/windows/breaks.json`).
+    AtBreaks,
+}
+
 /// The rules an application lays text out by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRules {
@@ -127,6 +138,8 @@ pub struct LayoutRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
+    /// Where a line of text that does not wrap ends.
+    pub unwrapped: Unwrapped,
     /// How high a paragraph's lines are, and where their baselines stand.
     pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
@@ -316,6 +329,8 @@ pub struct LaidLine {
     pub baseline: f64,
     /// Its height, px, `a:lnSpc` applied.
     pub height: f64,
+    /// Its height before `a:lnSpc`, points, as the text's height counts it.
+    pub natural: f64,
     /// How far its baseline is below its top, px.
     pub ascent: f64,
     /// Its advance, px, without a bullet or indent: each segment's text measured whole at
@@ -477,43 +492,6 @@ pub fn lay_out<'b>(
         columns,
         stacked,
     }
-}
-
-/// `column` moved across its box as a block as wide as its widest line, to the middle of its
-/// insets (`anchorCtr`, observations/text-anchorctr-horizontal.json): each line's alignment
-/// within the block kept, the box itself unchanged ([`Column::offset`] says how far).
-fn centre_across(column: &mut Column) {
-    let edges = column.lines.iter().filter(|l| l.width > 0.0).map(|l| {
-        let width = l.drawn_width();
-        let left = match l.anchor {
-            Anchor::Start => l.x,
-            Anchor::Middle => l.x - width / 2.0,
-            Anchor::End => l.x - width,
-        };
-        (left, left + width)
-    });
-    let (left, right) = edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
-        (a.min(l), b.max(r))
-    });
-    if !left.is_finite() {
-        return;
-    }
-    let d = column.dims;
-    let shift = d.left + (d.width - d.left - d.right - (right - left)) / 2.0 - left;
-    for line in &mut column.lines {
-        line.x += shift;
-        line.tab_hang = line.tab_hang.map(|t| t + shift);
-        if let LineContent::Text {
-            bullet: Some(bullet), ..
-        } = &mut line.content
-        {
-            bullet.x += shift;
-        }
-    }
-    for picture in &mut column.pictures {
-        picture.x += shift;
-    }
-    column.offset += shift;
 }
 
 fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn DrawingMeasure) -> Vec<Column> {
@@ -747,7 +725,6 @@ fn column(
         share: props.line_share,
         m,
         lines: Vec::new(),
-        heights: Vec::new(),
         pictures: Vec::new(),
         baseline: 0.0,
         first_line: true,
@@ -757,9 +734,9 @@ fn column(
     for (index, paragraph) in range.clone().zip(paragraphs) {
         previous_after = flow.paragraph(index, paragraph, previous_after, counters);
     }
-    let mut heights = std::mem::take(&mut flow.heights).into_iter();
+    let mut laid = flow.lines.chunk_by(|a, b| a.paragraph == b.paragraph);
     let total = height_of_lines(paragraphs, default, (reduction, scale), m, |_, _, _| {
-        heights.next().unwrap_or_default()
+        laid.next().unwrap_or_default().iter().map(|l| l.natural).collect()
     });
     let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
     let mut y_start = d.block_top(anchor, total, rules.anchor_room);
@@ -806,6 +783,16 @@ struct Place {
     picture: bool,
 }
 
+/// Where a line stands: its step from the line before, its height before `a:lnSpc` (points) and with
+/// it, and what it goes below its baseline (px).
+#[derive(Clone, Copy)]
+struct Stands {
+    dy: Dy,
+    natural: f64,
+    height: f64,
+    descent: f64,
+}
+
 /// One column being laid out.
 struct Flow<'m> {
     dims: Dims,
@@ -818,8 +805,6 @@ struct Flow<'m> {
     share: LineShare,
     m: &'m dyn DrawingMeasure,
     lines: Vec<LaidLine>,
-    /// Each paragraph's lines' natural heights, points, as the text's height counts them.
-    heights: Vec<Vec<f64>>,
     pictures: Vec<PictureBullet>,
     baseline: f64,
     first_line: bool,
@@ -847,13 +832,20 @@ fn segment_properties<'p>(
 }
 
 impl Flow<'_> {
-    /// The step to the baseline of a line `height` px high that goes `descent` px below it.
-    fn dy(&mut self, height: f64, descent: f64, gap: f64) -> Dy {
+    /// Where a line `natural` points high before `a:lnSpc`, `height` px with it, that goes `descent`
+    /// px below its baseline stands, `gap` px below the line before.
+    fn step(&mut self, natural: f64, (height, descent): (f64, f64), gap: f64) -> Stands {
         let above = std::mem::replace(&mut self.above, descent);
-        if self.first_line {
+        let dy = if self.first_line {
             Dy::Zero
         } else {
             Dy::Step(height + (above - descent) + gap)
+        };
+        Stands {
+            dy,
+            natural,
+            height,
+            descent,
         }
     }
 
@@ -908,10 +900,10 @@ impl Flow<'_> {
         &mut self,
         (index, paragraph): (usize, &Paragraph),
         (place, first): (&Place, bool),
-        (dy, height, descent): (Dy, f64, f64),
+        stands: Stands,
         (content, spread): (LineContent, Option<Spread>),
     ) {
-        self.baseline += dy.value();
+        self.baseline += stands.dy.value();
         let width = match &content {
             LineContent::Blank => 0.0,
             LineContent::Text { segments, .. } => line_width(paragraph, segments, self.sizes, self.m),
@@ -921,10 +913,11 @@ impl Flow<'_> {
             x: if first { place.first_x } else { place.x },
             tab_hang: place.tab_hang.filter(|_| first),
             anchor: place.anchor,
-            dy,
+            dy: stands.dy,
             baseline: self.baseline,
-            height,
-            ascent: height - descent,
+            height: stands.height,
+            natural: stands.natural,
+            ascent: stands.height - stands.descent,
             width,
             content,
             spread,
@@ -979,51 +972,44 @@ impl Flow<'_> {
             self.sizes.line_ratio,
             m,
         );
-        let gap = previous_after + spacing_px(props.space_before, natural);
         if !has_text {
-            self.heights.push(vec![natural]);
-            let (height, descent) = match self.boxes(paragraph) {
+            let own = match self.boxes(paragraph) {
                 Some(boxes) => self.stand(paragraph, boxes.empty(natural)),
                 None => (
                     line_height_px(paragraph, natural, self.sizes.reduction),
                     paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m),
                 ),
             };
-            let dy = self.dy(height, descent, gap);
-            self.push(
-                (index, paragraph),
-                (&place, true),
-                (dy, height, descent),
-                (LineContent::Blank, None),
-            );
-        } else if self.wraps {
-            self.wrapped((index, natural), paragraph, &place, gap);
+            let gap = previous_after + spacing_px(props.space_before, natural);
+            let stands = self.step(natural, own, gap);
+            self.push((index, paragraph), (&place, true), stands, (LineContent::Blank, None));
+        } else if self.wraps || self.rules.unwrapped == Unwrapped::AtBreaks {
+            self.broken_up((index, natural), paragraph, &place, previous_after);
         } else {
-            self.unwrapped((index, natural), paragraph, &place, gap);
+            self.one_line((index, natural), paragraph, &place, previous_after);
         }
-        spacing_px(props.space_after, natural)
+        // (a percentage is of the line the space stands beside)
+        spacing_px(
+            props.space_after,
+            self.lines.last().map_or(natural, |line| line.natural),
+        )
     }
 
-    fn wrapped(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, gap: f64) {
+    /// A paragraph on as many lines as it takes.
+    fn broken_up(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, after: f64) {
         let m = self.m;
         let sizes = self.sizes;
         let wrapping = Wrapping {
             rules: self.rules,
             default_tab: self.default_tab,
         };
-        let mut wrapped = wrap_paragraph(
-            paragraph,
-            (place.starts, place.widths),
-            wrapping,
-            sizes.default * sizes.scale,
-            sizes.scale,
-            m,
-        );
+        let mut wrapped = if self.wraps {
+            let widths = (place.starts, place.widths);
+            wrap_paragraph(paragraph, widths, wrapping, sizes.default * sizes.scale, sizes.scale, m)
+        } else {
+            unwrapped_lines(paragraph)
+        };
         let boxes = self.boxes(paragraph).map(|boxes| boxes.wrapped(&wrapped));
-        self.heights.push(match &boxes {
-            Some(boxes) => boxes.iter().map(|line| line.height).collect(),
-            None => vec![natural; wrapped.lines.len()],
-        });
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
             if let Some(first) = wrapped.lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
@@ -1035,15 +1021,18 @@ impl Flow<'_> {
         let count = wrapped.lines.len();
         let above = self.lines.len();
         for (line_index, segments) in wrapped.lines.into_iter().enumerate() {
-            let line_gap = if line_index == 0 { gap } else { 0.0 };
             let own = boxes.as_ref().and_then(|boxes| boxes.get(line_index));
-            let (height, descent) = self.standing(paragraph, &segments, own);
-            let dy = self.dy(height, descent, line_gap);
+            let natural = own.map_or(natural, |line| line.height);
+            let gap = match line_index {
+                0 => after + spacing_px(props.space_before, natural),
+                _ => 0.0,
+            };
+            let stands = self.step(natural, self.standing(paragraph, &segments, own), gap);
             if segments.is_empty() {
                 self.push(
                     (index, paragraph),
                     (place, line_index == 0),
-                    (dy, height, descent),
+                    stands,
                     (LineContent::Blank, None),
                 );
                 continue;
@@ -1058,7 +1047,7 @@ impl Flow<'_> {
                 }),
                 _ => {
                     if line_index == 0 && place.picture {
-                        self.picture(index, place.bullet_x, dy, bullet_size_pt(props, size));
+                        self.picture(index, place.bullet_x, stands.dy, bullet_size_pt(props, size));
                     }
                     None
                 }
@@ -1069,7 +1058,7 @@ impl Flow<'_> {
             self.push(
                 (index, paragraph),
                 (place, line_index == 0),
-                (dy, height, descent),
+                stands,
                 (LineContent::Text { segments, bullet }, spread),
             );
             if let (Some(shown), Some(line)) = (hyphenated, self.lines.last_mut()) {
@@ -1108,6 +1097,9 @@ impl Flow<'_> {
             scale: self.sizes.scale,
         };
         let stops = tabs.map(|t| t as &dyn TabStops);
+        if !self.wraps {
+            return None;
+        }
         justify::spread(paragraph, &line, self.rules.justify, stops, sizing, self.m)
     }
 
@@ -1120,16 +1112,17 @@ impl Flow<'_> {
         });
     }
 
-    fn unwrapped(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, gap: f64) {
+    /// A paragraph on one line, whatever it holds.
+    fn one_line(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, after: f64) {
         let sizes = self.sizes;
         let own = self.boxes(paragraph).map(|boxes| boxes.single());
-        self.heights.push(vec![own.map_or(natural, |line| line.height)]);
-        let (height, descent) = match own {
+        let natural = own.map_or(natural, |line| line.height);
+        let standing = match own {
             Some(line) => self.stand(paragraph, line),
             None => self.tallest(paragraph, run_properties(paragraph)),
         };
-        let dy = self.dy(height, descent, gap);
         let props = &paragraph.properties;
+        let stands = self.step(natural, standing, after + spacing_px(props.space_before, natural));
         let first_run = paragraph.runs.iter().position(|r| !r.text.is_empty());
         let size = first_run
             .and_then(|r| paragraph.runs.get(r))
@@ -1144,7 +1137,7 @@ impl Flow<'_> {
             first_run,
         });
         if place.picture {
-            self.picture(index, place.bullet_x, dy, bullet_size_pt(props, size));
+            self.picture(index, place.bullet_x, stands.dy, bullet_size_pt(props, size));
         }
         let segments: Vec<Segment> = paragraph
             .runs
@@ -1159,7 +1152,7 @@ impl Flow<'_> {
         self.push(
             (index, paragraph),
             (place, true),
-            (dy, height, descent),
+            stands,
             (LineContent::Text { segments, bullet }, None),
         );
     }
@@ -1256,6 +1249,7 @@ mod column_tests {
         auto_numbers: AutoNumbers::PowerPoint,
         first_line: FirstLine::Indented,
         word_breaks: WordBreaks::PowerPoint,
+        unwrapped: Unwrapped::AtBreaks,
         line_heights: LineHeights::Own,
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,

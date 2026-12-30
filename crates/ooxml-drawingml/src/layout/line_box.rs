@@ -115,9 +115,9 @@ impl<'p> LineBoxes<'p> {
         LineBox::around(texts, self.share, self.measure)
     }
 
-    /// A line with nothing on it but what `runs` say, else the paragraph's end: as high as its own
-    /// size.
-    fn blank(&self, runs: &[usize]) -> LineBox {
+    /// A line with nothing on it but what `runs` say, else the paragraph's end, else the line break
+    /// that `opened` it: as high as its own size.
+    fn blank(&self, runs: &[usize], opened: Option<usize>) -> LineBox {
         let stated = runs.iter().filter_map(|run| self.run(*run));
         let line = LineBox::around(stated, self.share, self.measure);
         if line.height > 0.0 {
@@ -129,7 +129,9 @@ impl<'p> LineBoxes<'p> {
             return line;
         }
         let unstated = RunProperties::default();
-        LineBox::around([(&unstated, self.default * self.scale)], self.share, self.measure)
+        let own = opened.and_then(|run| self.run(run));
+        let own = own.unwrap_or((&unstated, self.default * self.scale));
+        LineBox::around([own], self.share, self.measure)
     }
 
     /// Those of its lines as `wrapped`.
@@ -141,7 +143,7 @@ impl<'p> LineBoxes<'p> {
             .map(|(index, segments)| {
                 if segments.is_empty() {
                     let runs = wrapped.blank.iter().find(|(line, _)| *line == index);
-                    return self.blank(runs.map_or(&[][..], |(_, runs)| runs.as_slice()));
+                    return self.blank(runs.map_or(&[][..], |(_, runs)| runs.as_slice()), wrapped.opened);
                 }
                 let ended = match wrapped.breaks.iter().find(|(line, _)| *line == index) {
                     Some((_, run)) => self.paragraph.runs.get(*run).map(|r| &r.properties),
@@ -163,7 +165,7 @@ impl<'p> LineBoxes<'p> {
     /// That of its one line without text, `height` points high.
     #[must_use]
     pub fn empty(&self, height: f64) -> LineBox {
-        let own = self.blank(&[]);
+        let own = self.blank(&[], None);
         let by = if own.height > 0.0 { height / own.height } else { 0.0 };
         LineBox {
             height,

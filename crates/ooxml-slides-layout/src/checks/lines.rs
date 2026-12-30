@@ -52,5 +52,5 @@ pub fn shape_lines(fitting: &Fitting<'_>, slide: &ResolvedSlide, path: &[usize])
     fit_slide_bodies(fitting, slide)
         .iter()
         .find(|t| t.layer == Layer::Slide && t.path == path)
-        .map(|fit| (fit_facts(fit, fitting.measure), laid_lines(fit)))
+        .map(|fit| (fit_facts(fit), laid_lines(fit)))
 }
