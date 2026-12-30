@@ -22,8 +22,8 @@ const PX: f64 = 4.0 / 3.0;
 /// letters and of its bullet add up in where it begins (0.33 pt at most here).
 const NEAR: f64 = 0.35;
 /// The boxes we do not lay out as PowerPoint does: right-to-left paragraphs, tabs in text that is not
-/// left-aligned, `anchorCtr` on a table's cell, and a face we have no widths of (Yu Gothic). One that no longer differs leaves the list.
-const MISSES: [&str; 9] = [
+/// left-aligned, and `anchorCtr` on a table's cell. One that no longer differs leaves the list.
+const MISSES: [&str; 7] = [
     "tab|ctr",
     "tab|r",
     "rtl|l",
@@ -31,8 +31,6 @@ const MISSES: [&str; 9] = [
     "rtl|r",
     "cell char anchorCtr|l",
     "cell char anchorCtr|r",
-    "Yu Gothic 28",
-    "Yu Gothic 36",
 ];
 
 /// How far below its box a line is still in the record, from the box's top, pt.
