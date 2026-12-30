@@ -104,3 +104,24 @@ fn point_labels_written_checked_and_taken_away() {
     tree.set_point_labels(0, &gone, &hash);
     assert!(!xml(&tree).contains("dLbl"), "{}", xml(&tree));
 }
+
+#[test]
+fn an_automatic_title_is_taken_away_too() {
+    let look = super::TitleLook {
+        title: 1400,
+        axis_title: 1000,
+        lang: None,
+    };
+    let take = |stated: &str| {
+        let xml = format!(r#"<c:chartSpace {C}><c:chart>{stated}<c:plotArea/></c:chart></c:chartSpace>"#);
+        let tree = ooxml_xml::parse(xml.as_bytes(), &Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
+        let mut chart = ChartTree::new(Arc::clone(tree.root()));
+        let edit = chart.set_title(None, &look);
+        (edit.is_ok_and(|e| e.is_ok_and(|e| e.changed)), self::xml(&chart))
+    };
+    // PowerPoint shows a sole series' name over a chart that says its title was not taken away
+    let (changed, xml) = take(r#"<c:autoTitleDeleted val="0"/>"#);
+    assert!(changed && xml.contains(r#"autoTitleDeleted val="1""#), "{xml}");
+    assert!(!take(r#"<c:autoTitleDeleted val="1"/>"#).0);
+    assert!(!take("").0);
+}

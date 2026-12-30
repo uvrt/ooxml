@@ -133,16 +133,19 @@ impl<'a> Builder<'a> {
             return self.shown_title_text();
         }
         let chart = self.chart;
-        if chart.auto_title_deleted {
-            return None;
-        }
+        // (a title that is there is shown, whatever `c:autoTitleDeleted` says)
+        let by_series = chart.auto_title_deleted_stated && !chart.auto_title_deleted;
         match &chart.title {
             Some(title) => title.plain().filter(|t| !t.is_empty()),
             None if chart.title_stated => {
+                let name = self.sole_series_name().filter(|_| by_series);
+                if name.is_some() {
+                    return name;
+                }
                 self.group.default_title_wanted = self.default_title.is_none();
                 self.default_title.clone()
             }
-            None if chart.auto_title_deleted_stated => self.sole_series_name(),
+            None if by_series => self.sole_series_name(),
             None => None,
         }
     }

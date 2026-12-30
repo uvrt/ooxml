@@ -142,7 +142,11 @@ impl ChartTree {
     ) -> Result<Result<TitleEdit, DataError>, NeedsLanguage> {
         let chart = child(&self.root, "chart");
         let has_title = chart.and_then(|c| child(c, "title")).is_some();
-        if text.map(str::to_owned) == self.title() && (text.is_some() || !has_title) {
+        // (without a title, a chart that does not say it was taken away may show its series' name)
+        let automatic = chart
+            .and_then(|c| child(c, "autoTitleDeleted"))
+            .is_some_and(|d| matches!(attr(d, "val"), Some("0" | "false")));
+        if text.map(str::to_owned) == self.title() && (text.is_some() || !(has_title || automatic)) {
             return Ok(Ok(TitleEdit::default()));
         }
         if text.is_some() && look.lang.is_none() && chart.is_some_and(makes_text) {

@@ -92,7 +92,7 @@ fn chart_of(deck: &Deck, part: &str, frame: &Element) -> Option<Chart> {
 /// stated where the title's runs state none: what `edit_chart add` writes for a new title.
 fn title_font_fix(address: &str, chart: &Chart) -> Option<Value> {
     let title = chart.title.as_ref()?;
-    if chart.auto_title_deleted || title.plain().is_none() || !title_states_no_font(chart) {
+    if title.plain().is_none() || !title_states_no_font(chart) {
         return None;
     }
     let mut style = Map::new();
@@ -285,10 +285,7 @@ fn auto_title_size(chart: &Chart, wide: Option<f64>) -> (f64, String) {
     match wide {
         Some(wide) => (
             size,
-            format!(
-                "1.2 times the chart's text properties ({} pt), rounded",
-                fixed6_trimmed(wide)
-            ),
+            format!("1.2 times the chart's text properties ({} pt)", fixed6_trimmed(wide)),
         ),
         None => (
             size,

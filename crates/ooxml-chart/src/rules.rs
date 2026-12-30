@@ -58,9 +58,9 @@ pub enum AutoTitleRule {
     /// Word's: a `c:title` without text reads its sole series' name or Word's own words, and
     /// none unless a `c:title` or `autoTitleDeleted="0"` is stated.
     Word,
-    /// PowerPoint's (chart-auto-title-2026-12-09, `chart-rules-powerpoint.json`): a `c:title`
-    /// without text reads "Chart Title"; without a `c:title`, `autoTitleDeleted="0"` shows a
-    /// sole series' name; else none.
+    /// PowerPoint's (chart-auto-title-2026-12-09, `windows/chart-titles.json`): with
+    /// `autoTitleDeleted="0"` a sole series' name, whether there is a `c:title` without text or
+    /// none; else a `c:title` without text reads "Chart Title", and without one there is none.
     PowerPoint,
 }
 

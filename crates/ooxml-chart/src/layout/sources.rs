@@ -260,7 +260,7 @@ pub fn unstated_title_size(styled: bool) -> f64 {
 }
 
 /// PowerPoint's automatic title size: the title's own, else 1.2 times the chart's text
-/// rounded to the point, else [`unstated_title_size`].
+/// (`windows/chart-titles.json`, auto), else [`unstated_title_size`].
 pub fn powerpoint_auto_title_size(chart: &Chart) -> f64 {
     if let Some(stated) = text_size(chart.title_text_properties.as_ref()) {
         return stated;
@@ -268,12 +268,11 @@ pub fn powerpoint_auto_title_size(chart: &Chart) -> f64 {
     let Some(wide) = text_size(chart.text_properties.as_ref()) else {
         return unstated_title_size(chart.chart_style);
     };
-    let hundredths = crate::pyfmt::round_half_even(wide * 100.0);
-    (hundredths * 12.0 / 1000.0 + 0.5).floor()
+    crate::pyfmt::round_half_even(wide * 120.0) / 100.0
 }
 
-/// PowerPoint's automatic title: `text` bold in the minor face, over the title's own
-/// properties, centred.
+/// PowerPoint's automatic title: `text` bold in the minor face, where neither the title's own
+/// properties nor the chart's say otherwise, centred.
 pub fn powerpoint_auto_title(chart: &Chart, text: &str) -> TextBody {
     let mut properties = RunProperties {
         bold: Some(true),
@@ -281,8 +280,12 @@ pub fn powerpoint_auto_title(chart: &Chart, text: &str) -> TextBody {
         size: Some(powerpoint_auto_title_size(chart)),
         ..RunProperties::default()
     };
+    let size = properties.size;
+    if let Some(stated) = default_run(chart.text_properties.as_ref()) {
+        properties = merged_run(Some(stated), Some(&properties)).unwrap_or(properties);
+        properties.size = size;
+    }
     if let Some(stated) = default_run(chart.title_text_properties.as_ref()) {
-        let size = properties.size;
         properties = merged_run(Some(stated), Some(&properties)).unwrap_or(properties);
         if stated.size == Some(0.0) {
             properties.size = size;
