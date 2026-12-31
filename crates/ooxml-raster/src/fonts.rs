@@ -14,9 +14,10 @@
 //! Must not: choose a face (resvg's database does), rewrite a font, or be rebuilt per
 //! drawing: a set is built once and shared ([`FontSet`] is a cheap clone of an `Arc`).
 
+use crate::chosen::Chosen;
 use crate::fallback::{Choices, Selector};
 use ooxml_fonts::fallback::POWERPOINT;
-use ooxml_fonts::{DrawnFile, FallbackOrder, FontError, FontStore};
+use ooxml_fonts::{DrawnFile, FallbackOrder, FolderTables, FontError, FontStore};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -94,6 +95,8 @@ pub struct FontSet {
     fallback: Selector,
     /// Which of its faces, by place, came from the system's set.
     system: std::ops::Range<usize>,
+    /// The faces its texts were laid out in (`None`: resvg's database chooses).
+    chosen: Option<Arc<Chosen>>,
 }
 
 impl FontSet {
@@ -168,6 +171,26 @@ impl FontSet {
             }
         }
         bytes
+    }
+
+    /// The same faces, each text drawn in the one `tables` laid it out in, not in the first of its
+    /// typographic family, weight and style (decision laid-out-face-drawn-2026-12-31). A face
+    /// loaded as bytes is the document's own and goes before them.
+    #[must_use]
+    pub fn laid_out_by(self, tables: &Arc<FolderTables>) -> FontSet {
+        let chosen = Chosen::new(Arc::clone(tables), &self.database);
+        FontSet {
+            chosen: Some(Arc::new(chosen)),
+            ..self
+        }
+    }
+
+    /// usvg's font selector for the set.
+    pub(crate) fn selector(&self) -> usvg::FontSelectionFn<'static> {
+        match &self.chosen {
+            Some(chosen) => Arc::clone(chosen).selector(),
+            None => usvg::FontResolver::default_font_selector(),
+        }
     }
 
     pub(crate) fn fallback(&self) -> Selector {
@@ -404,6 +427,7 @@ impl FontLoader {
                 choices: Arc::new(Choices::default()),
             },
             system,
+            chosen: None,
         }
     }
 }

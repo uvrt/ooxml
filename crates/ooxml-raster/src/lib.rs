@@ -37,6 +37,7 @@
 
 pub mod backdrop;
 pub mod budget;
+mod chosen;
 mod data_uri;
 mod disk;
 mod error;

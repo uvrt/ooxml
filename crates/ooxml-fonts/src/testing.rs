@@ -3,7 +3,8 @@
 //! [`repo_office`], borrowed for the process; [`repo_office_with`]: with an application's font
 //! folders), over a plain
 //! file-system store of its own ([`RepoDisk`]: a test adapter of the [`FontStore`] port); and
-//! made-up cuts of the bundle's faces, for a test's font folder ([`MadeCut`]).
+//! made-up cuts of the bundle's faces, for a test's font folder ([`MadeCut`]), and faces whose every
+//! letter is one box, told apart in a picture by its height ([`BoxFace`]).
 //!
 //! Must not: be compiled into a release build (only the `testing` feature brings it), or open a
 //! folder other than the repository's bundle.
@@ -166,17 +167,112 @@ impl MadeCut<'_> {
             .into_iter()
             .filter(|r| r.platform == 3 && r.name_id > 25);
         records.extend(kept.map(|r| (r.name_id, r.text)));
-        let word = |v: usize| u16::try_from(v).unwrap_or(0).to_be_bytes();
-        let (mut out, mut strings) = (Vec::new(), Vec::new());
-        out.extend([word(0), word(records.len()), word(6 + 12 * records.len())].concat());
-        for (id, text) in records {
-            let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
-            let fields = [3, 1, 0x409, usize::from(id), bytes.len(), strings.len()];
-            out.extend(fields.map(word).concat());
-            strings.extend(bytes);
+        name_table(&records)
+    }
+}
+
+/// A `name` table of `records`, English for Windows.
+fn name_table(records: &[(u16, String)]) -> Vec<u8> {
+    let word = |v: usize| u16::try_from(v).unwrap_or(0).to_be_bytes();
+    let (mut out, mut strings) = (Vec::new(), Vec::new());
+    out.extend([word(0), word(records.len()), word(6 + 12 * records.len())].concat());
+    for (id, text) in records {
+        let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let fields = [3, 1, 0x409, usize::from(*id), bytes.len(), strings.len()];
+        out.extend(fields.map(word).concat());
+        strings.extend(bytes);
+    }
+    out.extend(strings);
+    out
+}
+
+/// A made-up face every letter of which is one box on the baseline, 2048 units an em.
+#[derive(Debug, Clone, Copy)]
+pub struct BoxFace<'a> {
+    /// Its family (name ID 1): a regular's of that name.
+    pub family: &'a str,
+    /// Its typographic family and subfamily (name IDs 16 and 17), where it says them.
+    pub typographic: Option<(&'a str, &'a str)>,
+    /// Its `OS/2` weight and width class.
+    pub class: (u16, u16),
+    /// The box's height.
+    pub height: i16,
+    /// Every character's advance; the box is 200 narrower, in its middle.
+    pub advance: i16,
+    /// What its `kern` table and its `GPOS` `kern` feature take off "AV".
+    pub kern: Option<(i16, i16)>,
+}
+
+impl BoxFace<'_> {
+    /// The face's file.
+    ///
+    /// # Panics
+    /// Where the bundle's Open Sans, whose character map it has, cannot be read.
+    #[must_use]
+    #[allow(clippy::unwrap_used, clippy::indexing_slicing)] // a test's file, or no test
+    pub fn file(&self) -> Vec<u8> {
+        let data = std::fs::read(std::path::Path::new(REPO_BUNDLE).join("OpenSans-Regular.ttf")).unwrap();
+        let mut tables = read_tables(&data).unwrap();
+        let kept: [&[u8; 4]; 8] = [b"head", b"hhea", b"maxp", b"OS/2", b"hmtx", b"cmap", b"post", b"name"];
+        tables.retain(|(tag, _)| kept.contains(&tag));
+        let of = |tag: &[u8; 4]| &tables.iter().find(|(t, _)| t == tag).unwrap().1;
+        let glyphs = usize::from(u16::from_be_bytes([of(b"maxp")[4], of(b"maxp")[5]]));
+        let map = crate::cmap::read_cmap_ranked(of(b"cmap"));
+        let glyph = |c: char| map[&u32::from(c)];
+        let (space, pair) = (glyph(' ') as usize, [glyph('A'), glyph('V')]);
+        let pair = pair.map(|g| i16::try_from(g).unwrap());
+        let words = |words: &[i16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };
+        // one contour of four points on the curve, each step two bytes
+        let (left, wide, high) = (100, self.advance - 200, self.height);
+        let mut drawn = words(&[1, left, 0, left + wide, high, 3, 0]);
+        drawn.extend([1; 4]);
+        drawn.extend(words(&[left, 0, wide, 0, 0, high, 0, -high]));
+        let (mut glyf, mut loca) = (Vec::new(), 0_u32.to_be_bytes().to_vec());
+        for number in 0..glyphs {
+            if number != space {
+                glyf.extend(&drawn);
+            }
+            loca.extend(u32::try_from(glyf.len()).unwrap().to_be_bytes());
         }
-        out.extend(strings);
-        out
+        let mut names = vec![
+            (1, self.family.to_owned()),
+            (2, "Regular".to_owned()),
+            (4, self.family.to_owned()),
+            (6, format!("{}-Regular", self.family.replace(' ', ""))),
+        ];
+        if let Some((family, sub)) = self.typographic {
+            names.extend([(16, family.to_owned()), (17, sub.to_owned())]);
+        }
+        for (tag, bytes) in &mut tables {
+            match &*tag {
+                b"name" => *bytes = name_table(&names),
+                b"head" => bytes[50..52].copy_from_slice(&[0, 1]),
+                b"hhea" => bytes[34..36].copy_from_slice(&u16::try_from(glyphs).unwrap().to_be_bytes()),
+                b"hmtx" => *bytes = words(&[self.advance, left]).repeat(glyphs),
+                b"OS/2" => {
+                    bytes[4..6].copy_from_slice(&self.class.0.to_be_bytes());
+                    bytes[6..8].copy_from_slice(&self.class.1.to_be_bytes());
+                }
+                _ => {}
+            }
+        }
+        tables.extend([(*b"glyf", glyf), (*b"loca", loca)]);
+        if let Some((legacy, feature)) = self.kern {
+            let [first, second] = pair;
+            // one subtable of one pair
+            let table = words(&[0, 1, 0, 20, 1, 1, 6, 0, 0, first, second, legacy]);
+            tables.push((*b"kern", table));
+            // every script's `kern` feature: one lookup of one pair
+            let mut gpos = words(&[1, 0, 10, 30, 44, 1]);
+            gpos.extend(b"DFLT");
+            gpos.extend(words(&[8, 4, 0, 0, -1, 1, 0, 1]));
+            gpos.extend(b"kern");
+            gpos.extend(words(&[8, 0, 1, 0]));
+            gpos.extend(words(&[1, 4, 2, 0, 1, 8]));
+            gpos.extend(words(&[1, 12, 4, 0, 1, 18, 1, 1, first, 1, second, feature]));
+            tables.push((*b"GPOS", gpos));
+        }
+        write_sfnt(tables)
     }
 }
 

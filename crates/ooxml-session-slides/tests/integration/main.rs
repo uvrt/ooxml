@@ -24,6 +24,7 @@ mod markdown;
 mod named_weights;
 mod new_deck;
 mod one_id;
+mod one_typographic_family;
 mod opened_problems;
 mod redline;
 mod resave;
