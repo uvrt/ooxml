@@ -11,14 +11,15 @@ use crate::args::{AddShapeItem, AddShapePreset, Bounds};
 use crate::edit::Working;
 use crate::place::Host;
 use crate::shapes::emu;
+use crate::shapes::new_look::{begun, theme_part};
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::shape_props::{preset_geometry, Transform};
-use ooxml_slides::default_text::{DefaultText, Made};
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_shapes::{
-    drawn_by, line_default, shape_name, text_box, Autofit, Look, NewShape, FREEFORM_NAME, LINE_LIKE, TEXT_BOX_NAME,
+    drawn_by, is_line, shape_name, text_box, Autofit, Look, NewShape, FREEFORM_NAME, LINE_LIKE, TEXT_BOX_NAME,
 };
 use ooxml_tools::{Refusal, ToolError, WayOut};
-use ooxml_xml::{Element, Tree};
+use ooxml_xml::Element;
 use serde_json::{json, Value};
 
 /// How unevenly a path may be stretched into a box before that is said.
@@ -187,13 +188,14 @@ impl Form<'_> {
         }
     }
 
-    /// Whose default text of the theme it takes: none where PowerPoint inserts it as a line
-    /// (measured: an arc leaves the default for shapes).
-    fn takes(&self) -> Option<Made> {
+    /// Whose definition in the theme it takes: a line's where PowerPoint inserts it as one
+    /// (measured: an arc).
+    fn made(&self) -> Made {
         match self {
-            Form::TextBox => Some(Made::TextBox),
-            Form::Preset(preset) => (!LINE_LIKE.contains(preset)).then_some(Made::Shape),
-            Form::Path(path) => path.closed().then_some(Made::Shape),
+            Form::TextBox => Made::TextBox,
+            Form::Preset(preset) if is_line(preset) => Made::Line,
+            Form::Path(path) if !path.closed() => Made::Line,
+            Form::Preset(_) | Form::Path(_) => Made::Shape,
         }
     }
 
@@ -208,21 +210,14 @@ impl Form<'_> {
         (item, adjustments): (&AddShapeItem, &[(String, i64)]),
         shape: &NewShape<'_>,
     ) -> Result<Element, ToolError> {
-        let theme = theme_of(working, &host.part)?;
-        let look = if self.line_like(item) {
-            Look::Line(theme.as_ref().and_then(|t| line_default(t.root())))
-        } else {
-            Look::Area
-        };
+        let look = if self.line_like(item) { Look::Line } else { Look::Area };
         let element = match self {
             Form::TextBox => text_box(shape, Autofit::None),
-            Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, adjustments), &look),
-            Form::Path(path) => drawn_by(shape, |a| path.geometry(a), &look),
+            Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, adjustments), look),
+            Form::Path(path) => drawn_by(shape, |a| path.geometry(a), look),
         };
-        Ok(match (&theme, self.takes()) {
-            (Some(theme), Some(made)) => DefaultText::of(theme.root(), made).given_to(&element),
-            _ => element,
-        })
+        let theme = theme_part(working, &host.part);
+        begun(working, &host.part, theme.as_deref(), self.made(), &element).map(|(element, _)| element)
     }
 
     /// Says so where the item, a line without a fill, has its line hidden too.
@@ -248,19 +243,4 @@ fn none(colour: &str) -> bool {
 
 fn unfilled(item: &AddShapeItem) -> bool {
     item.gradient.is_none() && item.fill.as_deref().is_none_or(none)
-}
-
-/// The theme the slide, layout or master `part` is drawn with; the edit depends on it, not on
-/// the layout and master between them (a shape added beside a layout's change is not made again).
-///
-/// # Errors
-/// The package's error for a part it cannot read.
-pub(in crate::shapes) fn theme_of(working: &mut Working, part: &str) -> Result<Option<Tree>, ToolError> {
-    let deck = working.deck();
-    let master = match deck.slides().iter().find(|s| s.part == part) {
-        Some(slide) => slide.master.clone(),
-        None => deck.master_of(part).map(str::to_owned),
-    };
-    let theme = deck.theme_of(master.as_deref().unwrap_or(part)).map(str::to_owned);
-    theme.map(|theme| working.tree(&theme)).transpose()
 }

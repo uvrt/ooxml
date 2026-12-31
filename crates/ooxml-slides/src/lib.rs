@@ -23,7 +23,7 @@
 //! did to a deck in its own addresses ([`touched`]); and the parts a deck gains as PowerPoint
 //! (and pptx-agent 0.1) writes them ([`new_parts`]: a notes page, with the notes master and its
 //! theme where the deck has none), the one home for new deck parts; and the shapes a deck gains as 0.1 writes them
-//! ([`new_shapes`]: an autoshape, a text box), its pictures ([`pictures`]: an image stored
+//! ([`new_shapes`]: an autoshape, a text box; the look a theme defines for them, [`new_look`]), its pictures ([`pictures`]: an image stored
 //! once under `ppt/media`, an SVG beside its PNG, a picture's image replaced, an empty picture
 //! placeholder filled), and a shape copied within its deck ([`copies`]:
 //! fresh ids, the parts it uses carried), and a slide of another deck copied in ([`importing`]);
@@ -65,6 +65,7 @@ pub mod matching;
 pub mod model;
 mod models;
 pub mod new_deck;
+pub mod new_look;
 pub mod new_parts;
 pub mod new_shapes;
 pub mod pictures;

@@ -21,7 +21,7 @@ use crate::checks::{Measuring, Told};
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::shapes::add_picture::Related;
-use crate::shapes::add_shape::theme_of;
+use crate::shapes::new_look::theme_part;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::svg_design::{
@@ -212,7 +212,9 @@ impl DeckEdit for SvgEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let host = host_at(working.deck(), &self.args.slide, "slide")?;
         working.reads_design(&host.part);
-        let theme = theme_of(working, &host.part)?;
+        let theme = theme_part(working, &host.part)
+            .map(|theme| working.tree(&theme))
+            .transpose()?;
         let unnamed = theme.map(|theme| Unnamed::of(theme.root())).unwrap_or_default();
         let deck = working.deck().clone();
         let (width, height) = deck.size();

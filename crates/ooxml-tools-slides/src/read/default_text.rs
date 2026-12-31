@@ -1,22 +1,23 @@
 //! Owns: what a new text box or shape without a size or font of its own is given
 //! ([`default_text`], `describe`'s `default_text`): one of each made as `ppt_add_shape` makes it,
-//! the theme's default on it, and read by the resolver that draws a slide, so that whatever gives
+//! in the look the theme defines, and read by the resolver that draws a slide, so that whatever gives
 //! the size or font -- the theme's default (`a:txDef`, `a:spDef`), else the presentation's
 //! `p:defaultTextStyle`, else PowerPoint's own fallback -- is said as it comes out.
 //!
 //! Must not: walk a style chain (`ooxml_slides_layout`), or say what else a default states (bold,
-//! a fill), which our tools do not follow.
+//! a fill), which a new shape gets too.
 
 use super::compact::number;
 use crate::call::DeckCall;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::text_edit::replace_body_text;
-use ooxml_slides::default_text::{DefaultText, Made, THEME_BODY};
+use ooxml_slides::default_text::{Made, THEME_BODY};
+use ooxml_slides::new_look::NewLook;
 use ooxml_slides::new_shapes::{autoshape, text_box, Autofit, NewShape};
 use ooxml_slides::SlidesError;
 use ooxml_slides_layout::resolve::Kind;
 use ooxml_slides_layout::text::typeface;
-use ooxml_slides_layout::text_chain::{Source, DEFAULT_SIZE};
+use ooxml_slides_layout::text_chain::{Layer, Source, DEFAULT_SIZE};
 use ooxml_slides_layout::SheetContext;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::child;
@@ -40,10 +41,8 @@ pub(crate) fn default_text(call: &DeckCall<'_>, master: &str) -> Result<Option<V
     };
     let mut by_theme = false;
     let mut said = |made| {
-        let default = theme
-            .as_ref()
-            .map_or_else(DefaultText::default, |t| DefaultText::of(t.root(), made));
-        differing(&context, &default.given_to(&unstyled(made)), &mut by_theme)
+        let look = NewLook::of(theme.as_ref().map(|t| &**t.root()), made);
+        differing(&context, &look.given_to(&unstyled(made)), &mut by_theme)
     };
     let (mut text_box, shape) = (said(Made::TextBox), said(Made::Shape));
     if text_box != shape {
@@ -73,7 +72,7 @@ fn unstyled(made: Made) -> Element {
     };
     match made {
         Made::TextBox => text_box(&shape, Autofit::None),
-        Made::Shape => autoshape(&shape, "rect", &[]),
+        Made::Shape | Made::Line => autoshape(&shape, "rect", &[]),
     }
 }
 
@@ -103,7 +102,7 @@ fn differing(context: &SheetContext<'_>, shape: &Element, by_theme: &mut bool) -
         .as_ref()
         .filter(|f| Some(*f) != body_font.as_ref())
     {
-        *by_theme |= run.sources.latin == Some(Source::Run);
+        *by_theme |= matches!(run.sources.latin, Some(Source::Run | Source::Layer(Layer::FontRef, _)));
         said.insert("font".into(), Value::from(face.as_str()));
     }
     said

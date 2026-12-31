@@ -2,8 +2,8 @@
 //! to a slide (or a layout or a master), each end on a shape -- glued to the site on the side
 //! named, or facing the other end -- or at a point; routed as PowerPoint routes them
 //! (`ooxml_drawingml::connectors`), made as 0.1 makes one (`ooxml_slides::new_shapes`: its id
-//! the lowest free one the ledger gives, its name PowerPoint's, its stamp in place), then its
-//! outline; each named by its `ref`. An end on a group is glued to one of its members
+//! the lowest free one the ledger gives, its name PowerPoint's, its stamp in place) in the look
+//! the theme defines for lines, then its outline; each named by its `ref`. An end on a group is glued to one of its members
 //! ([`group`]), which `data.joined` names.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
@@ -11,6 +11,7 @@
 mod group;
 mod sites;
 
+use super::new_look::{begun, theme_part};
 use super::{change_properties, emu, outline_of, outlined, says_nothing, shape_at};
 use crate::args::{AddConnector, AddConnectorItem, AddConnectorKind, End as EndArg, Side as SideArg};
 use crate::call::DeckCall;
@@ -19,6 +20,7 @@ use crate::place::{host_at, Host};
 use crate::text::Found;
 use ooxml_drawingml::connectors::{bent_frame, route, straight_frame, End, Frame, Kind};
 use ooxml_fonts::OfficeTables;
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_shape_added, Glued};
 use ooxml_slides::Deck;
 use ooxml_tools::news::News;
@@ -138,6 +140,8 @@ impl AddConnectorEdit<'_> {
                 .map(|(raw, site)| (raw.as_str(), *site))
         };
         let element = connector(id, &name, &frame, glue(0), glue(1));
+        let theme = theme_part(working, &host.part);
+        let (element, _) = begun(working, &host.part, theme.as_deref(), Made::Line, &element)?;
         let tree = working.tree(&host.part)?;
         let root = with_shape_added(tree.root(), element)
             .ok_or_else(|| internal(format!("{} has no shape tree", host.part)))?;
