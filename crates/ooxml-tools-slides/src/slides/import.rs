@@ -13,7 +13,8 @@
 //!
 //! Must not: change the source deck, or change this one but through the call's editor.
 
-use super::{order, place_again, position, tell_styles, OWN_FORMAT_CELLS, TABLE_STYLES, WHERE};
+use super::restyled::{tell_styles, OWN_FORMAT_CELLS, TABLE_STYLES};
+use super::{order, place_again, position, WHERE};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::text::write_notes;

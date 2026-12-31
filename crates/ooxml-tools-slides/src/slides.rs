@@ -24,7 +24,6 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
 use ooxml_slides::sample_colours::Sample;
-use ooxml_slides::table_style_import::Restyled;
 use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
 use ooxml_tools::news::News;
 use ooxml_tools::written::Written;
@@ -615,34 +614,6 @@ fn gone(working: &Working, id: u32) -> ToolError {
     crate::text::missing_slide(working.deck(), &id.to_string(), &format!("s:{id}"), "slide")
 }
 
-/// The reply's member for the styles tables from another deck took, each with how many.
-const TABLE_STYLES: &str = "table_styles";
-/// The reply's member for how many cells of those tables keep a fill or a line of their own.
-const OWN_FORMAT_CELLS: &str = "own_format_cells";
-
-/// What `restyled` comes to, in the reply `data`: nothing where no table took another style.
-fn tell_styles(data: &mut Map<String, Value>, restyled: &[Restyled]) {
-    if restyled.is_empty() {
-        return;
-    }
-    let mut styles: Vec<(&str, usize)> = Vec::new();
-    for table in restyled {
-        match styles.iter_mut().find(|(style, _)| *style == table.style) {
-            Some((_, count)) => *count += 1,
-            None => styles.push((&table.style, 1)),
-        }
-    }
-    let styles: Map<String, Value> = styles
-        .into_iter()
-        .map(|(s, n)| (s.to_owned(), Value::from(n)))
-        .collect();
-    data.insert(TABLE_STYLES.into(), Value::Object(styles));
-    let own: usize = restyled.iter().map(|table| table.own_format_cells).sum();
-    if own > 0 {
-        data.insert(OWN_FORMAT_CELLS.into(), Value::from(own));
-    }
-}
-
 /// The slide part `copy`, just made from a sample, keeping the sample's colours and the numbers
 /// it is drawn by (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from
 /// its own.
@@ -806,6 +777,7 @@ pub(crate) mod empty_placeholders;
 pub mod follow_sample;
 mod import;
 mod news;
+mod restyled;
 mod set_layout;
 mod set_theme;
 pub use set_theme::set_theme;

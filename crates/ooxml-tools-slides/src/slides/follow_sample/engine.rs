@@ -16,7 +16,7 @@
 //!
 //! Must not: settle the sample or the copies (`super`), or word the reply (`super::reply`).
 
-use super::super::tell_styles;
+use super::super::restyled::tell_styles;
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
