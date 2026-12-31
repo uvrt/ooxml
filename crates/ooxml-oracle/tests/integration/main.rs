@@ -62,6 +62,7 @@ cfg_select! {
         mod slides_old_texts;
         mod slides_paths;
         mod slides_placeholder_refs;
+        mod slides_references;
         mod slides_repeated_gaps;
         mod slides_room;
         mod slides_row_heights;
@@ -80,6 +81,7 @@ cfg_select! {
         mod slides_table_lines;
         mod slides_table_places;
         mod slides_targets;
+        mod slides_over_cells;
         mod slides_template_text;
         mod slides_text;
         mod slides_table_styles;

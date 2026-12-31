@@ -2,12 +2,15 @@
 //! the call ran ([`Written`]: ooxml-edit's `textfacts.Fact`, the host's `call.facts`), and
 //! what a host hands a call of the values it resolved for it ([`CallValues`]: those values,
 //! the rows of the sources the call names, or the host's refusals of them, and where a
-//! source naming one value finds it: [`OneValue`]).
+//! source naming one value finds it: [`OneValue`]; what each reference in an argument of markup
+//! says, for the tool to put in where it has read it: [`InMarkup`]).
 //!
 //! Must not: resolve a reference or a source (the host does), or keep a value in a document
 //! (the format does).
 
+use crate::references::found;
 use crate::sources::{SourceRows, Sources};
+use crate::ToolError;
 use ooxml_base::pystr::py_space;
 use serde_json::{Map, Value};
 
@@ -75,11 +78,88 @@ impl Written {
     }
 }
 
+/// One reference in an argument of markup, which stays as the call gave it: the tool puts the
+/// value in after it has read the markup, so that no character of it is markup.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InMarkup {
+    /// The argument (`svg`).
+    pub field: String,
+    /// The reference as the text of the markup has it, its backslash included (`{{d:x/#1/a&b}}`).
+    pub code: String,
+    /// What it says.
+    pub says: Says,
+}
+
+/// What a reference in markup says.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Says {
+    /// The value it names.
+    Value(Box<Written>),
+    /// Itself, without the backslash that escapes it.
+    Literal(String),
+    /// Nothing: refused, where it is in a text the tool reads.
+    Refused(ToolError),
+}
+
+/// A text read out of markup with what its references say put in ([`filled`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Filled<'w> {
+    /// The text.
+    pub text: String,
+    /// Each value, from its first character to the one after its last.
+    pub values: Vec<(usize, usize, &'w Written)>,
+}
+
+/// `text`, read out of the markup given as the argument `field`, with what the references in it
+/// say (`markup`: [`CallValues::markup`]); `None` where it has none of them.
+///
+/// # Errors
+/// The refusal of the first reference in it that is refused.
+pub fn filled<'w>(markup: &'w [InMarkup], field: &str, text: &str) -> Result<Option<Filled<'w>>, ToolError> {
+    if markup.is_empty() || !text.contains("{{") {
+        return Ok(None);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Filled {
+        text: String::with_capacity(text.len()),
+        values: Vec::new(),
+    };
+    let (mut from, mut length) = (0, 0);
+    for reference in found(&chars) {
+        let code: String = chars
+            .get(reference.start..reference.end)
+            .unwrap_or_default()
+            .iter()
+            .collect();
+        let Some(given) = markup.iter().find(|m| m.field == field && m.code == code) else {
+            continue;
+        };
+        let (said, value) = match &given.says {
+            Says::Value(value) => (&value.text, Some(&**value)),
+            Says::Literal(text) => (text, None),
+            Says::Refused(error) => return Err(error.clone()),
+        };
+        out.text.extend(chars.get(from..reference.start).unwrap_or_default());
+        length += reference.start - from;
+        out.text.push_str(said);
+        let end = length + said.chars().count();
+        out.values.extend(value.map(|value| (length, end, value)));
+        (from, length) = (reference.end, end);
+    }
+    if from == 0 {
+        return Ok(None);
+    }
+    out.text.extend(chars.get(from..).unwrap_or_default());
+    Ok(Some(out))
+}
+
 /// What a host hands a call of the values it resolved for it before the call ran.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CallValues {
     /// The values written into its arguments for references, each where it went.
     pub written: Vec<Written>,
+    /// What the references in its arguments of markup say, each once.
+    pub markup: Vec<InMarkup>,
     /// The rows of the sources it names, keyed by the value as the call gives it, or the
     /// host's refusals of them.
     pub sources: Sources,

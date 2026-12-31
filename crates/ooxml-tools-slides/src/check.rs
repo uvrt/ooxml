@@ -42,7 +42,7 @@ pub use slide_facts::slide_facts;
 const DECK_FACTS: [CheckInclude; 3] = [CheckInclude::Fit, CheckInclude::Collisions, CheckInclude::Validate];
 
 /// The facts the summary counts (0.1's count).
-const COUNTED: [&str; 9] = [
+const COUNTED: [&str; 10] = [
     "overflows",
     "collisions",
     "off_slide",
@@ -52,6 +52,7 @@ const COUNTED: [&str; 9] = [
     "hidden_lines",
     "missing_glyphs",
     "missing_slides",
+    crate::codes::NAME,
 ];
 
 /// `check` on a deck.
@@ -235,6 +236,7 @@ fn measure(
     if fits.fit {
         data.extend(misaligned::misaligned_json(deck, ids, call.measuring()));
         data.extend(cell_icons::icons_json(deck, ids, call.measuring()));
+        cell_icons::tell_once(deck, ids, &mut data);
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {

@@ -121,6 +121,7 @@ pub struct EditTable {
     /// from's columns, in order. Default all.
     pub from_columns: Option<Vec<String>>,
     /// from's header texts; [] none. Default column names.
+    #[arg(facts)]
     pub header: Option<Vec<String>>,
     /// Dates of from as e.g. d mmmm yyyy or dd/mm/yyyy.
     pub date_format: Option<String>,

@@ -16,6 +16,7 @@
 //! while a document's rows are read.
 
 use crate::catalogue::Entry;
+use crate::markup;
 use crate::session::HostSession;
 use ooxml_base::LocalMoment;
 use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
@@ -120,7 +121,7 @@ impl HostSession {
         own: Option<OwnRefs<'_>>,
     ) -> Result<WithValues, Refused> {
         let paths = Paths::of(&entry.spec);
-        if paths.sources.is_empty() && paths.named.is_empty() && paths.facts.is_empty() {
+        if paths.none() {
             return Ok(WithValues {
                 arguments,
                 values: CallValues::default(),
@@ -150,7 +151,8 @@ impl HostSession {
                 retry,
                 own: None,
             };
-            qualify_sources(&call, arguments, &paths, (&known, &own_prefixes), &mut held).map_err(|error| Refused {
+            let prefixes = (&known[..], &own_prefixes[..]);
+            qualify_sources(&call, arguments, &paths, prefixes, &mut held).map_err(|error| Refused {
                 error,
                 before: true,
                 held: Vec::new(),
@@ -398,6 +400,8 @@ struct Paths {
     rows_or_one: Vec<String>,
     named: Vec<String>,
     facts: Vec<String>,
+    /// The markup with references in its text (`Holding::MarkupFacts`).
+    markup: Vec<String>,
 }
 
 impl Paths {
@@ -408,21 +412,27 @@ impl Paths {
             rows_or_one: spec.paths(Holding::RowsOrOne),
             named: spec.paths(Holding::Datasets),
             facts: spec.paths(Holding::Facts),
+            markup: spec.paths(Holding::MarkupFacts),
         }
+    }
+
+    /// Whether it declares none.
+    fn none(&self) -> bool {
+        self.sources.is_empty() && self.named.is_empty() && self.facts.is_empty() && self.markup.is_empty()
     }
 }
 
 /// Step 6: `arguments` with every address of a declared source (and of a reference in a
 /// declared text, but a document's own: `own`) qualified with its document, each document
 /// noted in `held`; every
-/// dataset a declared argument names checked.
+/// dataset a declared argument names checked; with them the references in its markup.
 fn qualify_sources(
     call: &CallSources<'_>,
     arguments: Map<String, Value>,
     paths: &Paths,
     (known, own): (&[String], &[String]),
     held: &mut Vec<String>,
-) -> Result<Value, ToolError> {
+) -> Result<(Value, Vec<markup::Asked>), ToolError> {
     let mut out = Value::Object(arguments);
     for path in &paths.sources {
         out = walk(&out, path, &mut |value, field| {
@@ -463,16 +473,17 @@ fn qualify_sources(
             })
         })?;
     }
-    Ok(out)
+    let asked = markup::asked(call, &out, &paths.markup, (known, own), held)?;
+    Ok((out, asked))
 }
 
 /// Steps 7 and 8: the references in the declared texts written, and what the format reads
-/// of each declared source.
+/// of each declared source; what those `asked` in its markup say.
 fn read_values(
     call: &CallSources<'_>,
     env: &FactEnv<'_>,
     store: &DatasetStore,
-    qualified: Value,
+    (qualified, asked): (Value, Vec<markup::Asked>),
     paths: &Paths,
 ) -> Result<(Map<String, Value>, CallValues), ToolError> {
     let (expanded, found) = if paths.facts.is_empty() {
@@ -483,17 +494,9 @@ fn read_values(
     let mut values = CallValues {
         written: found
             .iter()
-            .map(|fact| Written {
-                field: fact.field.clone(),
-                start: fact.start,
-                end: fact.end,
-                text: fact.text.clone(),
-                record: fact.record.clone(),
-                brief: fact.brief(),
-                note: fact.note.clone(),
-                markdown: fact_markdown(&fact.address, &fact.field, call, env, store),
-            })
+            .map(|fact| written_of(fact, fact_markdown(&fact.address, &fact.field, call, env, store)))
             .collect(),
+        markup: markup::said(asked, call, env),
         ..CallValues::default()
     };
     for path in &paths.sources {
@@ -624,7 +627,7 @@ fn host_prefixes(formats: &[Arc<dyn Format>]) -> Vec<String> {
     formats.iter().flat_map(|f| f.source_prefixes()).collect()
 }
 
-fn push(held: &mut Vec<String>, doc: String) {
+pub(crate) fn push(held: &mut Vec<String>, doc: String) {
     if !held.contains(&doc) {
         held.push(doc);
     }
@@ -632,7 +635,7 @@ fn push(held: &mut Vec<String>, doc: String) {
 
 /// `node` with `visit(value, field)` applied to every non-empty string at the argument
 /// path `path` (`cells[].from`).
-fn walk(
+pub(crate) fn walk(
     node: &Value,
     path: &str,
     visit: &mut dyn FnMut(&str, &str) -> Result<String, ToolError>,
@@ -805,15 +808,20 @@ fn as_written(
         record,
         note,
     };
+    written_of(&fact, markdown.clone())
+}
+
+/// `fact` as a format is handed it, with the `markdown` of its value.
+pub(crate) fn written_of(fact: &ooxml_session::facts::Fact, markdown: Option<String>) -> Written {
     Written {
         brief: fact.brief(),
-        field: fact.field,
+        field: fact.field.clone(),
         start: fact.start,
         end: fact.end,
-        text: fact.text,
-        record: fact.record,
-        markdown: markdown.clone(),
-        note: fact.note,
+        text: fact.text.clone(),
+        record: fact.record.clone(),
+        markdown,
+        note: fact.note.clone(),
     }
 }
 

@@ -13,6 +13,7 @@
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
 
 use crate::check::contrast::Shown;
+use crate::codes;
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
@@ -259,6 +260,8 @@ struct Measured {
     broken: Vec<(String, Broken)>,
     /// The charts' axes whose labels do not fit.
     labels: Vec<ChartLabels>,
+    /// The references in what it asks of that are still text.
+    left: Vec<codes::Left>,
     /// Its shapes over a text its layout or master draws.
     covered: Vec<covered::Covered>,
     /// The lines of its tables' cells that PowerPoint does not draw: of every table on a check, of
@@ -396,6 +399,8 @@ fn measure(
     let told = (!asked.touched.is_empty()).then_some(on_slide.as_slice());
     let boldless = no_bold::no_bold(&slide, &asked.measuring.resolver(deck), &ids, told);
     let hidden = hidden_lines::hidden_lines(&sheet, &ids, told);
+    let wrote = |at: &str| asked.wrote.is_none_or(|wrote| wrote_at(wrote, at));
+    let left = codes::of_slide(deck.package(), entry, &wrote).unwrap_or_default();
     let mut broken = broken_words(&report, &ids);
     if let Some(wrote) = asked.wrote {
         broken.retain(|(at, _)| wrote_at(wrote, at));
@@ -426,6 +431,7 @@ fn measure(
         labels,
         covered,
         hidden,
+        left,
     })
 }
 
@@ -824,6 +830,7 @@ struct Facts {
     labels: chart_labels::Told,
     covered: Vec<covered::Covered>,
     hidden: Vec<Value>,
+    left: Vec<codes::Left>,
     minimums: TextMinimums,
 }
 
@@ -840,6 +847,7 @@ impl Facts {
         self.broken.extend(measured.broken.iter().cloned());
         self.covered.extend(measured.covered.iter().cloned());
         self.hidden.extend(measured.hidden.iter().cloned());
+        self.left.extend(measured.left.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack::entry(id(&table.path), table));
@@ -885,6 +893,10 @@ impl Facts {
                         entry.insert("area".into(), covered::area(*amount));
                     }
                     self.collisions.push(Value::Object(entry));
+                }
+                Problem::OverCells(over) => {
+                    self.collisions
+                        .push(over_cells::entry(over, id(&over.shape), measured.ids.get(&over.table)));
                 }
                 Problem::OffSlide { path, past, text, rows } => {
                     entry.insert("shape".into(), id(path));
@@ -937,6 +949,7 @@ impl Facts {
     }
 
     fn fit_into(self, out: &mut Map<String, Value>) {
+        codes::list(&self.left, out);
         out.insert("overflows".into(), Value::Array(self.overflows));
         out.insert("off_slide".into(), Value::Array(self.off_slide));
         if !self.near_wrap.is_empty() {
@@ -1020,6 +1033,7 @@ mod hidden_lines;
 pub(crate) mod lacked;
 mod layout;
 mod no_bold;
+mod over_cells;
 pub(crate) mod room;
 mod row_slack;
 mod rows_past;

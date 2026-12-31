@@ -70,7 +70,7 @@ fn every_table_made_after_it_in_one_batch_has_the_default_style() {
     ]);
     let reply = ok(&s, "batch", json!({"ops": ops, "detail": "full"}));
     let id = |n: usize| {
-        let id = &reply["data"]["results"][n]["data"]["table_style"]["id"];
+        let id = &reply["data"]["ops"][n]["data"]["table_style"]["id"];
         id.as_str().unwrap_or_else(|| panic!("{reply:#}")).to_owned()
     };
     let (house, other) = (id(0), id(1));

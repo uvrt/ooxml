@@ -81,6 +81,7 @@ pub struct AddPictureItem {
     pub fill: Option<String>,
     /// A shape behind it, one group with it.
     pub tile: Option<AddPictureTile>,
+    #[arg(facts)]
     pub alt_text: Option<String>,
     /// Ref name: later arguments write $name; with a tile also $name_icon and $name_tile.
     #[arg(rename = "ref")]
@@ -123,7 +124,7 @@ pub struct AddPicture {
     #[arg(not_sent)]
     pub anchor: Option<AddPictureAnchor>,
     /// Its alt text.
-    #[arg(not_sent)]
+    #[arg(not_sent, facts)]
     pub alt_text: Option<String>,
     /// Its ref name.
     #[arg(rename = "ref", not_sent)]

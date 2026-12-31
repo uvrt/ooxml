@@ -19,7 +19,7 @@ use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
 use ooxml_tools::sources::{no_rows, SourceMerge, SourceRefused, SourceRows, Sources, Unmerged, WritesValues};
-use ooxml_tools::written::Written;
+use ooxml_tools::written::{InMarkup, Written};
 use ooxml_tools::{FormatTypes, GivenCall, ToolError};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -130,6 +130,8 @@ pub struct DeckCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references (`{{d:...}}`).
     pub written: &'a [Written],
+    /// What the references in its arguments of markup say (`ppt_add_svg`'s `svg`).
+    pub markup: &'a [InMarkup],
     /// A `style_by_value` call's values, each with the step the host chose for it.
     pub styled: Option<&'a ooxml_tools::scales::Styled>,
     /// The session's blobs, where the host hands them over (`ppt_add_picture`'s `image`).
@@ -369,6 +371,7 @@ impl<'a> DeckCall<'a> {
             editor: None,
             batch: false,
             written: &[],
+            markup: &[],
             styled: None,
             blobs: None,
             pictures: ooxml_tools_pictures::PictureInputs::default(),

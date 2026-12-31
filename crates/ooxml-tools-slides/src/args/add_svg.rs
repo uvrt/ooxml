@@ -29,6 +29,7 @@ pub struct AddSvg {
     #[arg(refs)]
     pub slide: String,
     /// The SVG's markup.
+    #[arg(facts_in_markup)]
     pub svg: Option<String>,
     /// Or an SVG blob, e.g. b2.
     pub image: Option<String>,

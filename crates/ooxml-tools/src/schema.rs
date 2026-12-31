@@ -212,6 +212,9 @@ pub struct Holds {
     pub rows_or_one: bool,
     /// References to one value, `{{d:by_topic/door/mean}}`, in its text.
     pub facts: bool,
+    /// Such references in the text of its markup (an SVG's): the argument stays as given, and
+    /// the tool puts each value in where it has read the markup ([`crate::written::InMarkup`]).
+    pub facts_in_markup: bool,
 }
 
 /// An object node: its properties, the required ones first, each part in the order given.
