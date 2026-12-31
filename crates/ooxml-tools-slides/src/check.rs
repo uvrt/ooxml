@@ -236,6 +236,7 @@ fn measure(
     if fits.fit {
         data.extend(misaligned::misaligned_json(deck, ids, call.measuring()));
         data.extend(cell_icons::icons_json(deck, ids, call.measuring()));
+        cell_icons::tell_once(deck, ids, &mut data);
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {

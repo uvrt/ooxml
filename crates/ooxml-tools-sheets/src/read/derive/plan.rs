@@ -7,9 +7,10 @@
 //! Must not: read a cell: the passes hand the types in.
 
 use super::super::query::filter::{test_of, Given, Test};
+use super::super::query::watch::{settle, Quoted};
 use super::super::query::{Count, QueryError, TYPES};
 use super::bins::{Bins, BinsArgs};
-use super::pass::LOCALE_NUMBER;
+use super::pass::{Rows, LOCALE_NUMBER};
 use super::pivot::Pivot;
 use crate::call::Asked;
 use ooxml_base::pyfmt::repr_str;
@@ -274,6 +275,8 @@ pub(super) struct Plan {
     /// What text the caller opts in to reading as numbers or dates (`number_as_text`,
     /// `date_as_text`).
     pub(super) coerce: Vec<&'static str>,
+    /// The values read without their quotes ([`Plan::settle`]).
+    pub(super) unquoted: Vec<(String, Option<String>, String)>,
     /// Derived from a dataset: whether its type labels are a derive's (`None`: a table).
     pub(super) dataset: Option<bool>,
 }
@@ -376,8 +379,35 @@ impl Plan {
             types: Vec::new(),
             date1904,
             coerce: given.coerce.clone(),
+            unquoted: Vec::new(),
             dataset,
         })
+    }
+
+    /// Reads the values of filters and `pivot_values` written in quotes without them, where
+    /// only so the column (of `rows`, of `types`) holds them: one more pass over the columns
+    /// of such values, none without one.
+    ///
+    /// # Errors
+    /// A part that cannot be read.
+    pub(super) fn settle(&mut self, rows: &dyn Rows, types: &[(usize, &'static str)]) -> Result<(), ToolError> {
+        let text = |offset: usize| {
+            let t = types.iter().find(|(o, _)| *o == offset).map(|(_, t)| *t);
+            matches!(t, Some("text" | "list"))
+        };
+        let value = |position, offset| rows.value(position, offset).map(|v| v.json);
+        let (count, date1904) = (rows.count(), self.date1904);
+        let mut quoted = Quoted::of(&self.tests);
+        quoted.retain(|q| text(q.offset()));
+        settle(&mut quoted, count, date1904, value)?;
+        self.unquoted = Quoted::read(quoted, &mut self.tests);
+        if let Some(pivot) = self.pivot.as_mut().filter(|p| text(p.offset)) {
+            let mut quoted = pivot.quoted();
+            settle(&mut quoted, count, date1904, value)?;
+            pivot.read(&quoted);
+            self.unquoted.extend(Quoted::read(quoted, &mut []));
+        }
+        Ok(())
     }
 
     /// The type of the column at `offset` (`blank` before the types are known).

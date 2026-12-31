@@ -20,6 +20,7 @@ use ooxml_data::query::{
     Joined, JoinedGroups, Query, Selection,
 };
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition};
+use ooxml_tools::filters::Filters;
 use ooxml_tools::sources::{Cell, Clock, Day};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
@@ -39,13 +40,19 @@ pub(super) struct Keep<'c> {
     call: &'c Call<'c>,
     access: &'c dyn DatasetAccess,
     id: String,
+    /// The filters as they were applied: what the recipe keeps.
+    told: &'c Filters,
 }
 
 /// The answer the call asks to keep, if it gives an `id` (an empty one is none: rule 1).
 ///
 /// # Errors
 /// A host that keeps no datasets: the call without `id`.
-pub(super) fn wanted<'c>(call: &'c Call<'c>, id: Option<&str>) -> Result<Option<Keep<'c>>, ToolError> {
+pub(super) fn wanted<'c>(
+    call: &'c Call<'c>,
+    id: Option<&str>,
+    told: &'c Filters,
+) -> Result<Option<Keep<'c>>, ToolError> {
     let Some(id) = id.filter(|id| !id.is_empty()) else {
         return Ok(None);
     };
@@ -61,6 +68,7 @@ pub(super) fn wanted<'c>(call: &'c Call<'c>, id: Option<&str>) -> Result<Option<
         call,
         access,
         id: id.to_owned(),
+        told,
     }))
 }
 
@@ -349,6 +357,7 @@ impl Keep<'_> {
     fn provenance(&self, opened: &Opened, table: &str, matched: u64) -> Map<String, Value> {
         let mut arguments = self.call.arguments.clone();
         arguments.shift_remove("cursor");
+        self.told.apply(&mut arguments);
         let mut out = Map::new();
         out.insert("tool".into(), Value::from(self.call.tool));
         out.insert("arguments".into(), Value::Object(arguments));

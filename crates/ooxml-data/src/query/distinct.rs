@@ -235,14 +235,14 @@ pub fn profile(
 /// What the chunks' statistics say of a column: its blanks, its least and greatest values
 /// (each `None` where a chunk does not say), and the most rows one value can be in (`None`
 /// where a chunk has no distinct count).
-struct Said {
+pub(super) struct Said {
     blanks: Option<u64>,
-    bounds: Option<(Cell, Cell)>,
+    pub(super) bounds: Option<(Cell, Cell)>,
     most_of_one: Option<u64>,
 }
 
 impl Said {
-    fn of(table: &crate::Table, c: usize, kind: ColumnType) -> Self {
+    pub(super) fn of(table: &crate::Table, c: usize, kind: ColumnType) -> Self {
         let (mut blanks, mut most, mut least, mut greatest) =
             (Some(0u64), Some(0u64), Some(Cell::Blank), Some(Cell::Blank));
         let mut bounded = true;

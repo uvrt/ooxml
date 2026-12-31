@@ -22,14 +22,14 @@ const DATE: &str = "type=\"dt\" idx=\"10\"";
 /// A paragraph without text.
 const NONE: &str = "<a:p/>";
 /// Left, top, width and height, points.
-type At = [i64; 4];
+pub(super) type At = [i64; 4];
 
 fn colour(hex: &str) -> String {
     format!("<a:solidFill><a:srgbClr val=\"{hex}\"/></a:solidFill>")
 }
 
 /// An outline without a fill.
-fn edge() -> String {
+pub(super) fn edge() -> String {
     format!("<a:noFill/><a:ln w=\"12700\">{}</a:ln>", colour("C00000"))
 }
 
@@ -39,7 +39,7 @@ fn frame(at: At) -> String {
 }
 
 /// A shape of the geometry `form`, drawn with `look`, holding `text` (no insets).
-fn shape(form: &str, at: At, look: &str, text: &str) -> String {
+pub(super) fn shape(form: &str, at: At, look: &str, text: &str) -> String {
     format!(
         "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"s\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>{}\
          <a:prstGeom prst=\"{form}\"><a:avLst/></a:prstGeom>{look}</p:spPr><p:txBody>\
@@ -49,12 +49,12 @@ fn shape(form: &str, at: At, look: &str, text: &str) -> String {
 }
 
 /// A paragraph of `size` points, in `look`.
-fn words(size: i64, look: &str, text: &str) -> String {
+pub(super) fn words(size: i64, look: &str, text: &str) -> String {
     let look = format!("{look}<a:latin typeface=\"Calibri\"/>");
     format!("<a:p><a:r><a:rPr lang=\"en-US\" sz=\"{size}00\">{look}</a:rPr><a:t>{text}</a:t></a:r></a:p>")
 }
 
-fn text(at: At, size: i64, text: &str) -> String {
+pub(super) fn text(at: At, size: i64, text: &str) -> String {
     shape("rect", at, "<a:noFill/>", &words(size, "", text))
 }
 
@@ -62,17 +62,17 @@ fn filled(at: At, hex: &str) -> String {
     shape("rect", at, &colour(hex), NONE)
 }
 
-fn card(at: At) -> String {
+pub(super) fn card(at: At) -> String {
     filled(at, "156082")
 }
 
 /// The card `part` percent opaque.
-fn tint(at: At, part: i64) -> String {
+pub(super) fn tint(at: At, part: i64) -> String {
     let alpha = format!("><a:alpha val=\"{part}000\"/></a:srgbClr></a:solidFill>");
     card(at).replacen("/></a:solidFill>", &alpha, 1)
 }
 
-fn picture(at: At) -> String {
+pub(super) fn picture(at: At) -> String {
     format!(
         "<p:pic><p:nvPicPr><p:cNvPr id=\"9\" name=\"p\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr>{}\
          <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
@@ -85,7 +85,7 @@ fn placeholder(shape: &str, ph: &str) -> String {
     shape.replace("<p:nvPr/>", &format!("<p:nvPr><p:ph {ph}/></p:nvPr>"))
 }
 
-fn graphic(at: At, uri: &str, data: &str) -> String {
+pub(super) fn graphic(at: At, uri: &str, data: &str) -> String {
     let frame = frame(at).replace("a:xfrm", "p:xfrm");
     format!(
         "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"9\" name=\"g\"/><p:cNvGraphicFramePr/><p:nvPr/>\
@@ -95,7 +95,7 @@ fn graphic(at: At, uri: &str, data: &str) -> String {
 }
 
 /// A table of one column and `rows` rows of 30 points, its cells drawn with `look`.
-fn table([x, y, w]: [i64; 3], rows: i64, look: &str) -> String {
+pub(super) fn table([x, y, w]: [i64; 3], rows: i64, look: &str) -> String {
     let body = format!("<a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody>", words(12, "", "Row"));
     let row = format!("<a:tr h=\"381000\"><a:tc>{body}<a:tcPr>{look}</a:tcPr></a:tc></a:tr>");
     let grid = format!("<a:tblGrid><a:gridCol w=\"{}\"/></a:tblGrid>", w * 12_700);
@@ -106,9 +106,9 @@ fn table([x, y, w]: [i64; 3], rows: i64, look: &str) -> String {
 
 /// A slide on a layout and its master, by the shapes on each and what else the slide and the layout say.
 #[derive(Clone)]
-struct Made([String; 3], [&'static str; 2]);
+pub(super) struct Made([String; 3], [&'static str; 2]);
 
-fn made(slide: &str, layout: &str, master: &str) -> Made {
+pub(super) fn made(slide: &str, layout: &str, master: &str) -> Made {
     Made([slide, layout, master].map(str::to_owned), [""; 2])
 }
 
@@ -124,7 +124,7 @@ impl Made {
         self
     }
 
-    fn deck(&self) -> Deck {
+    pub(super) fn deck(&self) -> Deck {
         let Made([slide, layout, master], [on_slide, on_layout]) = self;
         let mut package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
         for (part, tag, hides, shapes, last) in [

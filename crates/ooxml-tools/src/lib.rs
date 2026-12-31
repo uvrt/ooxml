@@ -56,6 +56,7 @@ mod dates;
 use ooxml_base::difflib::close as difflib;
 pub mod documents;
 mod error;
+pub mod filters;
 pub mod fold;
 mod given;
 mod handlers;

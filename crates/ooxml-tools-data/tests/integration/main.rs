@@ -7,5 +7,6 @@
 mod imperfect;
 mod keep;
 mod nested_tables;
+mod quoted;
 mod store;
 mod tools;

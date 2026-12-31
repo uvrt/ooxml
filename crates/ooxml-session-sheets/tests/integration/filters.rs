@@ -11,9 +11,8 @@ use ooxml_tools::TryCall;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-/// A blank workbook opened in `s`, with a register on Sheet1 (A1:D7): Run, Status, Signed
-/// (dates), Score; row 8 empty, A9 a note below the register.
-fn register(s: &Session) -> (DocId, String) {
+/// A blank workbook opened in `s`.
+pub(super) fn blank(s: &Session) -> DocId {
     let retry = TryCall {
         tool: "new_document".to_owned(),
         arguments: serde_json::Map::new(),
@@ -31,7 +30,13 @@ fn register(s: &Session) -> (DocId, String) {
     let bytes = SheetsFormat::new(repo_office_tables())
         .new_document(&new, &s.open_env())
         .unwrap();
-    let id = s.open(Arc::from(bytes), DocKind::Xlsx, "register.xlsx").unwrap();
+    s.open(Arc::from(bytes), DocKind::Xlsx, "register.xlsx").unwrap()
+}
+
+/// A blank workbook opened in `s`, with a register on Sheet1 (A1:D7): Run, Status, Signed
+/// (dates), Score; row 8 empty, A9 a note below the register.
+fn register(s: &Session) -> (DocId, String) {
+    let id = blank(s);
     let d = id.to_string();
     let rows = [
         ("R-1", "Open", "2026-01-05", 3.0),
