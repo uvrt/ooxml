@@ -164,12 +164,9 @@ impl HostSession {
             retry,
             own: Some(&own_fact),
         };
-        let ids: Vec<String> = {
-            let mut ids = call.datasets.borrow().ids();
-            ids.extend(store.ids());
-            ids.dedup();
-            ids
-        };
+        let mut ids: Vec<String> = call.datasets.borrow().ids();
+        ids.extend(store.ids());
+        ids.dedup();
         let env = FactEnv {
             known: &known,
             own: &own_prefixes,
@@ -179,12 +176,9 @@ impl HostSession {
         };
         let (arguments, mut values) =
             read_values(&call, &env, &store, qualified, &paths).map_err(|e| Refused::after(e, &held))?;
-        let shape = |name: &str, field: &str| match (own, doc) {
-            (Some(own), Some(doc)) => own.refs.resolve_ref(name, doc, table, Some(field), retry),
-            _ => Ok((name.to_owned(), None)),
-        };
-        let named = markup::named(&arguments, &paths.markup, &shape).map_err(|e| Refused::after(e, &held))?;
-        values.markup.extend(named);
+        values
+            .markup
+            .extend(markup::named(&arguments, &paths.markup, (own, doc, table), retry));
         let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);

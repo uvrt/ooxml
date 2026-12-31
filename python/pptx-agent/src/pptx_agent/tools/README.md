@@ -930,7 +930,7 @@ own here: put a shape behind it.
 ### A table without a box
 
 `ppt_add_table` without `box` puts the table in the slide's content area, for a drawing to place (`<use
-href="$ref"/>` in `ppt_add_svg`), or to stay there. The summary says where: `no box given: it is in the content area,
+href="$ref"/>` in `ppt_add_svg`), or to stay there. The summary says where: `no box given: put in the content area,
 from x 40, y 120`. Empty placeholders there are deleted (`removed`), but a title and one that draws a box. On a layout
 or master a box is needed.
 

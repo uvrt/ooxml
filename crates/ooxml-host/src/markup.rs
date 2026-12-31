@@ -6,12 +6,14 @@
 //!
 //! Must not: read markup beyond the entities in a reference (the tool does).
 
+use crate::own_refs::OwnRefs;
 use crate::values::{push, walk, written_of};
 use ooxml_session::facts::{expand, fact, qualify_text, FactEnv};
 use ooxml_session::sources::CallSources;
+use ooxml_session::RefTable;
 use ooxml_tools::references::found;
 use ooxml_tools::written::{InMarkup, Says};
-use ooxml_tools::{Failure, ToolError};
+use ooxml_tools::{Failure, GivenCall, ToolError};
 use ooxml_xml::escape::unescape;
 use serde_json::{Map, Value};
 
@@ -78,16 +80,15 @@ pub(crate) fn asked(
     Ok(out)
 }
 
-/// What each `href` in the markup at `paths` of `arguments` names that is a ref (`$gaps`, resolved by `shape`:
-/// its address, and what is to be said of how it was read) or an address (`256.7`), each once.
-///
-/// # Errors
-/// `limit`: more of them than [`MOST`].
+/// What each `href` in the markup at `paths` of `arguments` names that is a ref (`$gaps`, resolved with the
+/// refs of `own` and `table` in the document `doc`: its address, and what is to be said of how it was read) or
+/// an address (`256.7`), each once; one after the first [`MOST`] is refused where the tool reads it.
 pub(crate) fn named(
     arguments: &Map<String, Value>,
     paths: &[String],
-    shape: &dyn Fn(&str, &str) -> Result<(String, Option<String>), ToolError>,
-) -> Result<Vec<InMarkup>, ToolError> {
+    (own, doc, table): (Option<OwnRefs<'_>>, Option<&str>, Option<&RefTable>),
+    retry: &dyn GivenCall,
+) -> Vec<InMarkup> {
     let mut out: Vec<InMarkup> = Vec::new();
     for path in paths {
         let Some(Value::String(text)) = arguments.get(path) else {
@@ -97,12 +98,16 @@ pub(crate) fn named(
             if out.iter().any(|m| m.field == *path && m.code == code) {
                 continue;
             }
-            if out.len() == MOST {
-                let message = format!("more than {MOST} different shapes named in {path}");
-                let refused = ToolError::failure(Failure::Limit, message).with_detail("limit", Value::from(MOST));
-                return Err(refused.at(path));
-            }
-            let says = match shape(code, path) {
+            let read = match own.zip(doc) {
+                _ if out.len() >= MOST => {
+                    let message = format!("more than {MOST} different shapes named in {path}");
+                    let refused = ToolError::failure(Failure::Limit, message);
+                    Err(refused.with_detail("limit", Value::from(MOST)).at(path))
+                }
+                Some((own, doc)) => own.refs.resolve_ref(code, doc, table, Some(path), retry),
+                None => Ok((code.to_owned(), None)),
+            };
+            let says = match read {
                 Ok((address, note)) => Says::Address { address, note },
                 Err(error) => Says::Refused(error),
             };
@@ -113,7 +118,7 @@ pub(crate) fn named(
             });
         }
     }
-    Ok(out)
+    out
 }
 
 /// The values of the `href` attributes in `text` that begin as a ref or a shape's address does.

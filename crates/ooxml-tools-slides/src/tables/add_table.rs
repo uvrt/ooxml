@@ -104,7 +104,7 @@ impl Spec {
     pub(super) fn place(&self) -> Option<String> {
         let [x, y] = [self.frame.x, self.frame.y].map(|v| number(points(v)));
         self.unplaced
-            .then(|| format!("no box given: it is in the content area, from x {x}, y {y}"))
+            .then(|| format!("no box given: put in the content area, from x {x}, y {y}"))
     }
 
     /// The end of its summary: [`Spec::place`], and the empty placeholders `removed` there.

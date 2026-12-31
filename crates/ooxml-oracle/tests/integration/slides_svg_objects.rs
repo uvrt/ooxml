@@ -3,7 +3,7 @@
 //! and a picture sized with the others, what a group too small says, what is refused; and a table without a
 //! box, which waits in the content area.
 
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::slides_add_svg::{add, row, slide, svg};
 use crate::slides_cell_icons::{after, run, said, MARKS, TABLE};
@@ -300,7 +300,7 @@ fn a_table_without_a_box_says_where_it_is() {
     let reply = ok(&s, "ppt_add_table", table.clone());
     let summary = reply["summary"].as_str().unwrap();
     assert!(
-        summary.contains("no box given: it is in the content area, from x "),
+        summary.contains("no box given: put in the content area, from x "),
         "{summary}"
     );
     assert_eq!(reply["removed"].as_array().unwrap().len(), 1, "{reply:#}");
