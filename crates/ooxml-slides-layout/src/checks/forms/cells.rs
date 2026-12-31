@@ -6,6 +6,9 @@
 //! empty cell, a cell's margins and the border between two rows are free, and a frame around a row or a
 //! see-through highlight on it are meant. What a part further back covers already is told of that part.
 //!
+//! A text in front of a table that covers no cell's letters but runs over the table's outer edge is told
+//! with the table itself, by its box, where the slide's shapes are held against each other.
+//!
 //! A table is laid out only where something is in front of it, and of its cells those that lie under it.
 //!
 //! Limits: a table is taken as it is painted, so one that runs from right to left (`a:tblPr@rtl`) by its

@@ -3226,3 +3226,87 @@ tool = "save_document"
 at = 9
 fields = ["outputs[0].parts.ppt/slideLayouts/slideLayout1.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout10.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout11.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout12.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout3.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout4.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout5.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout6.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout7.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout8.xml", "outputs[0].parts.ppt/slideLayouts/slideLayout9.xml", "outputs[0].parts.ppt/slideMasters/slideMaster1.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide3.xml"]
 cause = "round 86, lane windows (decision dates-as-windows-2026-12-30): the cached text of the date fields set_footer wrote is 1/4/2027, as PowerPoint for Windows writes en-US's short date, where 0.1 wrote 1/4/27"
+
+# table-text-covered-2026-12-31: what lies over the text of a table's cells is a collision, by its first cell (other) and how
+# many there are (cells); 0.1 took a part wholly on a table for a label on it, or judged by the whole table.
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[0].detail", "result.data.collisions[0].other", "result.data.collisions[0].shape", "result.data.collisions[1].shape", "result.data.collisions[2].area", "result.data.collisions[2].detail", "result.data.collisions[2].other", "result.data.collisions[3].area", "result.data.collisions[3].detail", "result.data.collisions[3].other", "result.data.collisions[3].shape", "result.data.collisions[4].shape", "result.data.collisions[5].area", "result.data.collisions[5].detail", "result.data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[0].area", "result.data.ops[0].data.collisions[0].detail", "result.data.ops[0].data.collisions[0].other", "result.data.ops[0].data.collisions[0].shape", "result.data.ops[0].data.collisions[1].shape", "result.data.ops[0].data.collisions[2].area", "result.data.ops[0].data.collisions[2].detail", "result.data.ops[0].data.collisions[2].other", "result.data.ops[0].data.collisions[3].area", "result.data.ops[0].data.collisions[3].detail", "result.data.ops[0].data.collisions[3].other", "result.data.ops[0].data.collisions[3].shape", "result.data.ops[0].data.collisions[4].shape", "result.data.ops[0].data.collisions[5].area", "result.data.ops[0].data.collisions[5].detail", "result.data.ops[0].data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[0].detail", "result.data.collisions[0].other", "result.data.collisions[0].shape", "result.data.collisions[1].shape", "result.data.collisions[2].area", "result.data.collisions[2].detail", "result.data.collisions[2].other", "result.data.collisions[3].area", "result.data.collisions[3].detail", "result.data.collisions[3].other", "result.data.collisions[3].shape", "result.data.collisions[4].shape", "result.data.collisions[5].area", "result.data.collisions[5].detail", "result.data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[0].area", "result.data.ops[0].data.collisions[0].detail", "result.data.ops[0].data.collisions[0].other", "result.data.ops[0].data.collisions[0].shape", "result.data.ops[0].data.collisions[1].shape", "result.data.ops[0].data.collisions[2].area", "result.data.ops[0].data.collisions[2].detail", "result.data.ops[0].data.collisions[2].other", "result.data.ops[0].data.collisions[3].area", "result.data.ops[0].data.collisions[3].detail", "result.data.ops[0].data.collisions[3].other", "result.data.ops[0].data.collisions[3].shape", "result.data.ops[0].data.collisions[4].shape", "result.data.ops[0].data.collisions[5].area", "result.data.ops[0].data.collisions[5].detail", "result.data.ops[0].data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[0].detail", "result.data.collisions[0].other", "result.data.collisions[0].shape", "result.data.collisions[1].shape", "result.data.collisions[2].area", "result.data.collisions[2].detail", "result.data.collisions[2].other", "result.data.collisions[3].area", "result.data.collisions[3].detail", "result.data.collisions[3].other", "result.data.collisions[3].shape", "result.data.collisions[4].shape", "result.data.collisions[5].area", "result.data.collisions[5].detail", "result.data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[0].area", "result.data.ops[0].data.collisions[0].detail", "result.data.ops[0].data.collisions[0].other", "result.data.ops[0].data.collisions[0].shape", "result.data.ops[0].data.collisions[1].shape", "result.data.ops[0].data.collisions[2].area", "result.data.ops[0].data.collisions[2].detail", "result.data.ops[0].data.collisions[2].other", "result.data.ops[0].data.collisions[3].area", "result.data.ops[0].data.collisions[3].detail", "result.data.ops[0].data.collisions[3].other", "result.data.ops[0].data.collisions[3].shape", "result.data.ops[0].data.collisions[4].shape", "result.data.ops[0].data.collisions[5].area", "result.data.ops[0].data.collisions[5].detail", "result.data.ops[0].data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[0].detail", "result.data.collisions[0].other", "result.data.collisions[0].shape", "result.data.collisions[1].shape", "result.data.collisions[2].area", "result.data.collisions[2].detail", "result.data.collisions[2].other", "result.data.collisions[3].area", "result.data.collisions[3].detail", "result.data.collisions[3].other", "result.data.collisions[3].shape", "result.data.collisions[4].shape", "result.data.collisions[5].area", "result.data.collisions[5].detail", "result.data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[0].area", "result.data.ops[0].data.collisions[0].detail", "result.data.ops[0].data.collisions[0].other", "result.data.ops[0].data.collisions[0].shape", "result.data.ops[0].data.collisions[1].shape", "result.data.ops[0].data.collisions[2].area", "result.data.ops[0].data.collisions[2].detail", "result.data.ops[0].data.collisions[2].other", "result.data.ops[0].data.collisions[3].area", "result.data.ops[0].data.collisions[3].detail", "result.data.ops[0].data.collisions[3].other", "result.data.ops[0].data.collisions[3].shape", "result.data.ops[0].data.collisions[4].shape", "result.data.ops[0].data.collisions[5].area", "result.data.ops[0].data.collisions[5].detail", "result.data.ops[0].data.collisions[5].other"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the text box over the table is told with the cell whose letters it covers (cell1,2) and their area, no longer with the whole table, and before the placeholder collisions, which are the same"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_on_a_table_formats_every_cell_or_a_row_or_column#1"
+tool = "ppt_add_shape"
+at = 7
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's box lies on the table, over the text of 4 cells; 0.1 told nothing"

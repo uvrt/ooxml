@@ -505,7 +505,7 @@ impl Collisions {
 /// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
 /// boxes whose boxes overlap though their text does not too. With the slide's `drawn` forms and its
 /// size, what is turned or no box is judged where it is drawn, and what lies over a table by the letters
-/// in its cells alone: the third of `drawn`.
+/// in its cells (the third of `drawn`), else a text only where it runs out of the table.
 fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64), Vec<OverCells>)>) -> Vec<Problem> {
     let mut found = Collisions::default();
     let drawn = drawn.map(|(forms, size, over_cells)| {
@@ -513,8 +513,12 @@ fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64)
         (forms, size)
     });
     let forms = drawn.map(|(forms, _)| forms);
-    // (whether `table` is one whose cells were judged with `over` in front of it)
-    let by_cells = |table: &Item, over: &Item| forms.is_some() && table.has_cells() && table.order < over.order;
+    // (whether what `over` does in front of `table` is told by its cells alone: a text that runs out of
+    // the table is half on it and half off, whatever the cells there hold)
+    let runs_out = |table: &Item, over: &Item| over.region.is_some_and(|text| !inside(text, table.bounds));
+    let by_cells = |table: &Item, over: &Item| {
+        forms.is_some() && table.has_cells() && table.order < over.order && !runs_out(table, over)
+    };
     // A shape over a title or another placeholder holding something.
     for anchor in items.iter().filter(|i| i.placeholder && holds_something(i)) {
         for item in items {

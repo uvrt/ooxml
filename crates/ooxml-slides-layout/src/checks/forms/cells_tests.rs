@@ -103,8 +103,8 @@ fn what_leaves_the_letters_to_be_read_is_not_told() {
         ("an icon beside the text", picture([300, 105, 20, 20])),
         ("a text beside the text", text([200, 104, 100, 14], 12, "Note")),
         (
-            "one that runs out of the table",
-            text([380, 104, 100, 14], 12, "A longer note beside it"),
+            "one whose box alone runs out of the table",
+            text([380, 104, 100, 14], 12, "Note"),
         ),
         ("a card in the margin", card([40, 130, 400, 6])),
     ] {
@@ -114,7 +114,36 @@ fn what_leaves_the_letters_to_be_read_is_not_told() {
     assert_eq!(told(&(card([20, 90, 440, 110]) + &table(AT, 3, ""))), []);
     let empty = two(30, &[cell("", "", "") + &cell("", "", "Last")]);
     assert_eq!(told(&(empty.clone() + &card([40, 100, 200, 30]))), [], "an empty cell");
+    let note = text([60, 104, 100, 14], 12, "Note");
+    assert_eq!(told(&(empty.clone() + &note)), [], "a text over an empty cell");
     assert_eq!(told(&(empty + &card([240, 100, 200, 30]))), [(Text, vec![(0, 1)])]);
+}
+
+/// Half on the table and half off it, a text is told with the table, though the cell there is empty.
+#[test]
+fn a_text_over_the_tables_outer_edge_is_told_with_the_table() {
+    let by_table = |slide: String| {
+        let problems = report(&made(&slide, "", "").deck(), 0).0.problems;
+        let pairs = problems.into_iter().filter_map(|problem| match problem {
+            Problem::Overlap {
+                detail, shape, other, ..
+            } => Some((detail, shape, other)),
+            Problem::OverCells(_) => panic!("{problem:?}"),
+            _ => None,
+        });
+        pairs.collect::<Vec<_>>()
+    };
+    let empty = || two(30, &[cell("", "", "") + &cell("", "", "Last")]);
+    let told = [(Text, vec![1], vec![0])];
+    let above = text([60, 90, 100, 14], 12, "Note");
+    assert_eq!(by_table(empty() + &above), told, "over the top edge");
+    let beside = text([400, 124, 100, 14], 12, "A longer note");
+    assert_eq!(by_table(table(AT, 3, "") + &beside), told, "over the right edge");
+    // a shape without a text there covers nothing
+    assert_eq!(by_table(empty() + &card([60, 90, 100, 20])), []);
+    // where it covers a cell's letters too, the cell alone is told
+    let both = on(&text([20, 104, 100, 14], 12, "A longer note"));
+    assert_eq!(both, rows(Text, 0..1));
 }
 
 /// Rows stated 10 points tall are drawn 21.6: the last one below the frame the file has.
