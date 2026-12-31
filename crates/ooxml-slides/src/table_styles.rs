@@ -57,21 +57,39 @@ impl Deck {
     /// # Errors
     /// The package's error for a part it cannot read.
     pub fn table_style_entries(&self) -> Result<Vec<TableStyleEntry>, SlidesError> {
-        let package = self.package();
-        let part = self.table_styles_part()?;
-        let tree = match &part {
-            Some(part) => package.tree(part)?,
+        let (default, mut out) = self.stated_table_styles()?;
+        let stated = out.len();
+        for (id, name) in BUILTIN {
+            let defined = out.iter().take(stated).any(|e| e.id.eq_ignore_ascii_case(id));
+            if !defined {
+                out.push(TableStyleEntry {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    builtin: true,
+                    default: default.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(id)),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// The styles `ppt/tableStyles.xml` defines, in order (an id met again left out), those under
+    /// a built-in style's id among them; before them its `def`.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub(crate) fn stated_table_styles(&self) -> Result<(Option<String>, Vec<TableStyleEntry>), SlidesError> {
+        let tree = match self.table_styles_part()? {
+            Some(part) => self.package().tree(&part)?,
             None => None,
         };
-        let root = tree.as_ref().map(ooxml_xml::Tree::root);
-        let default = root.and_then(|r| attr(r, "def")).filter(|d| !d.is_empty());
-        let is_default = |id: &str| default.is_some_and(|d| d.eq_ignore_ascii_case(id));
+        let Some(root) = tree.as_ref().map(ooxml_xml::Tree::root) else {
+            return Ok((None, Vec::new()));
+        };
+        let default = attr(root, "def").filter(|d| !d.is_empty());
         let mut seen = HashSet::new();
         let mut out = Vec::new();
-        for style in root
-            .into_iter()
-            .flat_map(|r| elements(r).filter(|e| local(e) == "tblStyle"))
-        {
+        for style in elements(root).filter(|e| local(e) == "tblStyle") {
             let Some(id) = attr(style, "styleId").filter(|i| !i.is_empty()) else {
                 continue;
             };
@@ -87,20 +105,10 @@ impl Deck {
                 id: id.to_owned(),
                 name: name.to_owned(),
                 builtin: builtin.is_some(),
-                default: is_default(id),
+                default: default.is_some_and(|d| d.eq_ignore_ascii_case(id)),
             });
         }
-        for (id, name) in BUILTIN {
-            if !seen.contains(&id.to_uppercase()) {
-                out.push(TableStyleEntry {
-                    id: id.to_owned(),
-                    name: name.to_owned(),
-                    builtin: true,
-                    default: is_default(id),
-                });
-            }
-        }
-        Ok(out)
+        Ok((default.map(str::to_owned), out))
     }
 
     /// The deck's table styles part (`ppt/tableStyles.xml`), as its presentation relates it;
