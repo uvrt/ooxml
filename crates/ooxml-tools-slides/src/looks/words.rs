@@ -40,6 +40,8 @@ const DASHES: [&str; 11] = [
     "sysDashDot",
     "sysDashDotDot",
 ];
+/// What a file's fill or line may be, said so where one is described, and no look's.
+const NOT_IN_A_LOOK: [&str; 4] = ["picture", "pattern", "group", "theme"];
 /// What text takes, for a refusal.
 const TEXT_TAKES: &str = "a colour, a size, bold, italic, not bold and not italic";
 /// The kinds of gradient that go from the middle outwards.
@@ -173,6 +175,7 @@ impl LookChange {
             let (name, rest) = said.split_once([' ', ':']).unwrap_or((said, ""));
             let rest = rest.trim_start_matches([' ', ':']).trim();
             let Some(piece) = Piece::named(&name.to_lowercase()) else {
+                not_in_a_look(name)?;
                 let names = Piece::ALL.map(Piece::name);
                 return Err(refused(format!(
                     "a look says {}, with ; between them, not {}",
@@ -193,6 +196,9 @@ impl LookChange {
     }
 
     fn piece(&mut self, piece: Piece, rest: &str) -> Result<(), ToolError> {
+        if matches!(piece, Piece::Fill | Piece::Line) {
+            not_in_a_look(rest.split_whitespace().next().unwrap_or_default())?;
+        }
         let says = &mut self.says;
         let none = match rest.to_lowercase().as_str() {
             "" => return Err(refused(format!("{} says nothing", piece.name()))),
@@ -658,6 +664,17 @@ fn icon(said: &str) -> Result<IconWords, ToolError> {
         None if icon == IconWords::default() => Err(words.unknown(said, "a colour and a size in points")),
         None => Ok(icon),
     }
+}
+
+/// Refuses `word` where it is one of [`NOT_IN_A_LOOK`].
+fn not_in_a_look(word: &str) -> Result<(), ToolError> {
+    if !NOT_IN_A_LOOK.iter().any(|name| name.eq_ignore_ascii_case(word)) {
+        return Ok(());
+    }
+    let names = NOT_IN_A_LOOK.join(", ");
+    Err(refused(format!(
+        "a look has none of {names}: its fill and line are a colour, or colours with > between them"
+    )))
 }
 
 fn refused(message: String) -> ToolError {

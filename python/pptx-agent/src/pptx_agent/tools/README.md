@@ -434,10 +434,11 @@ calls need not repeat them:
   {"name": "banner", "look": "fill accent1 > accent2 90; line none; text bg1 24 bold"}]}
 ```
 
-- **The pieces** are `fill`, `line`, `corner` (points), `shadow`, `text` and `icon`, each with its colour first. `>` between
+- **The pieces** are `fill`, `line`, `corner` (points), `shadow` and `text`, each with its colour first. `>` between
   colours is a gradient, with its angle last. A theme colour follows the theme.
 - **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
-  `inherit` takes it out of the look.
+  `inherit` takes it out of the look: what lies under it, the template's default, shows. Shapes that have the look keep what it
+  gave them; new ones get it as it is now, as the reply says.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 

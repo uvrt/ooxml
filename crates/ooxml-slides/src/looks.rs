@@ -58,10 +58,22 @@ pub fn home(deck: &Deck) -> Result<Option<String>, SlidesError> {
 /// # Errors
 /// As [`home`]; the theme's.
 pub fn kept(deck: &Deck) -> Result<Vec<KeptLook>, SlidesError> {
-    let Some(theme) = home(deck)? else {
+    kept_in(deck, home(deck)?.as_deref())
+}
+
+/// The looks `deck` keeps, `first` its first master, which the caller has at hand.
+///
+/// # Errors
+/// The theme's.
+pub fn kept_under(deck: &Deck, first: Option<&str>) -> Result<Vec<KeptLook>, SlidesError> {
+    kept_in(deck, first.and_then(|master| deck.theme_of(master)))
+}
+
+fn kept_in(deck: &Deck, theme: Option<&str>) -> Result<Vec<KeptLook>, SlidesError> {
+    let Some(theme) = theme else {
         return Ok(Vec::new());
     };
-    let tree = deck.package().tree(&theme)?;
+    let tree = deck.package().tree(theme)?;
     Ok(tree.map(|tree| looks_in(tree.root())).unwrap_or_default())
 }
 

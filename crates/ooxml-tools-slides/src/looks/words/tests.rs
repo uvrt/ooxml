@@ -86,6 +86,9 @@ fn what_is_no_look_is_refused_with_what_would_do() {
         ("", "say what the look is"),
         ("radius 6", "a look says fill, line, corner, shadow, text, icon"),
         ("fill bg1; fill bg2", "fill is said twice"),
+        ("picture", "a look has none of picture, pattern, group, theme"),
+        ("fill picture", "a look has none of picture"),
+        ("line Theme 1", "its fill and line are a colour"),
         ("fill", "fill says nothing"),
         ("fill 90", "fill takes a colour"),
         ("fill mauve", "'mauve' is neither a hex colour nor a theme colour"),
@@ -109,4 +112,61 @@ fn what_is_no_look_is_refused_with_what_would_do() {
         assert!(said.contains(says), "{given}: {said}");
         assert!(LookWords::kept(given).is_none());
     }
+}
+
+/// Words a look's text is made up of below, those that fit a piece and those that fit none.
+const WORDS: &str = "bg1 accent2 accent 1 #DDE5DF 112233 phClr lumMod=75% alpha=16% alpha=33.333% tint=0.1% \
+    hueOff=5400000 satMod=110% inv gray lumMod= = > > ; ; : \
+    90 360 0.75 0.1 1000 12pt pt . 75% 33.3% 101% % -3 1e3 NaN \
+    dash LGDASHDOT solid circle radial blur distance angle bold not not_bold italic size none inherit picture \
+    \u{e9} \u{1F600} fill line corner shadow text icon";
+/// Looks of which a few words, or letters, are changed below.
+const LOOKS: [&str; 3] = [
+    EXAMPLE,
+    "fill accent1 > accent2 75% > #112233 alpha=0% 90; line accent1 > bg1 1 dash",
+    "fill bg1 lumMod=95% > accent1 circle; text #112233 12 not bold italic; icon bg1 20",
+];
+
+/// Any words at all: no panic, and what is read is written so that it reads as the same.
+#[test]
+fn whatever_is_read_is_written_as_it_reads() {
+    let words: Vec<&str> = WORDS.split_whitespace().collect();
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut below = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state >> 33).unwrap() % n
+    };
+    let mut read = 0;
+    for round in 0..60_000 {
+        let given = if round & 1 == 0 {
+            let piece = Piece::ALL[below(Piece::ALL.len())].name();
+            let more = (0..=below(5)).map(|_| words[below(words.len())]);
+            std::iter::once(piece).chain(more).collect::<Vec<_>>().join(" ")
+        } else {
+            let mut look: Vec<String> = LOOKS[below(LOOKS.len())].split(' ').map(str::to_owned).collect();
+            for _ in 0..=below(2) {
+                let at = below(look.len());
+                match below(3) {
+                    0 => words[below(words.len())].clone_into(&mut look[at]),
+                    1 => drop(look[at].pop()),
+                    _ => look.insert(at, words[below(words.len())].to_owned()),
+                }
+            }
+            look.join(" ")
+        };
+        let Ok(change) = LookChange::read(&given) else { continue };
+        if change.says.is_empty() {
+            continue;
+        }
+        read += 1;
+        let said = change.says.to_string();
+        assert_eq!(
+            LookWords::kept(&said),
+            Some(change.says),
+            "{given:?} was written {said:?}"
+        );
+    }
+    assert!(read > 2_000, "only {read} were looks");
 }
