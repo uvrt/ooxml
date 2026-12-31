@@ -690,3 +690,96 @@ at = 5
 tool = "xlsx_query"
 fields = ["result.data.where_unmatched[0].at", "result.data.where_unmatched[0].column", "result.data.where_unmatched[0].t", "result.data.where_unmatched[0].has[0]", "result.data.where_unmatched[0].has[1]", "result.data.where_unmatched[0].has[2]", "result.data.where_unmatched[0].has[3]", "result.data.where_unmatched[0].has[4]", "result.warnings[1]"]
 cause = "Tags eq ZINC finds no rows in a dataset: after the warning that loose would find some, one names the filter, and where_unmatched gives the column's five values"
+
+# table-text-covered-2026-12-31: what lies over the text of a table's cells is a collision, by its first cell (other) and how
+# many there are (cells); 0.1 took a part wholly on a table for a label on it, or judged by the whole table.
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_table_and_a_chart_from_one_workbook_table#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[None-cells0]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[locale1-cells1]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 8
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 8
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
+tool = "edit_chart"
+at = 8
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's chart stands on the table made before it in the same box, over its cells' text; 0.1 told nothing"

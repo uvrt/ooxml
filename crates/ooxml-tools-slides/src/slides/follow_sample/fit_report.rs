@@ -58,6 +58,17 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
                 json!({"shape": id(shape), "kind": "overlap", "with": id(other),
                        "why": "it overlaps another shape after following"}),
             ),
+            // (by the table: other cells under the same shape are no new problem)
+            Problem::OverCells(over) => (
+                (
+                    "overlap",
+                    id(&over.shape),
+                    Some(id(&over.table)),
+                    Some(over.detail.name()),
+                ),
+                json!({"shape": id(&over.shape), "kind": "overlap", "with": id(&over.table),
+                       "why": "it lies over the text of a table's cells after following"}),
+            ),
             Problem::OffSlide { path, past, rows, .. } => (
                 ("off_slide", id(path), None, rows.map(|_| "rows")),
                 json!({"shape": id(path), "kind": "off_slide", "by": points(*past),

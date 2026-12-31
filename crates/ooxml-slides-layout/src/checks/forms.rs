@@ -8,8 +8,8 @@
 //! across what is written). Not told: what a filled form between the two hides, a form too much
 //! like what is behind it to be seen ([`EDGE_SEEN`], [`LINE_SEEN`]), and a text wholly on a stroke as
 //! wide as a band. Where two texts meet and what turned shapes show is [`meet`]'s; a text past the
-//! panel it stands on [`past`]'s; the slide's shapes over the texts of its layout and master
-//! [`template`]'s. What is behind is the slide's own shapes and its background: over a picture or a
+//! panel it stands on [`past`]'s; what lies over the text of a table's cells [`cells`]'s; the slide's
+//! shapes over the texts of its layout and master [`template`]'s. What is behind is the slide's own shapes and its background: over a picture or a
 //! pattern a form counts as seen, over a gradient where it stands out from one of its colours.
 //!
 //! Must not: lay text out, or say what a reply carries.
@@ -560,8 +560,12 @@ fn apart(fill: &ResolvedColour, ink: &[ResolvedColour]) -> bool {
     ink.iter().any(|i| wcag::ratio(&hex(i), &hex(fill)) >= EDGE_SEEN)
 }
 
+pub use cells::OverCells;
 pub use template::OnTemplate;
 
+mod cells;
+#[cfg(test)]
+mod cells_tests;
 mod meet;
 mod past;
 mod template;

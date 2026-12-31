@@ -50,7 +50,7 @@ const EDGE: f64 = 0.02;
 /// A fill less opaque than this leaves the letters under it to be read.
 const VEIL: f64 = 0.5;
 /// The most squares a line of letters is cut in along a side ([`area_in`]).
-const SQUARES: f64 = 400.0;
+pub(super) const SQUARES: f64 = 400.0;
 
 /// One of the slide's shapes over a text of its layout or master.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,8 +72,8 @@ pub struct OnTemplate {
 }
 
 /// The letters of a line, or of a piece of it on one side of a gap.
-struct Line {
-    letters: Letters,
+pub(super) struct Line {
+    pub letters: Letters,
     /// How high its capitals are, EMU.
     tall: f64,
     /// The colours it is set in; `None` where one is not known.
@@ -84,7 +84,7 @@ struct Line {
 type Members<'e> = Vec<(&'e Element, Option<Form>)>;
 
 /// What one of the slide's shapes shows over letters.
-struct Over<'f> {
+pub(super) struct Over<'f> {
     /// The form whose fill it is.
     fill: Option<&'f Form>,
     /// The lines of its text; its picture, its rows, or each shape of a diagram: the paths around each.
@@ -92,7 +92,7 @@ struct Over<'f> {
 }
 
 impl Over<'_> {
-    fn at(&self, p: Point) -> bool {
+    pub fn at(&self, p: Point) -> bool {
         self.fill.is_some_and(|form| holds(&form.rings, p)) || self.areas.iter().any(|rings| holds(rings, p))
     }
 }
@@ -161,7 +161,7 @@ fn known(colour: &Colour) -> Option<ResolvedColour> {
 
 /// The letters of the lines of `fit` on the slide; none of a stacked text's, nor of one turned within
 /// its frame (`bodyPr@rot`).
-fn lines(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Vec<Line> {
+pub(super) fn lines(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Vec<Line> {
     let properties = &fit.layout.body.properties;
     let (width, height) = fit.layout.frame;
     let mut out = Vec::new();
@@ -324,7 +324,7 @@ impl Forms<'_> {
 
     /// The slide's shapes that show and reach into `place`, back to front, each with its place among the
     /// items.
-    fn near(&self, place: Rect) -> Vec<(usize, &Item, &Element)> {
+    pub(super) fn near(&self, place: Rect) -> Vec<(usize, &Item, &Element)> {
         let near = self.items.iter().enumerate().filter_map(|(at, item)| {
             // (its frame, and its text where that runs out of it)
             let own = [Some(item.bounds), item.ink];
@@ -393,7 +393,12 @@ impl Forms<'_> {
 
     /// What the slide's shape `item`, at `at` among them and drawn as `element`, shows; only its text
     /// where the template itself puts it there (`given`).
-    fn over(&self, (at, item, element): (usize, &Item, &Element), given: bool, fitting: &Fitting<'_>) -> Over<'_> {
+    pub(super) fn over(
+        &self,
+        (at, item, element): (usize, &Item, &Element),
+        given: bool,
+        fitting: &Fitting<'_>,
+    ) -> Over<'_> {
         let text = self.fit_of(item).filter(|_| item.kind == ItemKind::Shape);
         let text = text.map_or_else(Vec::new, |(fit, placement)| lines(fit, &placement, fitting));
         let mut areas: Vec<_> = text.iter().map(|line| vec![line.letters.to_vec()]).collect();

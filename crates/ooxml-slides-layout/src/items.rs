@@ -76,6 +76,13 @@ pub struct Item {
     pub placeholder: bool,
 }
 
+impl Item {
+    /// Whether it is a table with text in its cells.
+    pub(crate) fn has_cells(&self) -> bool {
+        self.kind == ItemKind::Table && self.text
+    }
+}
+
 /// The shapes of the slide `sheet` is the context of, resolved as `slide` and fitted with
 /// `fitting`, measured, back to front.
 #[must_use]
