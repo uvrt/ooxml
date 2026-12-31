@@ -328,6 +328,9 @@ impl Reader<'_, '_> {
         let mut plain = around.clone();
         plain.matrix = Affine::scaled((around.matrix.scale(), around.matrix.scale()), (0.0, 0.0));
         let own = self.within(at, &plain);
+        if own.matrix.flat() {
+            return Ok(None);
+        }
         if absolute || self.stays(at, &plain) {
             // (what is in it may place its own)
             plain.loose = true;

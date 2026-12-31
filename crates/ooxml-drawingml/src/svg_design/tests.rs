@@ -556,6 +556,40 @@ fn a_hostile_drawing_takes_no_time() {
     }
 }
 
+/// An element whose transform puts everything on a line is not drawn, nor what is in it, and is told
+/// once: its outline would be 0 wide (`flat_group.svg`: the nightly fuzz's input, 31 December 2026).
+#[test]
+fn a_transform_onto_a_line_draws_nothing() {
+    let one = "<rect width='9' height='9'/>";
+    let bar = "<line x1='1' y1='1' x2='9' y2='9' stroke='red' stroke-width='4' vector-effect='non-scaling-stroke'/>";
+    let flat = ["scale(0 2)", "scale(2 0)", "scale(0)", "matrix(1 2 2 4 0 0)"];
+    for turn in flat {
+        for inner in [
+            format!("<g transform='{turn}'>{bar}{one}</g>"),
+            format!("<g transform='{turn}' style='display:flex; width:90px'>{one}{bar}</g>"),
+            format!("<g style='display:flex; width:90px'><g transform='{turn}'>{bar}</g></g>"),
+        ] {
+            let made = design(&format!("{one}{inner}"));
+            assert_eq!(made.items.len(), 1, "{inner}");
+            assert_eq!(made.notes.len(), 1, "{inner}: {:?}", made.notes);
+            assert!(made.notes[0].missing && made.notes[0].what == "draws nothing: it has no size");
+        }
+    }
+    let root = parse_svg(include_bytes!("flat_group.svg")).unwrap();
+    let mut measure = |blocks: &[TextBlock]| Some(super::flow::tests::sized(blocks));
+    let known = |_: &str| images("b1");
+    let read = read(
+        root.root(),
+        (0.0, 0.0, 960.0, 540.0),
+        &theme,
+        &mut measure,
+        &known,
+        &|_| None,
+    );
+    let made = read.unwrap();
+    assert!(matches!(made.items.as_slice(), [Item { made: Made::Picture(_), .. }]));
+}
+
 #[test]
 fn nothing_outside_the_svg_is_read() {
     let made = design(

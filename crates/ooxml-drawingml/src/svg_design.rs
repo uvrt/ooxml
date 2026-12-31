@@ -615,6 +615,10 @@ impl<'a> Reader<'a, '_> {
         }
         let label = self.label(at);
         let own = self.within(at, around);
+        if own.matrix.flat() {
+            self.note(&label, geometry::FLAT, true);
+            return Ok(Vec::new());
+        }
         let noted = self.notes.len();
         if DRAWN.split(' ').any(|t| t == tag) {
             self.unread(at, &label);
