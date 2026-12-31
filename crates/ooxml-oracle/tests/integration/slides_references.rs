@@ -10,11 +10,13 @@ use crate::slides_host::{call, session};
 use crate::slides_tiles::{ok, part, DECK};
 use ooxml_host::HostSession;
 use ooxml_session::datasets::DatasetEntry;
+use ooxml_session::DocKind;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::Cell;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+const PHOTO: &[u8] = include_bytes!("../data/icons/photo.png");
 const LEFT: &str = "unresolved_references";
 
 /// A deck with an empty slide `$s` and the dataset `d:made`: a key, a note and a score.
@@ -253,27 +255,111 @@ fn a_drafts_leftover_is_told() {
     assert_eq!(reply["checks"][LEFT].as_array().unwrap().len(), 1, "{reply:#}");
 }
 
-/// Alternative texts, a table's cells and a copy's notes.
+/// Each argument that takes a reference and has no test above: what the deck then says is the value,
+/// not the code.
 #[test]
 fn every_other_text_has_the_values_it_names() {
-    let s = host();
     let code = "Level {{d:made/1/score}}";
-    let item = json!({"preset": "rect", "box": {"x": 40, "y": 40, "w": 90, "h": 40}, "text": "A", "alt_text": code});
-    ok(
-        &s,
-        "ppt_add_shape",
-        json!({"doc": "d1", "slide": "$s", "items": [item]}),
-    );
-    let table = json!({"doc": "d1", "slide": "$s", "data": [[code, "B"], ["1", "2"]], "alt_text": code,
-        "box": {"x": 40, "y": 100, "w": 300, "h": 80}});
-    ok(&s, "ppt_add_table", table);
-    ok(
-        &s,
-        "ppt_manage_slides",
-        json!({"doc": "d1", "action": "duplicate", "slide": "$s", "notes": code}),
-    );
-    let slide = part(&s, "/slides/");
-    assert_eq!(slide.matches("descr=\"Level 2\"").count(), 4);
-    assert!(slide.contains(">Level 2<") && part(&s, "/notesSlides/").contains("Level 2"));
-    assert_eq!(left(&s), Value::Null);
+    let area = json!({"x": 40, "y": 100, "w": 300, "h": 80});
+    let alt = "descr=\"Level 2\"";
+    let shape = json!([{"preset": "rect", "box": area, "text": "A", "alt_text": code}]);
+    let cases = [
+        (
+            "ppt_comments",
+            json!({"action": "add", "items": [{"target": "$s", "text": code}]}),
+            "omments/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_edit_master",
+            json!({"action": "set_footer", "text": code}),
+            "/slides/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_edit_master",
+            json!({"action": "set_prompt", "target": "L2.2", "text": code}),
+            "/slideLayouts/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_edit_master",
+            json!({"action": "rename_layout", "target": "L2", "text": code}),
+            "/slideLayouts/",
+            "name=\"Level 2\"",
+        ),
+        ("ppt_add_shape", json!({"slide": "$s", "items": shape}), "/slides/", alt),
+        (
+            "ppt_set_shape",
+            json!({"items": [{"targets": ["$r"], "alt_text": code}]}),
+            "/slides/",
+            alt,
+        ),
+        (
+            "ppt_set_shape",
+            json!({"items": [{"targets": ["$r"], "alt_title": code}]}),
+            "/slides/",
+            "title=\"Level 2\"",
+        ),
+        (
+            "ppt_add_picture",
+            json!({"slide": "$s", "items": [{"image": "b1", "box": area, "alt_text": code}]}),
+            "/slides/",
+            alt,
+        ),
+        (
+            "ppt_add_picture",
+            json!({"slide": "$s", "image": "b1", "box": area, "alt_text": code}),
+            "/slides/",
+            alt,
+        ),
+        (
+            "ppt_add_table",
+            json!({"slide": "$s", "box": area, "data": [["A"]], "alt_text": code}),
+            "/slides/",
+            alt,
+        ),
+        (
+            "ppt_add_table",
+            json!({"slide": "$s", "box": area, "from": "d:made", "from_columns": ["key"], "header": [code]}),
+            "/slides/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_edit_table",
+            json!({"action": "set_cells", "target": "$t", "from": "d:made", "from_columns": ["key"], "header": [code]}),
+            "/slides/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_manage_slides",
+            json!({"action": "duplicate", "slide": "$s", "notes": code}),
+            "/notesSlides/",
+            ">Level 2<",
+        ),
+        (
+            "ppt_manage_slides",
+            json!({"action": "import", "source_doc": "d2", "slide": "s:256", "notes": code}),
+            "/notesSlides/",
+            ">Level 2<",
+        ),
+    ];
+    for (tool, mut arguments, place, says) in cases {
+        let s = host();
+        s.add_blob(Arc::from(PHOTO), "photo.png", None).unwrap();
+        s.open(Arc::from(DECK), DocKind::Pptx, "other.pptx").unwrap();
+        let plain = json!([{"preset": "rect", "box": area, "ref": "r"}]);
+        ok(&s, "ppt_add_shape", json!({"doc": "d1", "slide": "$s", "items": plain}));
+        let table = json!({"doc": "d1", "slide": "$s", "box": area, "rows": 9, "columns": 1, "ref": "t"});
+        ok(&s, "ppt_add_table", table);
+        assert!(!part(&s, place).contains(says), "{tool} {arguments}: before");
+        arguments["doc"] = json!("d1");
+        ok(&s, tool, arguments.clone());
+        assert!(
+            part(&s, place).contains(says),
+            "{tool} {arguments}: {}",
+            part(&s, place)
+        );
+        assert!(!part(&s, place).contains("{{d:made"), "{tool} {arguments}");
+    }
 }

@@ -70,6 +70,16 @@ fn a_value_keeps_its_place() {
         "ß",
         &[("SS SS!", &["SS"])],
     );
+    is(
+        "<text text-transform='lowercase'>İ {{v}}!</text>",
+        "İB",
+        &[("i̇ i̇b!", &["i̇b"])],
+    );
+    is(
+        "<text text-transform='capitalize'>ßa {{v}} c</text>",
+        "ßa b",
+        &[("SSa SSa B C", &["SSa B"])],
+    );
 }
 
 #[test]

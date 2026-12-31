@@ -245,35 +245,37 @@ impl Reader<'_, '_> {
                 .and_then(|l| l.runs.last())
                 .is_none_or(|r| r.text.ends_with(' '));
         let mut out = String::with_capacity(text.text.len());
-        // where in it each character of the text went, bytes
-        let mut places = Vec::new();
+        let transform = own.get("text-transform");
+        // where each character of the text went in what is shown, and how long that is, characters
+        let (mut places, mut length) = (Vec::new(), 0);
         for c in text.text.chars() {
             if !text.values.is_empty() {
-                places.push(out.len());
+                places.push(length);
             }
             let space = matches!(c, ' ' | '\t' | '\n' | '\r');
             if !space {
+                let first = || out.chars().next_back().is_none_or(char::is_whitespace);
+                // (a letter may become two: ß is SS)
+                length += match transform {
+                    Some("uppercase") => c.to_uppercase().count(),
+                    Some("lowercase") => c.to_lowercase().count(),
+                    Some("capitalize") if first() => c.to_uppercase().count(),
+                    _ => 1,
+                };
                 out.push(c);
             } else if kept || !(out.ends_with(' ') || (out.is_empty() && ended)) {
                 out.push(' ');
+                length += 1;
             }
         }
-        let transform = own.get("text-transform");
-        let shown = |out: &str| match transform {
+        let place = |at: usize| places.get(at).copied().unwrap_or(length);
+        let values = cut(&text.values, &(0..places.len()), place);
+        let text = match transform {
             Some("uppercase") => out.to_uppercase(),
             Some("lowercase") => out.to_lowercase(),
-            Some("capitalize") => capitals(out),
-            _ => out.to_owned(),
+            Some("capitalize") => capitals(&out),
+            _ => out,
         };
-        // (a letter may become two: ß is SS)
-        let place = |at: usize| {
-            let before = places
-                .get(at)
-                .map_or(out.as_str(), |to| out.get(..*to).unwrap_or_default());
-            shown(before).chars().count()
-        };
-        let values = cut(&text.values, &(0..text.text.chars().count()), place);
-        let text = shown(&out);
         if text.is_empty() {
             return;
         }
