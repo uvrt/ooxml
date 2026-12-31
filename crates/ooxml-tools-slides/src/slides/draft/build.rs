@@ -11,6 +11,7 @@
 use super::layouts::{placeholder_of, text_type, title_type};
 use super::objects::Images;
 use super::outline::{plain, Block, ItemKind, SlideDraft};
+use super::values::{few, Kept, Values};
 use super::write::{a, fill_body, master_kind, notes_chain, slide_chain, tree_shapes, Writer};
 use crate::edit::Working;
 use crate::slides::empty_placeholders::layout_placeholder;
@@ -25,7 +26,7 @@ use ooxml_slides::LedgerKey;
 use ooxml_tools::ToolError;
 use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, local};
+use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::{Element, Tree};
 use std::sync::Arc;
 
@@ -47,6 +48,12 @@ pub(super) fn internal(message: &str) -> ToolError {
 /// A shape's placeholder (0.1's `_ph`: its first `p:ph`).
 fn ph(shape: &Element) -> Option<Ph> {
     placeholder_of(shape).map(|ph| (attr(ph, "type").map(str::to_owned), attr(ph, "idx").and_then(py_int)))
+}
+
+/// The id a shape of the slide has.
+fn own_id(shape: &Element) -> &str {
+    let own = elements(shape).find_map(|e| child(e, "cNvPr"));
+    own.and_then(|own| attr(own, "id")).unwrap_or_default()
 }
 
 /// An `a:xfrm`'s frame, where it has an offset and an extent (0.1's `_frame`).
@@ -175,6 +182,9 @@ pub(crate) struct Build<'w> {
     pub part: String,
     pub sheets: Sheets,
     pub language: String,
+    /// The values the outline's texts name, and those its shapes have.
+    pub values: &'w Values<'w>,
+    pub kept: Kept,
     /// The outline's images, by the source its pictures name.
     pub images: &'w Images,
     /// What a picture is placed with (an SVG's fallback drawn).
@@ -214,6 +224,7 @@ impl Build<'_> {
         let order = self.items(&mut slots, &mut available, draft, &front)?;
         let root = self.arranged(&tree, &originals, &kept, &slots, &front, &order, draft.hidden)?;
         self.working.put(&self.part, tree.with_root(Arc::new(root)));
+        std::mem::take(&mut self.kept).keep(self.working, &self.part, self.slide)?;
         if !draft.notes.is_empty() {
             self.notes(&draft.notes)?;
         }
@@ -441,13 +452,9 @@ impl Build<'_> {
             self.sheets.master.as_ref().map(|t| &**t.root()),
             self.sheets.presentation.as_ref().map(|t| &**t.root()),
         );
-        let mut writer = Writer {
-            working: &mut *self.working,
-            part: self.part.clone(),
-            chain,
-            language: self.language.clone(),
-        };
+        let mut writer = Writer::new(&mut *self.working, &self.part, chain, &self.language, self.values);
         let paragraphs = writer.paragraphs(blocks)?;
+        self.kept.add(own_id(&slot.element), None, writer.placed())?;
         let mut shape = Owned::open(&slot.element);
         let body = shape.child_or_insert("txBody", None, || p("txBody").with(a("bodyPr")).with(a("lstStyle")));
         fill_body(body, paragraphs, &self.language);
@@ -476,13 +483,10 @@ impl Build<'_> {
                     .and_then(|r| r.target_part.clone())
             });
         let chain = notes_chain(&package, &body, master.as_deref());
-        let mut writer = Writer {
-            working: &mut *self.working,
-            part: part.clone(),
-            chain,
-            language: self.language.clone(),
-        };
+        let mut writer = Writer::new(&mut *self.working, &part, chain, &self.language, self.values);
         let paragraphs = writer.paragraphs(blocks)?;
+        // (speaker notes take values and keep no record of them)
+        few(&writer.placed())?;
         let tree = self.working.tree(&part)?;
         let mut paragraphs = Some(paragraphs);
         let root = notes::with_body(tree.root(), |shape| {

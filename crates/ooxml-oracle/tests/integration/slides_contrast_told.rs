@@ -309,7 +309,7 @@ fn a_tables_cells_are_weighed_as_drawn_and_alike_ones_told_as_one() {
 
 /// test_chart_cases' smartart.pptx: a three-node list (256.3) and a two-level list (257.3), each
 /// with its stored drawing.
-const SMARTART: &[u8] = include_bytes!(
+pub const SMARTART: &[u8] = include_bytes!(
     "../../frozen/pptx-agent/streams/inputs/e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5.pptx"
 );
 

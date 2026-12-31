@@ -11,7 +11,8 @@ use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
-use ooxml_session::{DocKind, SessionConfig};
+use ooxml_opc::Package;
+use ooxml_session::{DocId, DocKind, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_session_word::WordFormat;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -382,4 +383,32 @@ fn a_workbook_excel_last_saved_says_nothing() {
     let reply = insert(&s);
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
     assert!(said(&reply).is_empty(), "{reply:#}");
+}
+
+/// A document's and a workbook's own title and subject take the values they name; one that names
+/// none is refused, and a backslash keeps the braces as text.
+#[test]
+fn properties_have_the_values_they_name() {
+    let s = session(workbook("<v>8</v>"));
+    for doc in ["d1", "d2"] {
+        let texts =
+            json!({"doc": doc, "title": "About {{d2/t:Orders/#1/Item}}", "subject": "\\{{d2/t:Orders/#1/Item}}"});
+        let reply = call(&s, "set_properties", texts);
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        assert_eq!(reply["data"]["facts"][0]["text"], json!("Pens"), "{reply:#}");
+        let saved = s.save(&DocId::parse(doc).unwrap()).unwrap().data;
+        let package = Package::open(Arc::from(saved.as_slice()), &Limits::default()).unwrap();
+        let core = package.read("docProps/core.xml").unwrap().unwrap();
+        let core = String::from_utf8_lossy(&core).into_owned();
+        assert!(
+            core.contains(">About Pens<") && core.contains(">{{d2/t:Orders/#1/Item}}<"),
+            "{core}"
+        );
+        let refused = call(
+            &s,
+            "set_properties",
+            json!({"doc": doc, "title": "{{d2/t:Orders/Nails/Qty}}"}),
+        );
+        assert_eq!(refused["ok"], json!(false), "{refused:#}");
+    }
 }

@@ -68,7 +68,7 @@ pub fn part(s: &HostSession, name: &str) -> String {
     let names = package.part_names();
     let names = names
         .iter()
-        .filter(|n| n.contains(name) && !n.contains("_rels") && !n.contains("docProps"));
+        .filter(|n| n.contains(name) && !n.contains("_rels") && (name.contains("docProps") || !n.contains("docProps")));
     names
         .map(|n| String::from_utf8_lossy(&package.read(n).unwrap().unwrap()).into_owned())
         .collect()

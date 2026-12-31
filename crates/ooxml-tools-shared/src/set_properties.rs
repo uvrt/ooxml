@@ -29,12 +29,14 @@ pub struct SetProperties {
     /// Document id.
     pub doc: String,
     /// Title.
+    #[arg(facts)]
     pub title: Option<String>,
     /// Author.
     pub author: Option<String>,
     /// Editing language, e.g. en-US.
     pub language: Option<String>,
     /// Subject.
+    #[arg(facts)]
     pub subject: Option<String>,
     /// Decks: first remove every property naming people or origin (core, company, manager, custom, thumbnail).
     #[arg(kinds("pptx"))]
