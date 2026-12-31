@@ -17,9 +17,10 @@
 
 use crate::default_text::Made;
 use crate::new_parts::{a, p, A, R};
+use ooxml_drawingml::shape_props::line_fill;
 use ooxml_schema::orders::local::{BODY_PROPERTIES, PARAGRAPH_PROPERTIES, RUN_PROPERTIES, SHAPE_PROPERTIES};
 use ooxml_xml::owned::{Order, Owned};
-use ooxml_xml::view::{child, local};
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
 
 /// A style's references, all needed.
@@ -30,6 +31,19 @@ const OWN_PLACE: [&str; 3] = ["xfrm", "prstGeom", "custGeom"];
 const FIT: [&str; 4] = ["wrap", "noAutofit", "normAutofit", "spAutoFit"];
 /// What a run's properties say of the text itself, not of its look.
 const OF_TEXT: [&str; 6] = ["lang", "altLang", "smtClean", "dirty", "err", "bmk"];
+
+/// Whether nothing of `shape`'s outline is drawn: it says so, or neither it nor the shape's style
+/// gives one a fill (`a:lnRef` 0), as a definition may leave it.
+#[must_use]
+pub fn draws_no_line(shape: &Element) -> bool {
+    let outline = child(shape, "spPr").and_then(|properties| child(properties, "ln"));
+    let fill = outline.and_then(line_fill);
+    let reference = child(shape, "style").and_then(|style| child(style, "lnRef"));
+    match fill {
+        Some(fill) => local(fill) == "noFill",
+        None => reference.and_then(|r| attr(r, "idx")).is_none_or(|index| index == "0"),
+    }
+}
 
 /// The look a new shape of one kind starts from in a theme.
 #[derive(Debug, Clone)]

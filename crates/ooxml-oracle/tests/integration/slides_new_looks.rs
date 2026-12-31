@@ -197,6 +197,45 @@ fn a_drawing_and_an_icons_tile_keep_their_own() {
     let xml = part(&s, "slides/slide1.xml");
     let shape = &xml[xml.rfind("<p:sp>").unwrap()..];
     has(shape, &["336699", "<p:style>"], &["outerShdw", "<a:prstDash"]);
+    let icon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 12h16'/></svg>";
+    s.add_blob(Arc::from(icon.as_bytes()), "icon.svg", Some("image/svg+xml"))
+        .unwrap();
+    let item = json!({"image": "b1", "box": {"x": 300, "y": 300, "w": 40, "h": 40}, "tile": {"fill": "accent3"}});
+    ok(
+        &s,
+        "ppt_add_picture",
+        json!({"doc": "d1", "slide": slide(&s, 1), "items": [item]}),
+    );
+    let xml = part(&s, "slides/slide1.xml");
+    let tile = &xml[xml.rfind("<p:sp>").unwrap()..];
+    has(tile, &["accent3"], &["outerShdw", "<a:prstDash", "336699"]);
+}
+
+/// A template may define a line nobody sees; the call that relies on it hears so.
+#[test]
+fn a_default_line_that_is_not_drawn_is_told() {
+    let reference = |name: &str| format!(r#"<a:{name} idx="0"><a:schemeClr val="accent1"/></a:{name}>"#);
+    let style = ["lnRef", "fillRef", "effectRef"].map(reference).concat();
+    let font = r#"<a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef>"#;
+    let line = format!("<a:lnDef><a:spPr/><a:bodyPr/><a:lstStyle/><a:style>{style}{font}</a:style></a:lnDef>");
+    let s = host(&deck(&line, ""), 2);
+    let told = |tool: &str, item: Value| {
+        let reply = ok(&s, tool, json!({"doc": "d1", "slide": slide(&s, 1), "items": [item]}));
+        let warnings = reply["warnings"].as_array().cloned().unwrap_or_default();
+        warnings
+            .iter()
+            .filter(|w| w.as_str().unwrap().contains("default line is not drawn"))
+            .count()
+    };
+    let connector =
+        |line: Value| json!({"kind": "straight", "from": {"x": 40, "y": 40}, "to": {"x": 90, "y": 80}, "line": line});
+    assert_eq!(told("ppt_add_connector", connector(Value::Null)), 1);
+    assert_eq!(told("ppt_add_connector", connector(json!({"width": 2}))), 1);
+    assert_eq!(told("ppt_add_connector", connector(json!({"color": "accent2"}))), 0);
+    let path = "M 300 40 L 400 40 L 400 90";
+    assert_eq!(told("ppt_add_shape", json!({"path": path})), 1);
+    assert_eq!(told("ppt_add_shape", json!({"path": path, "fill": "accent2"})), 0);
+    assert_eq!(told("ppt_add_shape", json!({"path": format!("{path} Z")})), 0);
 }
 
 /// A definition's picture is the slide's own from then on, whatever becomes of the theme's.

@@ -18,6 +18,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
+use crate::shapes::new_look::undrawn_said;
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
@@ -25,13 +26,14 @@ use crate::text::styles::{unused, Paragraph, Styles};
 use crate::text::{one_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, Fill, Transform};
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, NewShape};
 use ooxml_slides::Sheet;
 use ooxml_tools::news::News;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
-use path::{form_of, Form};
+use path::{form_of, unfilled, Form};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -200,6 +202,13 @@ impl AddShapeEdit<'_> {
             language: self.language,
         };
         let element = form.element(working, host, &adjustments, &shape)?;
+        if form.made() == Made::Line && unfilled(item) {
+            warnings.extend(undrawn_said(
+                &element,
+                item.line.as_ref(),
+                &host.address(&id.to_string()),
+            ));
+        }
         let tree = working.tree(&host.part)?;
         let root = ooxml_slides::new_shapes::with_shape_added(tree.root(), element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), "tools-slides:add_shape"))?;

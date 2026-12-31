@@ -11,7 +11,7 @@
 mod group;
 mod sites;
 
-use super::new_look::{begun, theme_part};
+use super::new_look::{begun, theme_part, undrawn_said};
 use super::{change_properties, emu, outline_of, outlined, says_nothing, shape_at};
 use crate::args::{AddConnector, AddConnectorItem, AddConnectorKind, End as EndArg, Side as SideArg};
 use crate::call::DeckCall;
@@ -59,6 +59,13 @@ pub fn add_connector(args: &AddConnector, call: &DeckCall<'_>) -> ToolResult {
         .collect();
     done.news = Some(News::made(&created).of(&edited.out, &["joined"]).into());
     done.created = created;
+    let warnings = edited.out.get("warnings").and_then(Value::as_array);
+    done.warnings = warnings
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
     if let Some(joined) = edited
         .out
         .get("joined")
@@ -76,16 +83,16 @@ struct AddConnectorEdit<'a> {
 
 impl DeckEdit for AddConnectorEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let (mut created, mut joined) = (Vec::new(), Vec::new());
+        let (mut created, mut joined, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
         for (index, item) in self.args.items.iter().enumerate() {
-            let (address, ends) = self.add(working, item, &format!("items[{index}]"))?;
+            let (address, ends) = self.add(working, item, &format!("items[{index}]"), &mut warnings)?;
             joined.extend(ends.into_iter().map(|mut end| {
                 end.insert("connector".into(), Value::from(address.as_str()));
                 end
             }));
             created.push(address);
         }
-        Ok(json!({ "created": created, "joined": joined }))
+        Ok(json!({ "created": created, "joined": joined, "warnings": warnings }))
     }
 }
 
@@ -105,6 +112,7 @@ impl AddConnectorEdit<'_> {
         working: &mut Working,
         item: &AddConnectorItem,
         field: &str,
+        warnings: &mut Vec<String>,
     ) -> Result<(String, Vec<Map<String, Value>>), ToolError> {
         let begin = given_end(working, &item.from_, &format!("{field}.from"))?;
         let finish = given_end(working, &item.to, &format!("{field}.to"))?;
@@ -142,11 +150,12 @@ impl AddConnectorEdit<'_> {
         let element = connector(id, &name, &frame, glue(0), glue(1));
         let theme = theme_part(working, &host.part);
         let (element, _) = begun(working, &host.part, theme.as_deref(), Made::Line, &element)?;
+        let local = id.to_string();
+        warnings.extend(undrawn_said(&element, item.line.as_ref(), &host.address(&local)));
         let tree = working.tree(&host.part)?;
         let root = with_shape_added(tree.root(), element)
             .ok_or_else(|| internal(format!("{} has no shape tree", host.part)))?;
         working.put(&host.part, tree.with_root(Arc::new(root)));
-        let local = id.to_string();
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
             let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {

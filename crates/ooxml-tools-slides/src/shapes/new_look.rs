@@ -7,10 +7,11 @@
 //!
 //! Must not: say what a definition gives.
 
+use crate::args::common::Line;
 use crate::edit::Working;
 use ooxml_slides::copies::{with_relationships_from, Origin};
 use ooxml_slides::default_text::Made;
-use ooxml_slides::new_look::NewLook;
+use ooxml_slides::new_look::{draws_no_line, NewLook};
 use ooxml_tools::ToolError;
 use ooxml_xml::Element;
 
@@ -38,6 +39,14 @@ pub(crate) fn begun(
     carried.read.iter().for_each(|read| working.depends_on(read));
     working.adopt(&carried.package)?;
     Ok((carried.shape, look))
+}
+
+/// Says so where `shape`, a line begun in the template's look, is not drawn, and the call's
+/// `line` gives it no colour (one that hides it means it).
+pub(crate) fn undrawn_said(shape: &Element, line: Option<&Line>, address: &str) -> Option<String> {
+    let coloured = line.is_some_and(|line| line.color.is_some());
+    (!coloured && draws_no_line(shape))
+        .then(|| format!("{address}: the template's default line is not drawn; give line a color"))
 }
 
 /// The theme's part the slide, layout or master `part` is drawn with; an edit that reads it

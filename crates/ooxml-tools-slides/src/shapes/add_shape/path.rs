@@ -180,7 +180,7 @@ impl Form<'_> {
 
     /// Whose definition in the theme it takes: a line's where PowerPoint inserts it as one
     /// (measured: an arc).
-    fn made(&self) -> Made {
+    pub(super) fn made(&self) -> Made {
         match self {
             Form::TextBox => Made::TextBox,
             Form::Preset(preset) if is_line(preset) => Made::Line,
@@ -232,6 +232,6 @@ fn none(colour: &str) -> bool {
     colour.trim().eq_ignore_ascii_case("none")
 }
 
-fn unfilled(item: &AddShapeItem) -> bool {
+pub(super) fn unfilled(item: &AddShapeItem) -> bool {
     item.gradient.is_none() && item.fill.as_deref().is_none_or(none)
 }
