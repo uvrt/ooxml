@@ -585,7 +585,7 @@ fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
         ("data_open", 491),
-        ("data_query", 513),
+        ("data_query", 515),
         ("data_profile", 182),
         ("data_distinct", 365),
         ("data_search", 203),
@@ -610,7 +610,7 @@ fn the_definitions_cost_what_the_plan_said() {
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
     // round 64 (F6): 3,562 before the wording was trimmed
-    assert_eq!(total, 3_220);
+    assert_eq!(total, 3_222);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.
