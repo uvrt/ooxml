@@ -24,7 +24,6 @@ use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::{general, round2};
 use ooxml_base::pystr::py_int;
-use ooxml_colour::SourceColour;
 use ooxml_drawingml::adjustments;
 use ooxml_drawingml::freeform::path_data;
 use ooxml_drawingml::guides::DEGREE;
@@ -51,11 +50,12 @@ use grid::{grids, Grid};
 const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// The fills an outline may state.
 const LINE_FILLS: [&str; 4] = ["noFill", "solidFill", "gradFill", "pattFill"];
-/// Colour transforms 0.1 writes as a percentage.
-pub(crate) const PERCENT: [&str; 20] = [
-    "lumMod", "lumOff", "tint", "shade", "alpha", "alphaMod", "alphaOff", "satMod", "satOff", "sat", "lum", "red",
-    "green", "blue", "redMod", "greenMod", "blueMod", "redOff", "greenOff", "blueOff",
-];
+/// A colour as the resolver read it, written as [`colour_text`] writes its element. An sRGB value
+/// is upper-cased as the resolver reads it, where 0.1 kept a file's lower case
+/// (decision `stated-hex-upper-case-2026-12-02`, a representation difference of Decision 12's
+/// class: the colour is the same; one corpus deck, pptarena-082, 14 shapes).
+pub(crate) use ooxml_drawingml::look_words::colour as stated_text;
+pub(crate) use ooxml_drawingml::look_words::PERCENT;
 
 /// A sheet to list and how its entries name it (`s:256`, `L2`).
 pub(crate) struct Placed {
@@ -831,30 +831,6 @@ pub(crate) fn first_colour(holder: &Element) -> Option<&Element> {
             "srgbClr" | "schemeClr" | "sysClr" | "prstClr" | "hslClr" | "scrgbClr"
         )
     })
-}
-
-/// A colour as the resolver read it, written as [`colour_text`] writes its element: `#` and
-/// the value of an sRGB colour, a scheme slot or system colour's name, then its transforms.
-/// An sRGB value is upper-cased as the resolver reads it, where 0.1 kept a file's lower case
-/// (decision `stated-hex-upper-case-2026-12-02`, a representation difference of Decision 12's
-/// class: the colour is the same; one corpus deck, pptarena-082, 14 shapes).
-pub(crate) fn stated_text(colour: &SourceColour) -> String {
-    let mut parts = vec![match colour {
-        SourceColour::Srgb { hex, .. } => format!("#{hex}"),
-        SourceColour::Scheme { slot, .. } => slot.clone(),
-        SourceColour::System { value, .. } => value.clone(),
-    }];
-    for transform in colour.transforms() {
-        let name = transform.kind.name();
-        if transform.kind.valueless() {
-            parts.push(name.to_owned());
-        } else if PERCENT.contains(&name) {
-            parts.push(format!("{name}={}%", general(transform.value / 1000.0, 6)));
-        } else {
-            parts.push(format!("{name}={}", general(transform.value, 17)));
-        }
-    }
-    parts.join(" ")
 }
 
 /// A colour as the tools write one (0.1's `color_text`): `accent2 lumMod=75%`, `#1F4E79`.

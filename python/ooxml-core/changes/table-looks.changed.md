@@ -1,0 +1,1 @@
+- `describe` of a deck gives each of its own table styles with its look in words.

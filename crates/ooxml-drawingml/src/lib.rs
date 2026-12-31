@@ -17,6 +17,7 @@
 //!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]), and
 //!   recoloured as PowerPoint's Graphics Fill and Outline recolour it ([`svg_recolour`]);
 //! - an SVG drawing read as the shapes, lines and text it draws ([`svg_design`]);
+//! - a look in words, a shape's or a table style's ([`look_words`]);
 //! - a raster picture's pixels and density from its header ([`picture_header`]).
 //!
 //! - a text body laid out in its frame, as data, measured through the text engine's port
@@ -45,6 +46,7 @@ pub mod drawable;
 pub mod freeform;
 pub mod guides;
 pub mod layout;
+pub mod look_words;
 pub mod picture_header;
 pub mod presets;
 mod pyfmt;

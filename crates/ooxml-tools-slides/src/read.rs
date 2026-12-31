@@ -1,7 +1,7 @@
 //! Owns: the deck's reading tools' handlers, served from the deck model: `describe`
 //! ([`describe`]), `find_text` ([`find_text`]), `ppt_read_slides` ([`read_slides`], its outline in [`outline`] and
 //! [`markdown`]) and `ppt_design_facts` ([`design_facts`]), over the shapes of a slide, layout or master as the reads list them
-//! ([`sheet`]).
+//! ([`sheet`]); a deck's own table styles in words ([`table_looks`]).
 //!
 //! Must not: change the deck.
 
@@ -20,5 +20,6 @@ mod room;
 pub(crate) mod sheet;
 pub mod stream;
 pub(crate) mod symbols;
+mod table_looks;
 pub(crate) mod template_ids;
 mod write;
