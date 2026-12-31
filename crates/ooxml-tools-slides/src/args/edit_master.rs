@@ -43,6 +43,7 @@ pub struct EditMaster {
     #[arg(refs)]
     pub target: Option<String>,
     /// set_prompt: the prompt, \n for the next level. set_footer: the footer; empty: none. Other actions: the name.
+    #[arg(facts)]
     pub text: Option<String>,
     /// add_placeholder.
     #[arg(rename = "type")]

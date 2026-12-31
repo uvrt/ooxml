@@ -89,6 +89,8 @@ pub enum Holding {
     RowsOrOne,
     /// Facts.
     Facts,
+    /// Facts in the text of markup ([`crate::schema::Holds::facts_in_markup`]).
+    MarkupFacts,
 }
 
 /// An argument alias: in the object at `path` (`""`: the arguments; `find[]`: each item of
@@ -310,7 +312,11 @@ impl ToolSpec {
             ("sources", Holding::Sources),
             ("facts", Holding::Facts),
         ] {
-            out.insert(key.into(), strings(&self.paths(what)));
+            let mut paths = self.paths(what);
+            if what == Holding::Facts {
+                paths.extend(self.paths(Holding::MarkupFacts));
+            }
+            out.insert(key.into(), strings(&paths));
         }
         let mut aliases: Map<String, Value> = self.aliases().into_iter().map(|a| (a.key(), a.export())).collect();
         for property in self.arguments.properties() {
@@ -418,6 +424,7 @@ fn holds(property: &Property, what: Holding) -> bool {
         Holding::Sources => holds.sources,
         Holding::RowsOrOne => holds.sources && holds.rows_or_one,
         Holding::Facts => holds.facts,
+        Holding::MarkupFacts => holds.facts_in_markup,
     }
 }
 

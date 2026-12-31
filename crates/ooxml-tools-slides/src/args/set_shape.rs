@@ -50,8 +50,10 @@ pub struct SetShapeItem {
     pub adjustments: Option<Vec<Adjustment>>,
     pub name: Option<String>,
     /// Alt text; "" removes.
+    #[arg(facts)]
     pub alt_text: Option<String>,
     /// Alt text title; "" removes.
+    #[arg(facts)]
     pub alt_title: Option<String>,
     /// Click hyperlink URL; "" removes.
     pub link: Option<String>,

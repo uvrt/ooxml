@@ -62,6 +62,7 @@ cfg_select! {
         mod slides_old_texts;
         mod slides_paths;
         mod slides_placeholder_refs;
+        mod slides_references;
         mod slides_repeated_gaps;
         mod slides_room;
         mod slides_row_heights;

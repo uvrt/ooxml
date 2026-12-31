@@ -71,6 +71,7 @@ mod places;
 pub mod problems;
 pub mod pyfmt;
 pub mod pyre;
+pub mod references;
 pub mod refs;
 mod result;
 pub mod roles;

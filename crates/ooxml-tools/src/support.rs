@@ -355,6 +355,13 @@ impl Field {
         self
     }
 
+    /// The field is markup whose text may hold references to one value.
+    #[must_use]
+    pub fn facts_in_markup(mut self) -> Self {
+        self.property.intent.holds.facts_in_markup = true;
+        self
+    }
+
     /// The property, and the problems of attributes that do not fit it.
     #[must_use]
     pub fn build(mut self) -> (Property, Vec<String>) {
