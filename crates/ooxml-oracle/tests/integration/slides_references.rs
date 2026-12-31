@@ -255,111 +255,45 @@ fn a_drafts_leftover_is_told() {
     assert_eq!(reply["checks"][LEFT].as_array().unwrap().len(), 1, "{reply:#}");
 }
 
-/// Each argument that takes a reference and has no test above: what the deck then says is the value,
-/// not the code.
+/// Each argument that takes a reference and has no test above: the tool, its arguments with one, the
+/// parts it writes and what they then say.
+const TEXTS: &str = r##"[
+["ppt_comments", {"action": "add", "author": "A", "items": [{"target": "$s", "text": "Level {{d:made/1/score}}"}]}, "omments/", ">Level 2<"],
+["ppt_edit_master", {"action": "set_footer", "text": "Level {{d:made/1/score}}"}, "/slides/", ">Level 2<"],
+["ppt_edit_master", {"action": "set_prompt", "target": "L2.2", "text": "Level {{d:made/1/score}}"}, "/slideLayouts/", ">Level 2<"],
+["ppt_edit_master", {"action": "rename_layout", "target": "L2", "text": "Level {{d:made/1/score}}"}, "/slideLayouts/", "name=\"Level 2\""],
+["ppt_add_shape", {"slide": "$s", "items": [{"preset": "rect", "box": {"x": 9, "y": 9, "w": 90, "h": 90}, "alt_text": "Level {{d:made/1/score}}"}]}, "/slides/", "descr=\"Level 2\""],
+["ppt_set_shape", {"items": [{"targets": ["$r"], "alt_text": "Level {{d:made/1/score}}"}]}, "/slides/", "descr=\"Level 2\""],
+["ppt_set_shape", {"items": [{"targets": ["$r"], "alt_title": "Level {{d:made/1/score}}"}]}, "/slides/", "title=\"Level 2\""],
+["ppt_add_picture", {"slide": "$s", "items": [{"image": "b1", "alt_text": "Level {{d:made/1/score}}"}]}, "/slides/", "descr=\"Level 2\""],
+["ppt_add_picture", {"slide": "$s", "image": "b1", "alt_text": "Level {{d:made/1/score}}"}, "/slides/", "descr=\"Level 2\""],
+["ppt_add_table", {"slide": "$s", "box": {"x": 9, "y": 9, "w": 90, "h": 90}, "data": [["A"]], "alt_text": "Level {{d:made/1/score}}"}, "/slides/", "descr=\"Level 2\""],
+["ppt_add_table", {"slide": "$s", "box": {"x": 9, "y": 9, "w": 90, "h": 90}, "from": "d:made", "from_columns": ["key"], "header": ["Level {{d:made/1/score}}"]}, "/slides/", ">Level 2<"],
+["ppt_edit_table", {"action": "set_cells", "target": "$t", "from": "d:made", "from_columns": ["key"], "header": ["Level {{d:made/1/score}}"]}, "/slides/", ">Level 2<"],
+["ppt_manage_slides", {"action": "duplicate", "slide": "$s", "notes": "Level {{d:made/1/score}}"}, "/notesSlides/", ">Level 2<"],
+["ppt_manage_slides", {"action": "import", "source_doc": "d2", "slide": "s:256", "notes": "Level {{d:made/1/score}}"}, "/notesSlides/", ">Level 2<"]
+]"##;
+
 #[test]
 fn every_other_text_has_the_values_it_names() {
-    let code = "Level {{d:made/1/score}}";
-    let area = json!({"x": 40, "y": 100, "w": 300, "h": 80});
-    let alt = "descr=\"Level 2\"";
-    let shape = json!([{"preset": "rect", "box": area, "text": "A", "alt_text": code}]);
-    let cases = [
-        (
-            "ppt_comments",
-            json!({"action": "add", "items": [{"target": "$s", "text": code}]}),
-            "omments/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_edit_master",
-            json!({"action": "set_footer", "text": code}),
-            "/slides/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_edit_master",
-            json!({"action": "set_prompt", "target": "L2.2", "text": code}),
-            "/slideLayouts/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_edit_master",
-            json!({"action": "rename_layout", "target": "L2", "text": code}),
-            "/slideLayouts/",
-            "name=\"Level 2\"",
-        ),
-        ("ppt_add_shape", json!({"slide": "$s", "items": shape}), "/slides/", alt),
-        (
-            "ppt_set_shape",
-            json!({"items": [{"targets": ["$r"], "alt_text": code}]}),
-            "/slides/",
-            alt,
-        ),
-        (
-            "ppt_set_shape",
-            json!({"items": [{"targets": ["$r"], "alt_title": code}]}),
-            "/slides/",
-            "title=\"Level 2\"",
-        ),
-        (
-            "ppt_add_picture",
-            json!({"slide": "$s", "items": [{"image": "b1", "box": area, "alt_text": code}]}),
-            "/slides/",
-            alt,
-        ),
-        (
-            "ppt_add_picture",
-            json!({"slide": "$s", "image": "b1", "box": area, "alt_text": code}),
-            "/slides/",
-            alt,
-        ),
-        (
-            "ppt_add_table",
-            json!({"slide": "$s", "box": area, "data": [["A"]], "alt_text": code}),
-            "/slides/",
-            alt,
-        ),
-        (
-            "ppt_add_table",
-            json!({"slide": "$s", "box": area, "from": "d:made", "from_columns": ["key"], "header": [code]}),
-            "/slides/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_edit_table",
-            json!({"action": "set_cells", "target": "$t", "from": "d:made", "from_columns": ["key"], "header": [code]}),
-            "/slides/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_manage_slides",
-            json!({"action": "duplicate", "slide": "$s", "notes": code}),
-            "/notesSlides/",
-            ">Level 2<",
-        ),
-        (
-            "ppt_manage_slides",
-            json!({"action": "import", "source_doc": "d2", "slide": "s:256", "notes": code}),
-            "/notesSlides/",
-            ">Level 2<",
-        ),
-    ];
+    let cases: Vec<(String, Value, String, String)> = serde_json::from_str(TEXTS).unwrap();
+    let mut wrong = Vec::new();
     for (tool, mut arguments, place, says) in cases {
         let s = host();
         s.add_blob(Arc::from(PHOTO), "photo.png", None).unwrap();
         s.open(Arc::from(DECK), DocKind::Pptx, "other.pptx").unwrap();
+        let area = json!({"x": 40, "y": 100, "w": 300, "h": 80});
         let plain = json!([{"preset": "rect", "box": area, "ref": "r"}]);
         ok(&s, "ppt_add_shape", json!({"doc": "d1", "slide": "$s", "items": plain}));
         let table = json!({"doc": "d1", "slide": "$s", "box": area, "rows": 9, "columns": 1, "ref": "t"});
         ok(&s, "ppt_add_table", table);
-        assert!(!part(&s, place).contains(says), "{tool} {arguments}: before");
+        let before = part(&s, &place).contains(&says);
         arguments["doc"] = json!("d1");
-        ok(&s, tool, arguments.clone());
-        assert!(
-            part(&s, place).contains(says),
-            "{tool} {arguments}: {}",
-            part(&s, place)
-        );
-        assert!(!part(&s, place).contains("{{d:made"), "{tool} {arguments}");
+        let reply = call(&s, &tool, arguments.clone());
+        let now = part(&s, &place);
+        if before || !now.contains(&says) || now.contains("{{d:made") {
+            wrong.push(format!("{tool} {arguments}: {}", reply["error"]));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
