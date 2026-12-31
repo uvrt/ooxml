@@ -72,7 +72,8 @@ fn a_table_that_grows_under_a_band_is_told_by_the_edit() {
     let s = session(DECK);
     let reply = ok(&s, "batch", json!({"ops": [slide(), table("Short"), band()]}));
     assert_eq!(reply["checks"].get("collisions"), None, "{reply:#}");
-    let cells: Vec<Value> = (1..6)
+    // two rows of four lines more: the table ends below the band, and still on the slide
+    let cells: Vec<Value> = (1..3)
         .map(|row| json!({"row": row, "col": 0, "text": LONG.repeat(2)}))
         .collect();
     let grow = json!({"doc": "d1", "target": "$t", "action": "set_cells", "cells": cells});
