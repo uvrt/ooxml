@@ -6,7 +6,7 @@
 //! deck's own style winning over a built-in of the same name).
 //!
 //! Must not: draw a style (`ooxml_drawingml::table_styles`' catalogue), word a refusal (the
-//! tool's), or change a part.
+//! tool's), or change a part (`table_style_change`).
 
 use crate::deck::{Deck, SlidesError};
 use ooxml_drawingml::table_styles::{builtin_name, BUILTIN};
@@ -144,6 +144,25 @@ impl Deck {
             .find(|e| e.id.eq_ignore_ascii_case(id)))
     }
 
+    /// Every style `style` names, to change one: the one of that id, or the deck's own ones of that
+    /// name, else PowerPoint's; empty where it names none.
+    ///
+    /// # Errors
+    /// As [`Deck::table_style_entries`].
+    pub fn table_styles_called(&self, style: &str) -> Result<Vec<TableStyleEntry>, SlidesError> {
+        let text = style.trim();
+        let (by_id, key) = (is_guid(text), name_key(text));
+        let called = |e: &TableStyleEntry| match by_id {
+            true => e.id.eq_ignore_ascii_case(text),
+            false => !key.is_empty() && name_key(&e.name) == key,
+        };
+        let mut found: Vec<TableStyleEntry> = self.table_style_entries()?.into_iter().filter(called).collect();
+        if found.iter().any(|e| !e.builtin) {
+            found.retain(|e| !e.builtin);
+        }
+        Ok(found)
+    }
+
     /// The id of the style `style` names (0.1's `resolve`): a GUID the deck or PowerPoint has,
     /// or a name (case, runs of spaces and the dash's kind not mattering; the deck's own style
     /// first).
@@ -180,7 +199,8 @@ impl Deck {
 }
 
 /// Whether `text` is a whole `{GUID}` (0.1's `GUID.fullmatch`).
-fn is_guid(text: &str) -> bool {
+#[must_use]
+pub fn is_guid(text: &str) -> bool {
     let Some(inner) = text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) else {
         return false;
     };

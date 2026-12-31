@@ -401,6 +401,29 @@ calls need not repeat them:
   light and tiny; setting `default_text` puts that right for new shapes. Taken away, the presentation's apply again.
   A master whose slides get something else than the first's has its own `default_text`. `check` takes the default font for the deck's choice: it is not in `non_theme_fonts`.
 
+### A table style of the deck's own
+
+`ppt_set_theme` makes a table style, changes one, or sets the one new tables get:
+
+```json
+{"doc": "d1", "table_style": {"name": "House table", "default": true, "regions": [
+  {"region": "header", "fill": "accent2", "text": "bg1", "bold": true},
+  {"region": "whole", "borders": [{"side": "inside_h", "width": 0.75, "color": "#C9D6CD"}]},
+  {"region": "first_column", "bold": true}]}}
+```
+
+- **It is a real style.** It is in the file, for a person's tables in PowerPoint too. `ppt_add_table` and `ppt_draft_slides` use the
+  default where a call names no style.
+- **The same name again changes it**, and every table in it follows. What the call leaves out stays. `fill` or `text`
+  `inherit` takes away what a region states; a border of width 0 is no line. In `borders`, `all` goes first, then the sides
+  named beside it. A template's own style changes the same way, by its id where it has no name.
+- **PowerPoint's own styles** can be the default (`{"name": "Medium Style 2 - Accent 1", "default": true}`), but are never changed.
+- **What a table shows.** A new table has a header row and banded rows, as in PowerPoint. The look of a total row, a first or
+  last column or banded columns shows on a table that asks for it: the reply's `to_show` is the call, for each such table
+  (`ppt_edit_table`, `set_flags`).
+- **The reply** says how many `tables` follow, and how many of their cells have a fill or border of their own, which
+  stays over the style.
+
 ### Angles of arcs, pies and circular arrows
 
 A preset's `adjustments` take a `unit`. In `degrees` an angle goes clockwise from 0 at the right;

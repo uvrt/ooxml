@@ -213,9 +213,9 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
         if expected["ok"] == json!(false) {
             let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
             let want = &expected["error"];
-            // (ppt_set_theme takes default_text since: decision default-text-2026-12-27)
+            // (ppt_set_theme takes default_text and table_style since: decisions default-text-2026-12-27, table-style-made-2026-12-31)
             let message = match want["message"].as_str().unwrap() {
-                "give colors or fonts" => "give colors, fonts or default_text",
+                "give colors or fonts" => "give colors, fonts, default_text or table_style",
                 message => message,
             };
             assert_eq!(error.message(), message, "{at}");

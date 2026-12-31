@@ -31,6 +31,7 @@ mod resave;
 mod shapes;
 mod steps;
 mod symbols;
+mod table_styles;
 mod templates;
 mod typefaces;
 mod writers;

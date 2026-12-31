@@ -260,10 +260,10 @@ fn what_a_call_states_wins_and_either_can_be_taken_away() {
     assert!(!plain.contains(" sz=") && !plain.contains("<a:latin"), "{plain}");
     // nothing said, or a size too small: refused with a call that works
     for (given, said) in [
-        (json!({"doc": doc}), "give colors, fonts or default_text"),
+        (json!({"doc": doc}), "give colors, fonts, default_text or table_style"),
         (
             json!({"doc": doc, "default_text": {"font": ""}}),
-            "give colors, fonts or default_text",
+            "give colors, fonts, default_text or table_style",
         ),
         (
             json!({"doc": doc, "default_text": {"size": 0.5}}),
