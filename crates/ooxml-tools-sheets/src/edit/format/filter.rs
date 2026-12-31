@@ -28,8 +28,10 @@
 //! Must not: change a cell's value.
 
 mod judge;
+mod told;
 
 use self::judge::{judge, Judged};
+use self::told::{settle, unmatched};
 use super::{guard, internal, label, targets, Part, Problems, TablePick, Target};
 use crate::args::{FilterOp, FormatAutofilter, FormatFilter, XlsxFormat};
 use crate::call::BookCall;
@@ -110,7 +112,7 @@ pub(super) fn autofilter(
         return Ok(Part::default());
     };
     guard(head, call, &place.target, Some(&["autoFilter"]), false, &mut problems)?;
-    let wanted = if off {
+    let mut wanted = if off {
         Vec::new()
     } else {
         parsed(asked.unwrap_or_default(), &place, &mut problems)
@@ -127,9 +129,14 @@ pub(super) fn autofilter(
     let reading = read_columns(head, writer, &place, &name, &wanted, &mut problems)?;
     problems.refuse_any(call)?;
     let letters = Letters::of(head.settings.locale.primary_language());
+    let mut told = settle(&mut wanted, &reading, letters);
     let judged = judge(&place, &wanted, &reading, letters, &mut problems);
     problems.refuse_any(call)?;
+    unmatched(&mut told, (&wanted, &reading), &judged, letters);
     let mut part = turn_on(writer, &place, &name, judged, args.hide_rows != Some(false))?;
+    if let Some(Value::Object(filter)) = part.out.get_mut("autofilter") {
+        told.report(filter, &mut part.notes);
+    }
     part.notes.extend(unused);
     Ok(part)
 }
@@ -555,6 +562,8 @@ struct Wanted {
     at: u32,
     /// Its header (or letters).
     header: String,
+    /// The operator given, or `values`.
+    op: &'static str,
     /// A value list's values; `None` for a comparison.
     values: Option<Vec<String>>,
     /// A comparison.
@@ -609,6 +618,7 @@ fn parsed_item(item: &FormatFilter, place: &Place<'_>, out: &[Wanted], problems:
     Some(Wanted {
         at,
         header,
+        op: item.op.map_or("values", ooxml_tools::ArgEnum::as_str),
         values,
         custom: custom.map(|c| (c, second, item.or.unwrap_or(false))),
     })
