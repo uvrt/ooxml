@@ -101,9 +101,26 @@ fn stand_in(key: &str) -> Option<String> {
     (own && substitute != key).then_some(substitute)
 }
 
+/// Whether a static `supplied` face is the cut `face`, the package's, is at `weight`: they have a
+/// name of their own in common, spaces and hyphens aside. A Display cut is of its regular's
+/// typographic family, weight and style, and is another face.
+fn same_cut(supplied: &Entry, face: &Entry, weight: u16) -> bool {
+    let plain = |name: &String| name.replace([' ', '-'], "");
+    let theirs: HashSet<String> = supplied.found.full.iter().map(plain).collect();
+    let instances = face
+        .found
+        .instances
+        .iter()
+        .filter(|(_, w)| hundred(*w) == hundred(weight));
+    let own = face.found.full.iter().filter(|_| face.found.axis.is_none());
+    own.chain(instances.map(|(name, _)| name))
+        .any(|n| theirs.contains(&plain(n)))
+}
+
 /// What of `face`, the package's, is used beside `supplied`, the application's faces of its
-/// family: `None` nothing, `Some(None)` all of it, else the weights left.
-fn left(face: &Entry, supplied: &[&Arc<Entry>]) -> Option<Option<Arc<[u16]>>> {
+/// family (or, where `stands_in`, of the one it stands in for, whose cuts have other names):
+/// `None` nothing, `Some(None)` all of it, else the weights left.
+fn left(face: &Entry, supplied: &[&Arc<Entry>], stands_in: bool) -> Option<Option<Arc<[u16]>>> {
     let (found, css) = (&face.found, face.filed.css);
     let alike: Vec<&&Arc<Entry>> = supplied
         .iter()
@@ -112,7 +129,8 @@ fn left(face: &Entry, supplied: &[&Arc<Entry>]) -> Option<Option<Arc<[u16]>>> {
     if alike.is_empty() {
         return Some(None);
     }
-    let covered = |w: u16| alike.iter().any(|s| s.covers(w));
+    let is_cut = |s: &Entry, w: u16| stands_in || s.found.axis.is_some() || same_cut(s, face, w);
+    let covered = |w: u16| alike.iter().any(|s| s.covers(w) && is_cut(s, w));
     match found.axis {
         None => {
             // the same cut, though its file says another weight
@@ -157,7 +175,7 @@ pub(crate) fn merged(own: Vec<Arc<Entry>>, package: &[Arc<Entry>]) -> (Vec<Arc<E
             .flatten()
             .copied()
             .collect();
-        rest.extend(left(face, &beside).map(|weights| used(face, weights, None)));
+        rest.extend(left(face, &beside, false).map(|weights| used(face, weights, None)));
     }
     for (key, faces) in supplied.iter().filter(|(key, _)| !held.contains(*key)) {
         let (Some(substitute), Some(name)) = (
@@ -167,7 +185,7 @@ pub(crate) fn merged(own: Vec<Arc<Entry>>, package: &[Arc<Entry>]) -> (Vec<Arc<E
             continue;
         };
         for face in package.iter().filter(|p| p.keys().any(|k| k == substitute)) {
-            rest.extend(left(face, faces).map(|weights| used(face, weights, Some(Arc::from(name)))));
+            rest.extend(left(face, faces, true).map(|weights| used(face, weights, Some(Arc::from(name)))));
         }
     }
     // a variable face beside a package's of its family is asked for at each of its weights by

@@ -6,7 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use ooxml_base::Style;
-use ooxml_fonts::testing::{font_folder, repo_office, repo_office_tables, repo_office_with, MadeCut, REPO_BUNDLE};
+use ooxml_fonts::testing::{
+    font_folder, repo_office, repo_office_tables, repo_office_with, BoxFace, MadeCut, REPO_BUNDLE,
+};
 use ooxml_fonts::{
     DrawingFonts, DrawingIndex, DrawnFile, FaceResolver, Folder, Location, OfficeTables, WordFontOptions,
 };
@@ -379,4 +381,84 @@ fn a_supplied_face_reaches_as_its_own_file_says() {
     let plain = repo_office();
     assert_eq!(plain.reach("Harbour Sans"), None);
     assert_eq!(plain.reach("Consolas"), ems(1884.0, 514.0, 2048.0));
+}
+
+fn boxes<'a>(family: &'a str, typographic: Option<(&'a str, &'a str)>, advance: i16) -> BoxFace<'a> {
+    BoxFace {
+        family,
+        typographic,
+        class: (400, 5),
+        height: 1000,
+        advance,
+        kern: None,
+    }
+}
+
+/// Faces of one typographic family, weight and style: the file a name is drawn from is the one its
+/// table was read from, whichever is first in the folder and however the name is written.
+#[test]
+fn a_name_is_drawn_from_the_file_it_is_measured_from() {
+    let regular = boxes("Harbour", None, 1200).file();
+    let display = boxes("Harbour Display", Some(("Harbour", "Display")), 900).file();
+    for (name, first, second) in [("one", "a.ttf", "b.ttf"), ("two", "b.ttf", "a.ttf")] {
+        let files = [(first, regular.clone()), (second, display.clone())];
+        let (office, folder) = supplied(&format!("drawn-by-{name}"), &files);
+        let folders = office.folders().unwrap();
+        for (family, file, advance) in [
+            ("Harbour", first, 1200),
+            ("Harbour Display", second, 900),
+            ("harbour display", second, 900),
+        ] {
+            let found = face(&office, family);
+            assert_eq!(
+                found.table().unwrap().advance('n', Style::REGULAR),
+                Some(advance),
+                "{family}"
+            );
+            for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
+                let cut = found.cut(bold, italic);
+                // both have no italic: slanted, whichever way it is asked for
+                for asked in [cut.italic, italic] {
+                    let drawn = folders.drawn_by(family, (cut.weight, 5, asked));
+                    assert_eq!(
+                        drawn,
+                        Some((&*format!("{folder}/{file}"), 0)),
+                        "{family} {bold} {italic}"
+                    );
+                }
+            }
+        }
+        assert_eq!(folders.drawn_by("Harbour", (300, 5, false)), None);
+        assert_eq!(folders.drawn_by("Nosuchface", (400, 5, false)), None);
+    }
+}
+
+/// A supplied Display cut is no copy of the package's regular, which stays, measured and drawn.
+#[test]
+fn a_supplied_display_cut_leaves_the_packages_regular() {
+    let display = boxes("Open Sans Display", Some(("Open Sans", "Display")), 900).file();
+    let (office, folder) = supplied("display", &[("display.ttf", display)]);
+    assert_eq!(STYLES.map(|s| wider(&office, "Open Sans", s)), [1.0; 4]);
+    assert!(!face(&office, "Open Sans").supplied && face(&office, "Open Sans Display").supplied);
+    let folders = office.folders().unwrap();
+    let drawn = |family| folders.drawn_by(family, (400, 5, false)).unwrap().0;
+    assert!(drawn("Open Sans").ends_with("/OpenSans-Regular.ttf"));
+    assert_eq!(drawn("Open Sans Display"), format!("{folder}/display.ttf"));
+}
+
+/// PowerPoint kerns a static face by its `kern` table and a viewer by its `GPOS` feature: a
+/// supplied file's pairs of both are known, and only the first are laid out with.
+#[test]
+fn a_supplied_static_face_has_the_pairs_a_viewer_kerns_it_by() {
+    use ooxml_fonts::KerningSource;
+    let kerned = BoxFace {
+        kern: Some((-100, -160)),
+        ..boxes("Harbour", None, 1200)
+    };
+    let (office, _) = supplied("kerned", &[("kerned.ttf", kerned.file())]);
+    let found = face(&office, "Harbour");
+    let kern = |source| found.table().unwrap().kern_from(source, 'A', 'V', Style::REGULAR);
+    assert_eq!(kern(KerningSource::POWERPOINT), -100);
+    assert_eq!(kern(KerningSource::WORD), -100);
+    assert_eq!(kern(KerningSource::FEATURE), -160);
 }

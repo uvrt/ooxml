@@ -28,8 +28,8 @@ fn session(name: &str, file: &MadeCut<'_>) -> (Session, FaceResolver) {
     opened_with(&font_folder(name, &[("theirs.ttf", file.file())]))
 }
 
-/// The sample deck, its slide 1 a chart alone, every text in Open Sans.
-fn chart_deck() -> Arc<[u8]> {
+/// The sample deck, its slide 1 a chart alone, every text in `name`.
+pub(crate) fn chart_deck(name: &str) -> Arc<[u8]> {
     let theme = "ppt/theme/theme1.xml";
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
     let xml = String::from_utf8(package.read(theme).unwrap().unwrap().to_vec()).unwrap();
@@ -38,7 +38,7 @@ fn chart_deck() -> Arc<[u8]> {
         .enumerate()
         .map(|(at, part)| match (at, part.find('"')) {
             (0, _) | (_, None) => part.to_owned(),
-            (_, Some(end)) => format!("<a:latin typeface=\"{NAME}{}", &part[end..]),
+            (_, Some(end)) => format!("<a:latin typeface=\"{name}{}", &part[end..]),
         })
         .collect();
     let slide = "ppt/slides/slide1.xml";
@@ -84,7 +84,7 @@ fn seen(s: &Session) -> Seen {
     let checked = call(s, "check", json!({"doc": narrow}));
     let (_, ink) = drawn(s, &line, &LINE)[0];
     let (lines, _) = drawn(s, &narrow, &[(NAME, false, [20, 20, 560, 60])])[0];
-    let id = opened(chart_deck());
+    let id = opened(chart_deck(NAME));
     // the live view's drawing: `ppt_read_slides` draws a chart as its frame
     let fed = s.feed(&id, None, true, &CallContext::default()).unwrap().changes;
     let svg = Value::Object(fed).to_string();

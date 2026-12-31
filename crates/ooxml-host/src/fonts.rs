@@ -52,7 +52,7 @@ impl DeckFonts {
         let roots: Vec<String> = dirs.own.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         let folders = office.application(FolderTables::application(Arc::new(DiskFonts), &roots));
         DeckFonts {
-            raster: Arc::new(RasterFonts::merged(&folders.drawn())),
+            raster: Arc::new(RasterFonts::merged(&folders)),
             office: Arc::new(office.with_application(folders)),
         }
     }

@@ -18,9 +18,9 @@ pub struct Withheld {
     pub texts: HashMap<TextQuery, BTreeSet<String>>,
 }
 
-/// What a text asks for, as usvg reads its font.
-pub(crate) fn query_of(font: &usvg::Font) -> TextQuery {
-    let stretch = match font.stretch() {
+/// The width class a text asks for, 1 to 9.
+pub(crate) fn width_class(font: &usvg::Font) -> u16 {
+    match font.stretch() {
         usvg::FontStretch::UltraCondensed => 1,
         usvg::FontStretch::ExtraCondensed => 2,
         usvg::FontStretch::Condensed => 3,
@@ -30,7 +30,11 @@ pub(crate) fn query_of(font: &usvg::Font) -> TextQuery {
         usvg::FontStretch::Expanded => 7,
         usvg::FontStretch::ExtraExpanded => 8,
         usvg::FontStretch::UltraExpanded => 9,
-    };
+    }
+}
+
+/// What a text asks for, as usvg reads its font.
+pub(crate) fn query_of(font: &usvg::Font) -> TextQuery {
     TextQuery {
         families: font
             .families()
@@ -40,7 +44,7 @@ pub(crate) fn query_of(font: &usvg::Font) -> TextQuery {
                 _ => None,
             })
             .collect(),
-        stretch,
+        stretch: width_class(font),
         style: match font.style() {
             usvg::FontStyle::Normal => "normal",
             usvg::FontStyle::Italic => "italic",
