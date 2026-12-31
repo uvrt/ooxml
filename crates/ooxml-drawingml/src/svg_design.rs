@@ -31,7 +31,7 @@ use crate::shape_props::Dash;
 use crate::svg_picture::{native_size, SvgError};
 use affine::{fitted, Affine};
 use flow::{Groups, Spot};
-pub use flow::{Measure, Measured, Overflow, Place};
+pub use flow::{Measure, Measured, Overflow, Part, Place};
 use geometry::taken;
 pub use geometry::turned_box;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};

@@ -2,6 +2,7 @@
 //! of 200 and grows as it gets narrower, `$chart` 120 by 60, `$logo`, a picture 40 by 20.
 
 use super::super::tests::{design, read_in};
+use super::super::Part;
 use super::*;
 
 fn known(href: &str) -> Option<Object> {
@@ -86,6 +87,8 @@ fn no_table_is_lower_than_its_text() {
             "{inner}"
         );
         assert_eq!(read.moved[0].short, Some(0));
+        let table = Part::Shape("gaps".to_owned());
+        assert_eq!(read.overflow[0].largest, Some((table, (200.0, 40.0))), "{inner}");
     }
     let row = "<g style='display:flex; width:200px; height:12px'><use href='$gaps' style='flex:1; height:6px'/></g>";
     assert_eq!(moved(row)[0].1, [0.0, 0.0, 200.0, 40.0]);
@@ -184,4 +187,20 @@ fn what_lies_outside_is_named_once() {
                href='#c'/><image href='b1'/></svg>";
     let tree = crate::svg_picture::parse_svg(svg.as_bytes()).unwrap();
     assert_eq!(outside(tree.root()), ["$b", "256.7"]);
+}
+
+#[test]
+fn the_largest_part_is_named_by_its_id_or_its_words() {
+    let largest = |inner: &str| {
+        design(&column("height:20px", inner)).overflow[0]
+            .largest
+            .clone()
+            .unwrap()
+            .0
+    };
+    let rows = "<g style='display:flex'><text font-size='30'>Doors and windows of the yard</text></g>";
+    assert_eq!(largest(rows), Part::Text("Doors and windows of the\u{2026}".to_owned()));
+    let card = "<g id='card' style='display:flex'><rect id='in' width='9' height='40'/></g>";
+    assert_eq!(largest(card), Part::Id("card".to_owned()));
+    assert_eq!(largest("<rect width='9' height='40'/>"), Part::Tag("rect".to_owned()));
 }

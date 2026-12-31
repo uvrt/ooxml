@@ -88,6 +88,9 @@ pub(super) struct Group {
     pub cells: Vec<Option<Cell>>,
     /// What it needs and has, where that is less.
     pub short: Option<[(f64, f64); 2]>,
+    /// Where it is too small, the largest cell in it on that side, and the largest in that one, each by its
+    /// number among its group's elements.
+    pub largest: Vec<(usize, (f64, f64))>,
 }
 
 /// A child with its place in the group that holds it, points.
@@ -467,6 +470,24 @@ impl Cell {
         let needs = (group.wide(false), group.tall());
         if needs.0 > has.0 + SEEN || needs.1 > has.1 + SEEN {
             group.short = Some([(needs.0.max(self.size.0), needs.1.max(self.size.1)), has]);
+            let down = needs.1 > has.1 + SEEN;
+            let mut inside: &Group = group;
+            let mut largest = Vec::new();
+            loop {
+                let long = |c: &Cell| if down { c.size.1 } else { c.size.0 };
+                let cells = inside.cells.iter().enumerate();
+                let cells = cells.filter_map(|(n, c)| Some((n, c.as_ref()?)));
+                let cells = cells.filter(|(_, c)| !matches!(c.kind, Kind::Back));
+                // (the first of those that are as large)
+                let most = cells.rev().max_by(|a, b| long(a.1).total_cmp(&long(b.1)));
+                let Some((n, cell)) = most else { break };
+                largest.push((n, cell.size));
+                match &cell.kind {
+                    Kind::Group(own) => inside = own,
+                    _ => break,
+                }
+            }
+            group.largest = largest;
             return;
         }
         for cell in group.cells.iter_mut().flatten() {

@@ -16,6 +16,7 @@ use super::style::{Document, Node};
 use super::used::{Objects, Sizing};
 use super::{Around, Item, Made, Reader, Run, SvgError, TextBlock, UNDRAWN};
 use crate::freeform::Point;
+use ooxml_xml::Element;
 use solve::{both, Box4, Cell, Group, Kind, Root, Text, Thing};
 use style::places;
 pub(super) use style::said_of;
@@ -36,6 +37,9 @@ pub struct Measured {
 /// cannot be done. Called twice for a drawing at most, with all its texts.
 pub type Measure<'m> = &'m mut dyn FnMut(&[TextBlock]) -> Option<Vec<Measured>>;
 
+/// The characters of a text that name it.
+const STARTS: usize = 24;
+
 /// A group with less room than what is in it needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overflow {
@@ -49,6 +53,21 @@ pub struct Overflow {
     pub has: (f64, f64),
     /// Where on the slide that room is: left, top, right, bottom; `None` for a turned group.
     pub room: Option<[f64; 4]>,
+    /// The largest thing in it, on the side it is too small, and how large that is, points.
+    pub largest: Option<(Part, (f64, f64))>,
+}
+
+/// What a group places, as a person finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    /// A shape of the slide: its address.
+    Shape(String),
+    /// Its id.
+    Id(String),
+    /// The start of its text.
+    Text(String),
+    /// Its tag.
+    Tag(String),
 }
 
 /// What the groups that place their children did with an item.
@@ -92,6 +111,7 @@ struct Placed {
     /// Each element in it: how far it moves, and what it is there.
     cells: Vec<Option<(Point, Option<Spot>)>>,
     short: Option<[(f64, f64); 2]>,
+    largest: Vec<(usize, (f64, f64))>,
     /// Whether the slide's edge gave it its width.
     guessed: bool,
     /// Whether a column, and whether a row, of it has a stated size.
@@ -161,6 +181,7 @@ impl Groups {
                 *place = Some(Placed {
                     cells,
                     short: group.short,
+                    largest: group.largest,
                     guessed,
                     tracks: group.placing.way.sized(),
                 });
@@ -432,6 +453,7 @@ impl Reader<'_, '_> {
             placing,
             cells,
             short: None,
+            largest: Vec::new(),
         })
     }
 
@@ -458,6 +480,7 @@ impl Reader<'_, '_> {
             placing: placing.clone(),
             cells: Vec::new(),
             short: None,
+            largest: Vec::new(),
         };
         self.groups.roots.push(Root {
             cell: Cell::new(child.clone(), Kind::Group(Box::new(hold))),
@@ -516,6 +539,7 @@ impl Reader<'_, '_> {
                 needs,
                 has,
                 room: level.then_some([left, top, right, bottom]),
+                largest: self.largest(at, &placed.largest),
             });
         }
         if placed.guessed {
@@ -566,6 +590,52 @@ impl Reader<'_, '_> {
             items.append(&mut made);
         }
         Ok(items)
+    }
+
+    /// The thing `path` leads to from the group `at`: the first on it with an id, else the last.
+    fn largest(&self, mut at: usize, path: &[(usize, (f64, f64))]) -> Option<(Part, (f64, f64))> {
+        let mut found = None;
+        for (n, size) in path {
+            at = *self.document.node(at)?.children.get(*n)?;
+            let tag = self.document.node(at).map_or("", Node::tag);
+            let id = self.said(at, "id").map(|id| Part::Id(id.to_owned()));
+            let part = match self.object(at) {
+                Some(object) => Part::Shape(object.id),
+                None if id.is_some() => return id.map(|id| (id, *size)),
+                None => Part::Tag(tag.to_owned()),
+            };
+            found = Some((part, *size));
+        }
+        let (part, size) = found?;
+        let words = if matches!(part, Part::Shape(_)) {
+            String::new()
+        } else {
+            self.start(at)
+        };
+        Some((if words.is_empty() { part } else { Part::Text(words) }, size))
+    }
+
+    /// The start of the text in the element `at`, in one line.
+    fn start(&self, at: usize) -> String {
+        fn all(element: &Element, out: &mut String) {
+            for child in element.children() {
+                if let Some(text) = child.as_text() {
+                    out.push_str(text);
+                } else if let Some(element) = child.as_element() {
+                    all(element, out);
+                }
+            }
+        }
+        let mut text = String::new();
+        if let Some(node) = self.document.node(at) {
+            all(node.element, &mut text);
+        }
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut out: String = text.chars().take(STARTS).collect();
+        if out.len() < text.len() {
+            out.push('\u{2026}');
+        }
+        out
     }
 
     /// The rectangle behind a group `size` large that has a background or a border.
