@@ -26,9 +26,11 @@ fn a_look_said_is_read_as_the_same() {
         ),
         ("fill bg1 > accent1 Circle", "fill bg1 > accent1 circle"),
         (
-            "line accent1 > accent1 alpha=0% 1 dash",
-            "line accent1 > accent1 alpha=0% 1 dash",
+            "line accent1 > accent1 alpha=0% 45 1 dash",
+            "line accent1 > accent1 alpha=0% 45 1 dash",
         ),
+        ("line bg1 > accent1 Radial 2", "line bg1 > accent1 circle 2"),
+        ("line bg1 > accent1 dot", "line bg1 > accent1 dot"),
         ("text 112233 size 12 not_bold italic", "text #112233 12 not bold italic"),
         ("text not Bold not italic", "text not bold not italic"),
         (
@@ -75,6 +77,10 @@ fn a_change_keeps_what_it_does_not_say() {
             "fill inherit; text inherit; line none; shadow blur 3; corner 0",
             "line none; corner 0; shadow #000000 blur 3 angle 90; icon bg1 20",
         ),
+        (
+            "line accent1 > accent2; fill none; shadow inherit",
+            "fill none; line accent1 > accent2 90 1 dash; corner 6; text tx1 12 bold; icon bg1 20",
+        ),
     ] {
         assert_eq!(look.says.clone().changed(&read(change)).to_string(), after, "{change}");
     }
@@ -97,6 +103,8 @@ fn what_is_no_look_is_refused_with_what_would_do() {
         ("fill bg1 90 > bg2", "before >"),
         ("fill bg1 > bg2 400", "the angle is a number from 0 to 360"),
         ("line bg1 1 2", "not '2'"),
+        ("line bg1 > bg2 1", "an angle, then the width: 90 0.75"),
+        ("line bg1 > bg2 1 dash", "an angle, then the width"),
         ("corner -3", "points is a number from 0 to 1000"),
         ("corner 3 4", "one number of points"),
         ("shadow bg1 far 3", "blur, distance and angle"),
@@ -123,7 +131,7 @@ const WORDS: &str = "bg1 accent2 accent 1 #DDE5DF 112233 phClr lumMod=75% alpha=
 /// Looks of which a few words, or letters, are changed below.
 const LOOKS: [&str; 3] = [
     EXAMPLE,
-    "fill accent1 > accent2 75% > #112233 alpha=0% 90; line accent1 > bg1 1 dash",
+    "fill accent1 > accent2 75% > #112233 alpha=0% 90; line accent1 > bg1 90 1 dash",
     "fill bg1 lumMod=95% > accent1 circle; text #112233 12 not bold italic; icon bg1 20",
 ];
 
@@ -169,4 +177,74 @@ fn whatever_is_read_is_written_as_it_reads() {
         );
     }
     assert!(read > 2_000, "only {read} were looks");
+}
+
+/// What `describe` and `ppt_read_slides` say of a file's look, given back, is that look.
+#[test]
+fn a_files_look_as_it_is_described_is_read_as_the_same() {
+    use ooxml_drawingml::look_words::{fill, line, text};
+    use ooxml_drawingml::read::fill::fill as read_fill;
+    use ooxml_drawingml::source::Outline;
+    let filled = |inner: &str| {
+        let xml =
+            format!(r#"<a:spPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{inner}</a:spPr>"#);
+        let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+        read_fill(Some(tree.root())).unwrap()
+    };
+    let shade = r#"<a:schemeClr val="tx1"><a:lumMod val="75500"/><a:hueOff val="5400000"/><a:alpha val="16000"/></a:schemeClr>"#;
+    let solid = format!("<a:solidFill>{shade}</a:solidFill>");
+    let gradient = |middle: u32, way: &str| {
+        format!(
+            r#"<a:gradFill><a:gsLst><a:gs pos="0">{shade}</a:gs><a:gs pos="{middle}"><a:schemeClr val="accent2"/></a:gs><a:gs pos="100000"><a:srgbClr val="0A0B0C"/></a:gs></a:gsLst>{way}</a:gradFill>"#
+        )
+    };
+    let same = |said: &str, want: &str| {
+        let words = read(said).says;
+        assert_eq!(words.to_string(), want, "{said}");
+        assert_eq!(LookWords::kept(want), Some(words), "{said}");
+    };
+    let along = r#"<a:lin ang="5400000"/>"#;
+    for inner in [
+        "<a:noFill/>".to_owned(),
+        solid.clone(),
+        gradient(50_000, along),
+        gradient(75_500, along),
+    ] {
+        let said = fill(&filled(&inner));
+        same(&said, &said);
+        for (width, dash) in [
+            (None, None),
+            (Some(9_525.0), None),
+            (Some(19_050.0), Some("lgDashDotDot")),
+        ] {
+            let outline = Outline {
+                fill: Some(filled(&inner)),
+                width,
+                dash: dash.map(str::to_owned),
+                ..Outline::default()
+            };
+            let said = line("line", &outline);
+            if said.contains('>') && width.is_none() {
+                assert!(message(&said).contains("an angle, then the width"), "{said}");
+            } else {
+                same(&said, &said);
+            }
+        }
+    }
+    // (a file's rings are said in one word)
+    let around = fill(&filled(&gradient(50_000, r#"<a:path path="circle"/>"#)));
+    assert!(around.ends_with(" radial"), "{around}");
+    same(&around, &around.replace("radial", "circle"));
+    let colour = ooxml_colour::SourceColour::scheme("tx1");
+    for (size, bold, italic) in [
+        (Some(32.0), Some(true), None),
+        (None, Some(false), Some(false)),
+        (Some(10.5), None, Some(true)),
+    ] {
+        let said = text(Some(&colour), size, bold, italic).unwrap();
+        same(&said, &said);
+    }
+    for not_a_looks in ["fill picture", "fill pattern", "fill group", "line theme"] {
+        assert!(message(not_a_looks).contains("a look has none of"), "{not_a_looks}");
+    }
 }

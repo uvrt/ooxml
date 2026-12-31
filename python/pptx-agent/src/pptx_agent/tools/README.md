@@ -438,7 +438,7 @@ calls need not repeat them:
 ```
 
 - **The pieces** are `fill`, `line`, `corner` (points), `shadow` and `text`, each with its colour first. `>` between
-  colours is a gradient, with its angle last. A theme colour follows the theme.
+  colours is a gradient, with its angle after them (a line's width after that). A theme colour follows the theme.
 - **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
   `inherit` takes it out of the look: what lies under it, the template's default, shows. Shapes that have the look keep what it
   gave them; new ones get it as it is now, as the reply says.
