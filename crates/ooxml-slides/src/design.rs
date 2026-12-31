@@ -73,8 +73,6 @@ pub struct Design {
     pub tints: Vec<(&'static str, Vec<String>)>,
     /// The table style the deck gives a new table: its name, else its id.
     pub default_table_style: Option<String>,
-    /// The deck's own table styles (not PowerPoint's built-in), by name, else id.
-    pub own_table_styles: Vec<String>,
 }
 
 impl Deck {
@@ -102,14 +100,13 @@ impl Deck {
                 (*slot, tints(slot, luminance(hex)))
             })
             .collect();
-        let (default_table_style, own_table_styles) = self.table_styles()?;
+        let default_table_style = self.default_table_style_name()?;
         Ok(Design {
             colours,
             fonts,
             roles: roles(&usage),
             tints,
             default_table_style,
-            own_table_styles,
         })
     }
 
@@ -228,19 +225,11 @@ impl Deck {
         Ok(self.models().table_styles(package, &part)?)
     }
 
-    /// The deck's default table style and its own styles, by name (0.1's `table_styles`).
-    fn table_styles(&self) -> Result<(Option<String>, Vec<String>), SlidesError> {
+    /// The deck's default table style by name, else id.
+    fn default_table_style_name(&self) -> Result<Option<String>, SlidesError> {
         let styles = self.table_style_entries()?;
-        let shown = |e: &crate::table_styles::TableStyleEntry| {
-            if e.name.is_empty() {
-                e.id.clone()
-            } else {
-                e.name.clone()
-            }
-        };
-        let default_style = styles.iter().find(|e| e.default).map(shown);
-        let own = styles.iter().filter(|e| !e.builtin).map(shown).collect();
-        Ok((default_style, own))
+        let default = styles.into_iter().find(|entry| entry.default);
+        Ok(default.map(|entry| if entry.name.is_empty() { entry.id } else { entry.name }))
     }
 
     /// `dc:creator` in the core properties, its text.

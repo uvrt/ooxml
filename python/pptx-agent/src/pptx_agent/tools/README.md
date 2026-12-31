@@ -421,6 +421,9 @@ calls need not repeat them:
 - **What a table shows.** A new table has a header row and banded rows, as in PowerPoint. The look of a total row, a first or
   last column or banded columns shows on a table that asks for it: the reply's `to_show` is the call, for each such table
   (`ppt_edit_table`, `set_flags`).
+- **`describe` lists them** in `theme.table_styles.own`, the default first: `{"style": "House table", "look": "whole: inside_h #C9D6CD 0.75 |
+  header: fill accent2; text bg1 bold"}`. A style without a name, or with a name another has too, comes with its `id`. At most 8 are
+  listed; `more` says how many there are beside them.
 - **The reply** says how many `tables` follow, and how many of their cells have a fill or border of their own, which
   stays over the style.
 

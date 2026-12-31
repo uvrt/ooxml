@@ -112,9 +112,12 @@ fn a_style_made_the_default_is_a_new_tables_and_its_tables_follow_a_change() {
     let after = package(&s, &doc);
     assert_eq!(before.read(THEME).unwrap(), after.read(THEME).unwrap());
     let theme = ok(&s, "describe", json!({"doc": doc}))["data"]["theme"]["table_styles"].clone();
-    assert_eq!(
-        (&theme["default"], &theme["own"]),
-        (&json!("House table"), &json!(["House table"]))
+    assert_eq!(theme["default"], json!("House table"));
+    assert_eq!(theme["own"][0]["style"], json!("House table"));
+    let look = theme["own"][0]["look"].as_str().unwrap();
+    assert!(
+        look.starts_with("whole: ") && look.contains(" | header: fill "),
+        "{look}"
     );
 
     let first = table(&s, &doc, "s:256");
