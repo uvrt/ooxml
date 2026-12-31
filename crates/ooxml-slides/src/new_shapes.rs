@@ -275,8 +275,8 @@ pub type Glued<'a> = (&'a str, usize);
 
 /// A new connector (0.1's `connector` and `_write_connections`): `frame` its transform,
 /// preset and adjustments; `start` and `end` written as `a:stCxn` and `a:endCxn` (with
-/// `a:cxnSpLocks` before them) where glued; styled by the theme as PowerPoint styles a line
-/// (the outline `accent1`, the font `tx1`).
+/// `a:cxnSpLocks` before them) where glued; styled as PowerPoint styles a line
+/// ([`Look::Line`]).
 #[must_use]
 pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, end: Option<Glued<'_>>) -> Element {
     let transform = Transform {
@@ -304,7 +304,7 @@ pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, e
     p("cxnSp")
         .with(non_visual)
         .with(properties)
-        .with(style(Style::LINE))
+        .with(style_of(Look::Line, p("style")))
         .close()
 }
 
@@ -706,18 +706,11 @@ impl Style {
         effect: "0",
         font: "lt1",
     };
-    /// A line-like shape's in a theme without a default for lines.
-    const PLAIN_LINE: Style = Style {
+    /// A line's and a connector's.
+    const LINE: Style = Style {
         line: ("1", None),
         fill: "0",
         effect: "0",
-        font: "tx1",
-    };
-    /// A connector's.
-    const LINE: Style = Style {
-        line: ("2", None),
-        fill: "0",
-        effect: "1",
         font: "tx1",
     };
 }
@@ -728,16 +721,12 @@ pub(crate) fn style_of(look: Look, holder: Owned) -> Owned {
         holder,
         match look {
             Look::Area => Style::SHAPE,
-            Look::Line => Style::PLAIN_LINE,
+            Look::Line => Style::LINE,
         },
     )
 }
 
-/// A new shape's `p:style` (0.1's `_style`), every reference in `accent1`.
-fn style(style: Style) -> Owned {
-    styled(p("style"), style)
-}
-
+/// `holder` with `style`'s references, every one in `accent1` but the font's (0.1's `_style`).
 fn styled(holder: Owned, style: Style) -> Owned {
     let scheme = |tag: &str, idx: &str, shade: Option<&str>| {
         let mut colour = a("schemeClr").with_attr("val", "accent1");

@@ -47,7 +47,6 @@ crates/ooxml-slides-layout/src/resolve.rs 1320
 crates/ooxml-slides-render/src/agent.rs 939
 crates/ooxml-slides/src/comments.rs 1053
 crates/ooxml-slides/src/compare.rs 926
-crates/ooxml-slides/src/new_shapes.rs 820
 crates/ooxml-slides/src/touched.rs 1003
 crates/ooxml-store/src/history.rs 931
 crates/ooxml-store/src/store.rs 1261

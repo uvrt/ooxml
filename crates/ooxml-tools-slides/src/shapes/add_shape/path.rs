@@ -1,7 +1,7 @@
 //! Owns: what an item of `ppt_add_shape` is made as ([`Form`]: a text box, a preset or a path)
 //! and its frame -- its `box`, or where its path is drawn, stretched into a `box` that has a
-//! size -- with what a path sets aside said; whether it is styled as a line without a fill
-//! ([`Form::line_like`]: a preset PowerPoint inserts so, a path no part of which is closed); and
+//! size -- with what a path sets aside said; whether it is made as a line
+//! ([`Form::made`]: a preset PowerPoint makes so, a path no part of which is closed); and
 //! the warning for one that then shows nothing.
 //!
 //! Must not: read path data or write a geometry (`ooxml_drawingml::freeform`).
@@ -178,16 +178,6 @@ impl Form<'_> {
         }
     }
 
-    /// Whether the item is a line without a fill: a preset PowerPoint inserts so, or a path
-    /// that stays open, where it states no fill (a preset with one is made as before).
-    fn line_like(&self, item: &AddShapeItem) -> bool {
-        match self {
-            Form::TextBox => false,
-            Form::Preset(preset) => item.fill.is_none() && item.gradient.is_none() && LINE_LIKE.contains(preset),
-            Form::Path(path) => !path.closed() && unfilled(item),
-        }
-    }
-
     /// Whose definition in the theme it takes: a line's where PowerPoint inserts it as one
     /// (measured: an arc).
     fn made(&self) -> Made {
@@ -207,17 +197,18 @@ impl Form<'_> {
         &self,
         working: &mut Working,
         host: &Host,
-        (item, adjustments): (&AddShapeItem, &[(String, i64)]),
+        adjustments: &[(String, i64)],
         shape: &NewShape<'_>,
     ) -> Result<Element, ToolError> {
-        let look = if self.line_like(item) { Look::Line } else { Look::Area };
+        let made = self.made();
+        let look = if made == Made::Line { Look::Line } else { Look::Area };
         let element = match self {
             Form::TextBox => text_box(shape, Autofit::None),
             Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, adjustments), look),
             Form::Path(path) => drawn_by(shape, |a| path.geometry(a), look),
         };
         let theme = theme_part(working, &host.part);
-        begun(working, &host.part, theme.as_deref(), self.made(), &element).map(|(element, _)| element)
+        begun(working, &host.part, theme.as_deref(), made, &element).map(|(element, _)| element)
     }
 
     /// Says so where the item, a line without a fill, has its line hidden too.

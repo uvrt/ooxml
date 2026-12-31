@@ -88,9 +88,6 @@ fn a_new_shape_gets_what_powerpoint_for_windows_gives_it() {
         let definitions = case["objectDefaults"].as_str().unwrap();
         for kind in ["shape", "textBox", "arc", "connector"] {
             let (shape, made) = new(kind);
-            if kind == "connector" && !definitions.contains("<a:lnDef>") {
-                continue;
-            }
             for (part, ours) in has(&look(definitions, made).given_to(&shape)) {
                 let of = |from: &Value| from[kind][part].as_str().map(str::to_owned);
                 let theirs = of(&case["made"]).or_else(|| of(&seen["none"])).unwrap_or_default();
@@ -105,12 +102,12 @@ fn a_new_shape_gets_what_powerpoint_for_windows_gives_it() {
             }
         }
     }
-    assert!(compared > 500, "{compared}");
+    assert!(compared > 600, "{compared}");
 }
 
 #[test]
 fn powerpoints_own_definition_changes_nothing() {
-    for kind in ["shape", "textBox", "arc"] {
+    for kind in ["shape", "textBox", "arc", "connector"] {
         let (shape, made) = new(kind);
         let definition = String::from_utf8(made.definition().close().write()).unwrap();
         assert_eq!(look(&definition, made).given_to(&shape), shape, "{kind}");

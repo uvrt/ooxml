@@ -199,7 +199,7 @@ impl AddShapeEdit<'_> {
             frame,
             language: self.language,
         };
-        let element = form.element(working, host, (item, &adjustments), &shape)?;
+        let element = form.element(working, host, &adjustments, &shape)?;
         let tree = working.tree(&host.part)?;
         let root = ooxml_slides::new_shapes::with_shape_added(tree.root(), element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), "tools-slides:add_shape"))?;
