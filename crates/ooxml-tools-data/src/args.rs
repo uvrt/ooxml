@@ -223,7 +223,7 @@ pub struct DataQuery {
     /// Default all.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// All met; blanks meet only blank. value as JSON (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.
+    /// All met; blanks meet only blank. value: unquoted text, 12.5, 2026-01-05. gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// First decides first; blanks last.

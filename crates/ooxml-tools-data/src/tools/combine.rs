@@ -8,16 +8,17 @@
 //!
 //! Must not: cut silently.
 
-use super::query::{condition, page_limit, paged, start_of, Page, TEXT_CHARS};
+use super::filters::{settled, tell, Given, Of};
+use super::query::{page_limit, paged, start_of, Page, TEXT_CHARS};
 use super::{done, Call};
 use crate::args::{DataFn, DataGroup, DataJoin, DataJoinKind, DataMeasure, DataSort};
 use crate::reply::{budget, cell, fit_rows, fitting, from, size, Cursor};
 use crate::session::Opened;
 use ooxml_data::query::{
-    group, join, join_group, Aggregate, Condition, Grouping, Join, JoinKind, Joined, JoinedGroups, Measure, Side,
-    SortKey,
+    group, join, join_group, Aggregate, Grouping, Join, JoinKind, Joined, JoinedGroups, Measure, Side, SortKey,
 };
 use ooxml_data::Store;
+use ooxml_tools::filters::Filters;
 use ooxml_tools::{Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -98,10 +99,11 @@ pub(super) fn data_group(args: &DataGroup, call: &Call<'_>, notes: &mut Vec<Stri
     let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
+    let (given, told) = settled(args.where_.as_ref(), call, (&opened, table), notes);
     let grouping = Grouping {
         by: args.group_by.clone().unwrap_or_default(),
         measures: aggregates(args.measures.as_deref(), call)?,
-        filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
+        filter: given.conditions(),
         sort: sort_keys(args.sort.as_ref()),
         offset: start,
         limit: page_limit(args.limit, notes),
@@ -122,6 +124,8 @@ pub(super) fn data_group(args: &DataGroup, call: &Call<'_>, notes: &mut Vec<Stri
         .collect();
     data.insert("columns".into(), Value::from(columns));
     data.insert("matched".into(), Value::from(found.rows));
+    let read = (&*opened, table, found.source.rows);
+    let told = tell(&given, call, read, (found.rows, told), (&mut data, notes))?;
     let blanks: Map<String, Value> = found
         .measures
         .iter()
@@ -155,7 +159,7 @@ pub(super) fn data_group(args: &DataGroup, call: &Call<'_>, notes: &mut Vec<Stri
     data.insert("rows".into(), Value::from(rows));
     let summary = format!("{} of {} groups of {} {table}", page.shown, found.total, opened.export);
     let mut done_ = paged(data, &page, summary);
-    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref(), &told)? {
         keep.grouping(&mut done_, (&opened, table), &grouping, (&found, args.limit))?;
     }
     done(done_)
@@ -220,65 +224,108 @@ fn column_names(store: &Store, table: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The join a call asks for, from the joined row `start`, over the tables `sides` (each a
-/// store and a table's name): `right_where`'s `right.x` read as the right's `x`, and an anti
+/// The join a call asks for, and its filters, from the joined row `start`, over the tables
+/// `sides` (left, right): `right_where`'s `right.x` read as the right's `x`, and an anti
 /// join's `where` on a right column read as `right_where` (rule 1, each with a note).
 fn join_spec(
     args: &DataJoin,
     call: &Call<'_>,
-    (start, sides): (u64, [(&Store, &str); 2]),
+    (start, sides): (u64, [Of<'_>; 2]),
     notes: &mut Vec<String>,
-) -> Result<Join, ToolError> {
+) -> Result<(Join, JoinFilters), ToolError> {
     let kind = match args.kind {
         Some(DataJoinKind::Left) => JoinKind::Left,
         Some(DataJoinKind::Anti) => JoinKind::Anti,
         _ => JoinKind::Inner,
     };
-    let right_named = |c: &mut Condition, notes: &mut Vec<String>| {
-        if let Some(bare) = c.column.strip_prefix("right.") {
-            notes.push(format!("right_where {:?} read as the right's {bare:?}", c.column));
-            c.column = bare.to_owned();
+    let mut right = Given::of("right_where", args.right_where.as_ref(), notes);
+    for f in &mut right.0 {
+        if let Some(bare) = f.condition.column.strip_prefix("right.").map(str::to_owned) {
+            notes.push(format!(
+                "right_where {:?} read as the right's {bare:?}",
+                f.condition.column
+            ));
+            f.column.clone_from(&bare);
+            f.condition.column = bare;
         }
-    };
-    let mut right_filter: Vec<Condition> = Vec::new();
-    for w in args.right_where.iter().flatten() {
-        let mut c = condition(w, notes);
-        right_named(&mut c, notes);
-        right_filter.push(c);
+        f.side = 1;
     }
-    let mut filter = Vec::new();
-    let (lnames, rnames) = (
-        column_names(sides[0].0, sides[0].1),
-        column_names(sides[1].0, sides[1].1),
-    );
-    for w in args.where_.iter().flatten() {
-        let mut c = condition(w, notes);
-        let on_right = c.column.starts_with("right.")
-            || !lnames.contains(&c.column) && !c.column.starts_with("left.") && rnames.contains(&c.column);
+    let mut filter = Given::default();
+    let names = sides.map(|(opened, table)| column_names(&opened.store, table));
+    for mut f in Given::of("where", args.where_.as_ref(), notes).0 {
+        let name = f.condition.column.clone();
+        let has = |side: usize| names.get(side).is_some_and(|n| n.contains(&name));
+        let bare = |side: &str| name.strip_prefix(side).filter(|_| !has(0)).map(str::to_owned);
+        if let Some(column) = bare("left.") {
+            f.column = column;
+        } else if let Some(column) = bare("right.") {
+            (f.side, f.column) = (1, column);
+        } else if !has(0) && has(1) {
+            f.side = 1;
+        }
+        let on_right = name.starts_with("right.") || !name.starts_with("left.") && !has(0) && has(1);
         if kind == JoinKind::Anti && on_right {
             notes.push(format!(
-                "where {:?} read as right_where: an anti join's rows have no right columns",
-                c.column
+                "where {name:?} read as right_where: an anti join's rows have no right columns"
             ));
-            if let Some(bare) = c.column.strip_prefix("right.") {
-                c.column = bare.to_owned();
-            }
-            right_filter.push(c);
+            let column = name.strip_prefix("right.").unwrap_or(&name).to_owned();
+            f.condition.column.clone_from(&column);
+            (f.side, f.column) = (1, column);
+            right.0.push(f);
         } else {
-            filter.push(c);
+            filter.0.push(f);
         }
     }
-    Ok(Join {
+    let mut told = Filters::default();
+    right.settle(call, &sides, &mut told);
+    filter.settle(call, &sides, &mut told);
+    let join = Join {
         on: key_pairs(args.on.as_ref(), call)?,
         kind,
-        right_filter,
+        right_filter: right.conditions(),
         columns: args.columns.clone().unwrap_or_default(),
-        filter,
+        filter: filter.conditions(),
         sort: sort_keys(args.sort.as_ref()),
         offset: start,
         limit: page_limit(args.limit, notes),
         ..Join::default()
-    })
+    };
+    Ok((join, JoinFilters { filter, right, told }))
+}
+
+/// A join's filters as its call gives them, and what is said of them.
+struct JoinFilters {
+    /// `where`: of the joined rows.
+    filter: Given,
+    /// `right_where`: of the right rows that join at all.
+    right: Given,
+    told: Filters,
+}
+
+impl JoinFilters {
+    /// What is said of them, of a join that found `total` rows: where it found none, the
+    /// filters that find none alone; and of a left or anti join the `right_where` that finds
+    /// none, which leaves every left row.
+    ///
+    /// # Errors
+    /// The store cannot be read; cancelled.
+    fn told(self, call: &Call<'_>, sides: &[Of<'_>; 2], (kind, total): (JoinKind, u64)) -> Result<Filters, ToolError> {
+        let Self {
+            filter,
+            right,
+            mut told,
+        } = self;
+        if total == 0 || kind != JoinKind::Inner {
+            right.unmatched(call, sides, (false, &mut told))?;
+        }
+        if total == 0 {
+            filter.unmatched(call, sides, (false, &mut told))?;
+            if told.unmatched.is_empty() && !(filter.0.is_empty() && right.0.is_empty()) {
+                told.together = Some("each filter finds rows alone, but the join and the filters together leave none");
+            }
+        }
+        Ok(told)
+    }
 }
 
 /// Where each side of a join comes from, and the keys: `from` and `on`.
@@ -354,12 +401,8 @@ pub(super) fn data_join(args: &DataJoin, call: &Call<'_>, notes: &mut Vec<String
     let (ltable, rtable) = (ltable.as_str(), rtable.as_str());
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
-    let spec = join_spec(
-        args,
-        call,
-        (start, [(&left.store, ltable), (&right.store, rtable)]),
-        notes,
-    )?;
+    let tables: [Of<'_>; 2] = [(&left, ltable), (&right, rtable)];
+    let (spec, filters) = join_spec(args, call, (start, tables), notes)?;
     let sides = (
         Side {
             store: &left.store,
@@ -379,14 +422,16 @@ pub(super) fn data_join(args: &DataJoin, call: &Call<'_>, notes: &mut Vec<String
             call,
             (&left, ltable),
             (&right, rtable),
-            (&spec, &cursor, start),
+            ((&spec, filters), &cursor, start),
             notes,
         );
     }
     let found = join(sides.0, sides.1, &spec, call.scan()).map_err(failed)?;
 
-    let (mut done_, texts) = rows_reply(&found, call, (&left, ltable), (&right, rtable), (&cursor, start));
-    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+    let told = filters.told(call, &tables, (spec.kind, found.total))?;
+    let at = (&cursor, start);
+    let (mut done_, texts) = rows_reply(&found, call, tables[0], tables[1], at, (&told, notes));
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref(), &told)? {
         let rows = keep.rows(found.columns.len(), found.total, args.limit)?;
         let all = if start == 0 && found.rows.len() >= rows {
             found
@@ -425,7 +470,7 @@ fn join_groups(
     call: &Call<'_>,
     (left, ltable): (&Arc<Opened>, &str),
     (right, rtable): (&Arc<Opened>, &str),
-    (spec, cursor, start): (&Join, &Cursor, u64),
+    ((spec, filters), cursor, start): ((&Join, JoinFilters), &Cursor, u64),
     notes: &mut Vec<String>,
 ) -> Result<ToolResult, ToolError> {
     let sides = (
@@ -451,8 +496,10 @@ fn join_groups(
         ..Grouping::default()
     };
     let found = join_group(sides.0, sides.1, spec, &grouping, call.scan()).map_err(failed)?;
-    let mut done_ = groups_reply(&found, call, (left, ltable), (right, rtable), (cursor, start));
-    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+    let tables: [Of<'_>; 2] = [(left, ltable), (right, rtable)];
+    let told = filters.told(call, &tables, (spec.kind, found.rows))?;
+    let mut done_ = groups_reply(&found, call, tables[0], tables[1], (cursor, start), (&told, notes));
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref(), &told)? {
         let rows = keep.rows(found.keys.len() + found.measures.len(), found.total, args.limit)?;
         let all = Grouping {
             offset: 0,
@@ -473,8 +520,10 @@ fn rows_reply(
     (left, ltable): (&Opened, &str),
     (right, rtable): (&Opened, &str),
     (cursor, start): (&Cursor, u64),
+    (told, notes): (&Filters, &mut Vec<String>),
 ) -> (ooxml_tools::Done, usize) {
     let mut data = join_head(found, (left, ltable), (right, rtable));
+    told.report(&mut data, notes);
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
     let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
@@ -510,6 +559,7 @@ fn groups_reply(
     left: (&Opened, &str),
     right: (&Opened, &str),
     (cursor, start): (&Cursor, u64),
+    (told, notes): (&Filters, &mut Vec<String>),
 ) -> ooxml_tools::Done {
     let mut data = join_sources((&found.left, &found.right), &found.on, left, right);
     let columns: Vec<Value> = found
@@ -520,6 +570,7 @@ fn groups_reply(
         .collect();
     data.insert("columns".into(), Value::from(columns));
     data.insert("matched".into(), Value::from(found.rows));
+    told.report(&mut data, notes);
     let blanks: Map<String, Value> = found
         .measures
         .iter()

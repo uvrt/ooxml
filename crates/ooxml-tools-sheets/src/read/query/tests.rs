@@ -214,3 +214,23 @@ fn iso_text_keys_as_serials_do() {
     assert_eq!(iso_key("2026-02-30", "date", false), None);
     assert_eq!(iso_key("2026-01-05", "time", false), None);
 }
+
+#[test]
+fn a_first_row_that_passes_and_is_dropped_for_its_type_leaves_each_filter_told() {
+    let mut rows = made();
+    // a number in the text column: it meets both filters, and is dropped at the end
+    rows.rows[0][0] = n(5.0);
+    let (five, three) = (json!("5"), json!(3));
+    let both = [filter("Name", "eq", Some(&five)), filter("Price", "gte", Some(&three))];
+    for filters in [&both[..1], &both[..]] {
+        let matches = found(&rows, filters, &[]);
+        assert_eq!(matches.rows, Vec::<usize>::new());
+        let (mut data, mut warnings) = (Map::new(), Vec::new());
+        matches.filters.report(&mut data, &mut warnings);
+        assert_eq!(
+            data["where_unmatched"],
+            json!([{"at": "where[0]", "column": "Name", "t": "text", "has": ["nut", "Washer A", "bolt"]}])
+        );
+        assert_eq!(warnings.len(), 1);
+    }
+}

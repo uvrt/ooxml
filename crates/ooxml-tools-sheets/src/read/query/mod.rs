@@ -11,12 +11,13 @@
 //!
 //! A dataset (`d:`) is queried as a table is, no workbook needed ([`dataset`]).
 //!
-//! Must not: change the workbook; give a filter's value in a summary or an error (a value
-//! may be a cell's).
+//! Must not: change the workbook; give a filter's value in a summary, a warning or an error
+//! (a value may be a cell's): `unquoted` and `where_unmatched` of the data hold those.
 
 mod dataset;
 pub(super) mod filter;
 mod matches;
+pub(super) mod watch;
 
 pub(crate) use dataset::query_dataset;
 
@@ -322,6 +323,10 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
     let mut warnings = found.notes.clone();
     if found.rows.is_empty() {
         warnings.extend(loosely(&TableRows { cells: &cells, call }, &where_));
+    }
+    found.filters.report(&mut data, &mut warnings);
+    data.insert("rows".into(), Value::Array(Vec::new()));
+    if found.rows.is_empty() {
         super::calculate::said(&mut data, uncalculated, call.limits.result_chars);
         let mut done = Done::new(summary(&query.label, 1, 0, 0, query.count, false));
         done.data = Some(Value::Object(data).into());
@@ -422,7 +427,7 @@ fn selected(call: &BookCall<'_>, region: &Region, columns: Option<&[String]>) ->
 
 /// What a page says before its rows: the target, its sheet and range, the columns (unless
 /// their names would take more than a quarter of the page: how many were left out), the
-/// types, what was not compared and what matched loosely, and no rows yet.
+/// types, what was not compared and what matched loosely.
 fn head(call: &BookCall<'_>, cells: &TableCells<'_>, query: &Query, found: &Matches) -> (Map<String, Value>, usize) {
     let region = &cells.region;
     let mut data = Map::new();
@@ -450,7 +455,6 @@ fn head(call: &BookCall<'_>, cells: &TableCells<'_>, query: &Query, found: &Matc
             data.insert(name.into(), Value::Object(out));
         }
     }
-    data.insert("rows".into(), Value::Array(Vec::new()));
     (data, names_cut)
 }
 

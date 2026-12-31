@@ -655,6 +655,42 @@ tool = "xlsx_validate_data"
 fields = ["result.data.cache", "result.data.counts", "result.data.problems[12]", "result.summary"]
 cause = "the calculator (fx-f4a), no saved value: the formula in Stock!C4 is calculated to a text, so xlsx_validate_data says wrong_type (found text; the text itself is not in the answer) for the number column Price, where 0.1 said no_cached_value"
 
+[[difference]]
+decision = "filters-find-nothing-2026-12-31"
+stream = "tests/test_query"
+case = "test_query::test_a_query_end_to_end#1"
+at = 4
+tool = "xlsx_query"
+fields = ["result.data.where_unmatched[0].at", "result.data.where_unmatched[0].column", "result.data.where_unmatched[0].t", "result.data.where_unmatched[0].has[0]", "result.data.where_unmatched[0].has[1]", "result.data.where_unmatched[0].has[2]", "result.data.where_unmatched[0].has[3]", "result.data.where_unmatched[0].has[4]", "result.data.where_unmatched[0].some", "result.warnings", "result.warnings[0]"]
+cause = "SKU eq SKU-9 finds no rows: the reply names the filter in a warning and gives five of the column's values, said to be some"
+
+[[difference]]
+decision = "filters-find-nothing-2026-12-31"
+stream = "tests/test_query_any_loose"
+case = "test_query_any_loose::test_no_exact_match_says_how_many_loose_would_find#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.where_unmatched[0].at", "result.data.where_unmatched[0].column", "result.data.where_unmatched[0].t", "result.data.where_unmatched[0].has[0]", "result.data.where_unmatched[0].has[1]", "result.data.where_unmatched[0].has[2]", "result.data.where_unmatched[0].has[3]", "result.data.where_unmatched[0].has[4]", "result.data.where_unmatched[0].some", "result.warnings[1]"]
+cause = "Code eq \"AB .12\" finds no rows: after the warning that loose would find some, one names the filter, and where_unmatched gives five of the column's values, said to be some"
+
+[[difference]]
+decision = "filters-find-nothing-2026-12-31"
+stream = "tests/test_query_any_loose"
+case = "test_query_any_loose::test_no_exact_match_says_how_many_loose_would_find#1"
+at = 4
+tool = "xlsx_query"
+fields = ["result.data.where_unmatched[0].at", "result.data.where_unmatched[0].column", "result.data.where_unmatched[0].t", "result.data.where_unmatched[0].has[0]", "result.data.where_unmatched[0].has[1]", "result.data.where_unmatched[0].has[2]", "result.data.where_unmatched[0].has[3]", "result.data.where_unmatched[0].has[4]", "result.data.where_unmatched[0].some", "result.warnings", "result.warnings[0]"]
+cause = "Code eq ZZ.0 finds no rows: the reply names the filter in a warning and gives five of the column's values, said to be some"
+
+[[difference]]
+decision = "filters-find-nothing-2026-12-31"
+stream = "tests/test_query_any_loose"
+case = "test_query_any_loose::test_a_dataset_is_queried_loosely_as_a_table#1"
+at = 5
+tool = "xlsx_query"
+fields = ["result.data.where_unmatched[0].at", "result.data.where_unmatched[0].column", "result.data.where_unmatched[0].t", "result.data.where_unmatched[0].has[0]", "result.data.where_unmatched[0].has[1]", "result.data.where_unmatched[0].has[2]", "result.data.where_unmatched[0].has[3]", "result.data.where_unmatched[0].has[4]", "result.warnings[1]"]
+cause = "Tags eq ZINC finds no rows in a dataset: after the warning that loose would find some, one names the filter, and where_unmatched gives the column's five values"
+
 # table-text-covered-2026-12-31: what lies over the text of a table's cells is a collision, by its first cell (other) and how
 # many there are (cells); 0.1 took a part wholly on a table for a label on it, or judged by the whole table.
 

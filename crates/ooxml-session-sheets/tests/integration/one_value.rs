@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 /// The datasets a session keeps, by id.
 #[derive(Default)]
-struct Kept(Mutex<HashMap<String, Arc<Dataset>>>);
+pub(super) struct Kept(Mutex<HashMap<String, Arc<Dataset>>>);
 
 impl DatasetAccess for Kept {
     fn dataset(&self, address: &str, _: Option<&str>) -> Result<NamedDataset, ToolError> {

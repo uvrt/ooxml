@@ -303,6 +303,10 @@ id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
 [[decision]]
+id = "filters-find-nothing-2026-12-31"
+reason = "a filter value written in quotes is read without them where only so its text column holds it, said in a warning and in unquoted; a filter that finds no rows is named in a warning, with some values of its column in where_unmatched; the filters' descriptions say that a text goes in as it is, without quotes; 0.1 answered no rows without a word; round 89, lane filters, main's ruling"
+
+[[decision]]
 id = "follow-found-by-record-2026-12-25"
 reason = "ppt_follow_sample without copies also takes a slide whose record (UVRT_SAMPLE) names the sample, whatever its shapes' names, sizes and layout, while at least half of the recorded shapes at the sample's top level, placeholders left out, are still on it (the same kind, and the same name or GUID); one with fewer left comes near, with the count; a record of another deck's slide counts only with a creation id; 0.1 went by layout and by the shapes' ids and names alone, which misses copies whose shapes have default names and sizes of their own; round 78, lane r78-rest, main's ruling"
 
