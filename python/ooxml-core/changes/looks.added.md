@@ -1,0 +1,1 @@
+- `ppt_set_theme` takes `looks`: named looks for shapes, kept in the deck and listed by `describe`.
