@@ -297,14 +297,14 @@ fn describe_says_where_shapes_and_other_masters_differ() {
     assert_eq!(data["theme"]["default_text"], json!({"size": 12, "shapes": null}));
     assert!(data["masters"][0].get("default_text").is_none());
     assert_eq!(data["masters"][1].get("default_text"), Some(&Value::Null));
-    // a template's default is followed as ours is, in its size alone
+    // a template's default is followed as ours is, and in all else it states
     let slide = data["slides"][0]["id"].as_str().unwrap();
     let made = shape(
         &s,
         &doc,
         &add(&s, &doc, slide, json!({"preset": "textbox", "text": "A"})),
     );
-    assert!(made.contains(r#" sz="1200""#) && !made.contains(r#" b="1""#), "{made}");
+    assert!(made.contains(r#" sz="1200""#) && made.contains(r#" b="1""#), "{made}");
     let made = shape(&s, &doc, &add(&s, &doc, slide, json!({"preset": "rect", "text": "A"})));
     assert!(!made.contains(" sz="), "{made}");
 }

@@ -3310,3 +3310,12 @@ tool = "ppt_add_shape"
 at = 7
 fields = ["result.checks.collisions"]
 cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the test's box lies on the table, over the text of 4 cells; 0.1 told nothing"
+
+[[difference]]
+decision = "new-looks-2026-12-31"
+stream = "tests/test_saved_zip_layout"
+case = "test_saved_zip_layout::test_one_shape_changes_its_slide_and_what_a_save_derives#1"
+tool = "save_document"
+at = 4
+fields = ["outputs[0].parts.ppt/slides/slide1.xml"]
+cause = "round 89, lane defaults (decision new-looks-2026-12-31): the rectangle has the style the a:spDef of the deck's theme states (lnRef 1 in plain accent1, fillRef 3, effectRef 2) where 0.1 gave PowerPoint's own (2 in accent1 shade 15000, 1, 0); compared as XML with the released module's slide, which has the recorded hash: nothing else differs"

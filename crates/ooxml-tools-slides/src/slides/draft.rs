@@ -195,6 +195,7 @@ impl DeckEdit for DraftEdit<'_> {
                 language: self.language.to_owned(),
                 images: self.images,
                 pictures: self.pictures,
+                look: None,
             }
             .build(draft)?;
             made.push(id);
@@ -212,7 +213,12 @@ impl DeckEdit for DraftEdit<'_> {
 fn sheets(working: &mut Working, layout: &Template) -> Result<Sheets, ToolError> {
     let master = layout.master.clone();
     let presentation = working.deck().presentation().to_owned();
+    let theme = working
+        .deck()
+        .theme_of(master.as_deref().unwrap_or(&layout.part))
+        .map(str::to_owned);
     Ok(Sheets {
+        theme,
         layout: Some(working.tree(&layout.part)?),
         master: master.map(|m| working.tree(&m)).transpose()?,
         presentation: Some(working.tree(&presentation)?),

@@ -59,6 +59,7 @@ cfg_select! {
         mod slides_lying_dots;
         mod slides_many;
         mod slides_model;
+        mod slides_new_looks;
         mod slides_old_texts;
         mod slides_paths;
         mod slides_placeholder_refs;

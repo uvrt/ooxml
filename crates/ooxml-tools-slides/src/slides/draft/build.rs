@@ -13,10 +13,13 @@ use super::objects::Images;
 use super::outline::{plain, Block, ItemKind, SlideDraft};
 use super::write::{a, fill_body, master_kind, notes_chain, slide_chain, tree_shapes, Writer};
 use crate::edit::Working;
+use crate::shapes::new_look::begun;
 use crate::slides::empty_placeholders::layout_placeholder;
 use crate::text::notes_made;
 use ooxml_base::pystr::py_int;
 use ooxml_drawingml::shape_props::Transform;
+use ooxml_slides::default_text::Made;
+use ooxml_slides::new_look::NewLook;
 use ooxml_slides::new_parts::{notes, p};
 use ooxml_slides::new_shapes::{
     default_name, placeholder, text_box, Autofit, NewPlaceholder, NewShape, PlaceholderText, TEXT_BOX_NAME,
@@ -67,6 +70,8 @@ pub(crate) struct Sheets {
     pub layout: Option<Tree>,
     pub master: Option<Tree>,
     pub presentation: Option<Tree>,
+    /// Its theme's part.
+    pub theme: Option<String>,
     pub size: (i64, i64),
 }
 
@@ -179,6 +184,8 @@ pub(crate) struct Build<'w> {
     pub images: &'w Images,
     /// What a picture is placed with (an SVG's fallback drawn).
     pub pictures: PictureInputs<'w>,
+    /// The look of its text boxes, once it has one.
+    pub look: Option<NewLook>,
 }
 
 impl Build<'_> {
@@ -392,8 +399,12 @@ impl Build<'_> {
             },
             language: &self.language,
         };
+        let theme = self.sheets.theme.as_deref();
+        let element = text_box(&shape, Autofit::Shape);
+        let (element, look) = begun(self.working, &self.part, theme, Made::TextBox, &element)?;
+        self.look = Some(look);
         slots.push(Slot {
-            element: text_box(&shape, Autofit::Shape),
+            element,
             placeholder: None,
             used: true,
         });
@@ -452,6 +463,9 @@ impl Build<'_> {
         let body = shape.child_or_insert("txBody", None, || p("txBody").with(a("bodyPr")).with(a("lstStyle")));
         fill_body(body, paragraphs, &self.language);
         slot.element = shape.close();
+        if let (None, Some(look)) = (&slot.placeholder, &self.look) {
+            slot.element = look.under_text(&slot.element);
+        }
         slot.used = true;
         Ok(())
     }

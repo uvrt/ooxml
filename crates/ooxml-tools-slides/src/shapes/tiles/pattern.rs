@@ -1,5 +1,5 @@
 //! Owns: the shape each of `ppt_tiles`' is made like ([`Pattern`]): a plain rectangle as
-//! `ppt_add_shape` makes one (its text at the theme's default size and font), or a copy of
+//! `ppt_add_shape` makes one (in the look the theme defines for shapes), or a copy of
 //! the shape `like` names -- its geometry, fill, outline, effects and text frame, line k of the text in its paragraph k's format (the
 //! paragraph's and its first run's; later lines in its last paragraph's) -- never its id,
 //! alt text, link, kept values, turn or autofit: a tile's size is its cell's; and a shape
@@ -12,15 +12,15 @@ use super::WHERE;
 use crate::edit::Working;
 use crate::place::Host;
 use crate::read::compact::kind_word;
-use crate::shapes::add_shape::theme_of;
 use crate::shapes::glued::drawingml_like;
+use crate::shapes::new_look::{begun, theme_part};
 use crate::text::resolve_at;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::text_edit::{blank_like, paragraph_like};
 use ooxml_drawingml::text_format::shape_body;
 use ooxml_drawingml::transform::{of_properties, set_extent, set_offset};
 use ooxml_slides::copies::{renumbered, with_relationships_from, Origin};
-use ooxml_slides::default_text::{DefaultText, Made};
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, NewShape, TEXT_BOX_NAME};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
@@ -70,11 +70,8 @@ impl Pattern {
             &[],
         );
         let Some(like) = like else {
-            let theme = theme_of(working, &host.part)?;
-            let plain = match &theme {
-                Some(theme) => DefaultText::of(theme.root(), Made::Shape).given_to(&plain),
-                None => plain,
-            };
+            let theme = theme_part(working, &host.part);
+            let (plain, _) = begun(working, &host.part, theme.as_deref(), Made::Shape, &plain)?;
             return Ok(Pattern::from(&plain, &plain, shape_name("rect")));
         };
         let source = resolve_at(working.deck(), like, "like")?;
