@@ -580,3 +580,39 @@ fn deck_with_rels(bytes: &[u8]) -> Deck {
         )),
     )
 }
+
+/// The rows and columns the bands of a deck's own styles fill are those PowerPoint for Windows
+/// fills (`observations/windows/table-styles.json`, `bands`): a header row or first column starts the banding after itself only where the style has it.
+#[test]
+fn bands_leave_out_the_header_only_where_the_style_has_one() {
+    let deck = deck(
+        include_bytes!("../../../ooxml-oracle/powerpoint/observations/windows/table-bands.pptx"),
+        None,
+    );
+    let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0])
+        .unwrap()
+        .unwrap();
+    let odd = ["rows-none", "rows-total-bold", "rows-total-bare", "rows-corner"];
+    let odd_columns = ["cols-none", "cols-last-bold", "cols-last-bare"];
+    let mut tables = 0;
+    for element in &slide.elements {
+        let Kind::Table(look) = &element.kind else { continue };
+        let name = element.info.name.as_deref().unwrap();
+        let mut filled = std::collections::BTreeSet::new();
+        for (r, row) in look.rows.iter().enumerate() {
+            for (c, cell) in row.cells.iter().enumerate() {
+                if cell.fill.is_some() {
+                    filled.insert(if name.starts_with("rows") { r + 1 } else { c + 1 });
+                }
+            }
+        }
+        let expected: &[usize] = match name {
+            "cols-both" => &[2, 4],
+            n if odd.contains(&n) || odd_columns.contains(&n) => &[1, 3, 5],
+            _ => &[2, 4, 6],
+        };
+        assert!(filled.iter().eq(expected), "{name}: {filled:?}");
+        tables += 1;
+    }
+    assert_eq!(tables, 16);
+}

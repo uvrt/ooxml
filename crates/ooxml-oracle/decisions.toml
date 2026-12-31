@@ -703,6 +703,10 @@ id = "symbol-write-2026-12-15"
 reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol \"<font> <hex code>\" (one string: a run's object would nest past the schema's six levels), written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
 
 [[decision]]
+id = "table-bands-2026-12-31"
+reason = "A table's bands leave out the header row, the total row, the first and the last column where the table shows them and its style has a look for them, also an empty one; where the style has none, the bands go over them and start at the first row or column. Measured in PowerPoint for Windows (observations/windows/table-styles.json; an empty total row or last column is inferred). 0.1 left them out by the table's flags alone. Every style built into PowerPoint that has bands has all four; round 89, lane tablestyles"
+
+[[decision]]
 id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 

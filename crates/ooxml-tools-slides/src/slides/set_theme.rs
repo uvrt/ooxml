@@ -10,7 +10,7 @@
 
 use super::edit_master::{refused, Again};
 use super::table_style;
-use crate::args::{SetTheme, SetThemeDefaultText};
+use crate::args::{SetTheme, SetThemeColors, SetThemeDefaultText};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::number;
@@ -72,16 +72,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
             example,
         ));
     }
-    let mut slots = Vec::new();
-    for entry in colours {
-        let name = entry.slot.as_str();
-        let Some(rgb) = rgb(&entry.hex) else {
-            let message = format!("{name}: a theme colour is RGB, '#RRGGBB', not {}", repr_str(&entry.hex));
-            let example = json!([{"slot": name, "hex": "#1F4E79"}]);
-            return Err(refused(call, message, None, "colors", example));
-        };
-        slots.push((name.to_owned(), rgb));
-    }
+    let slots = slots(colours, call)?;
     let face = |f: Option<&str>| -> Result<Option<String>, ToolError> {
         match f.map(str::trim) {
             Some("") => Err(refused(
@@ -123,6 +114,23 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     }
     done.data = Some(out.into());
     Ok(done)
+}
+
+/// Each colour given: its slot, or the colour map's name for one, and its `RRGGBB`.
+///
+/// # Errors
+/// A colour that is not RGB.
+fn slots(colours: &[SetThemeColors], call: &DeckCall<'_>) -> Result<Vec<(String, String)>, ToolError> {
+    let read = |entry: &SetThemeColors| {
+        let name = entry.slot.as_str();
+        let Some(rgb) = rgb(&entry.hex) else {
+            let message = format!("{name}: a theme colour is RGB, '#RRGGBB', not {}", repr_str(&entry.hex));
+            let example = json!([{"slot": name, "hex": "#1F4E79"}]);
+            return Err(refused(call, message, None, "colors", example));
+        };
+        Ok((name.to_owned(), rgb))
+    };
+    colours.iter().map(read).collect()
 }
 
 /// What `given` changes of the default; `None` where it says nothing.

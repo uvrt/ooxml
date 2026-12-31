@@ -342,7 +342,7 @@ fn edge_changed(edge: &mut Owned, change: &EdgeChange, bare: &ColourSpec) {
         EdgeChange::Line { width, colour } => (*width, colour.clone()),
     };
     let drawn = |line: Arc<Element>| line_fill(&line).is_some_and(|fill| local(fill) != "noFill");
-    let known = reference.and_then(|r| elements(&r).next().map(|c| Owned::open(c)));
+    let known = reference.and_then(|r| elements(&r).next().map(Owned::open));
     let coloured = given.is_some() || edge.read_child("ln").is_some_and(drawn);
     let outline = Outline {
         colour: given

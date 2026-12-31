@@ -1,0 +1,121 @@
+{
+ "_about": "What PowerPoint for Windows does with a deck's own table styles (decision table-style-made-2026-12-31): made-up decks written by our own tools, opened, saved as PDF and as a copy by a script (31 December 2026, 16.0.20625). `bands`: the rows (columns for cols-*) of each table of table-bands.pptx, from 1, that a band fills, read from the PDF; the tables are 6 by 6, rows-* with a header and a total row and banded rows on, cols-* with a first and a last column and banded columns on; the names say what the style defines besides wholeTbl and one band (bold: a text look; bare: an empty tcBdr; empty: no child at all; second: band2 alone; corner: nwCell; both: first and last column, bold). `lines`: stroke widths in points read from the PDF of table-styles.pptx (its style 'House table'). `new_table`: what a table inserted by the object model gets. `kept`: what a saved copy keeps of the list. The PDFs and the saved copies are not committed.",
+ "bands": {
+  "rows-none": [
+   1,
+   3,
+   5
+  ],
+  "rows-header-bold": [
+   2,
+   4,
+   6
+  ],
+  "rows-header-bare": [
+   2,
+   4,
+   6
+  ],
+  "rows-header-empty": [
+   2,
+   4,
+   6
+  ],
+  "rows-total-bold": [
+   1,
+   3,
+   5
+  ],
+  "rows-total-bare": [
+   1,
+   3,
+   5
+  ],
+  "rows-second": [
+   2,
+   4,
+   6
+  ],
+  "rows-corner": [
+   1,
+   3,
+   5
+  ],
+  "cols-none": [
+   1,
+   3,
+   5
+  ],
+  "cols-first-bold": [
+   2,
+   4,
+   6
+  ],
+  "cols-first-bare": [
+   2,
+   4,
+   6
+  ],
+  "cols-last-bold": [
+   1,
+   3,
+   5
+  ],
+  "cols-last-bare": [
+   1,
+   3,
+   5
+  ],
+  "cols-first-empty": [
+   2,
+   4,
+   6
+  ],
+  "cols-second": [
+   2,
+   4,
+   6
+  ],
+  "cols-both": [
+   2,
+   4
+  ]
+ },
+ "bands_total_row": {
+  "about": "5 rows, header and total row on, a style without firstRow and lastRow: the total row is banded with the others",
+  "rows": [
+   1,
+   3,
+   5
+  ]
+ },
+ "lines": {
+  "insideH 9525": 0.75,
+  "bottom 19050": 1.5,
+  "lastRow top 28575": 2.25,
+  "noFill": null
+ },
+ "edges": {
+  "firstRow bottom noFill over insideH 3 pt": "no line under the header",
+  "firstRow bottom 6 pt over insideH 3 pt": "6 pt, the header's",
+  "band1H all edges noFill": "no line on the band's edges, the others keep theirs"
+ },
+ "new_table": {
+  "def is a style of the deck": {
+   "style": "def",
+   "firstRow": true,
+   "bandRow": true,
+   "firstCol": false,
+   "lastRow": false
+  },
+  "def is the built-in's id, no definition of it": "Medium Style 2 - Accent 1, whose definition is added to the list",
+  "def is the built-in's id, the deck defines it with another look": "the deck's look and name"
+ },
+ "kept": {
+  "looks": "the same XML; an empty a:tcBdr is added where a region has none",
+  "def": true,
+  "a style no table uses": true,
+  "two styles of one name": true,
+  "a style under a built-in's id": true
+ }
+}

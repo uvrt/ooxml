@@ -15,3 +15,5 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 `chart-titles.json`: where PowerPoint for Windows 2612 (16.0.20625) puts a chart's title and its axes' titles, how it breaks and cuts them, and the plot under them; read from the PDFs it saved of made-up decks (30 December 2026). `chart-titles.pptx` holds the charts, in the order of `cases`. The PDFs are not committed.
 
 `faces.json`: where PowerPoint for Windows 2612 (16.0.20625) stands lines under 196 names of faces, read from the PDFs it saved of made-up decks (30 December 2026); `faces.pptx` holds its boxes. Its `_about` says how. The PDFs and the font files are not committed.
+
+`table-styles.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a deck's own table styles, which rows and columns its bands count, what a new table gets and what a saved copy keeps (31 December 2026); `table-styles.pptx` and `table-bands.pptx` are its made-up decks. Its `_about` says how. The PDFs and saved copies are not committed.

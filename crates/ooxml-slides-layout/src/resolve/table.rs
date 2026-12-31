@@ -7,7 +7,8 @@
 //!   1 pt black line (measured in PowerPoint 16, production feedback round 3; a built-in's id
 //!   and a style without `wholeTbl` left alone);
 //! - each cell's regions, lowest precedence first: the whole table, the banded column and row
-//!   (the header and total rows and the first and last columns outside the banding), the last
+//!   (the header and total rows and the first and last columns outside the banding, each only where
+//!   the style has it: `observations/windows/table-styles.json`), the last
 //!   and first column, the total and header row, a corner; each laid over the one before,
 //!   its four sides at its own boundary and its inside lines within it;
 //! - an edge two cells share drawn as one of them says of its own, the one PowerPoint asks
@@ -178,14 +179,23 @@ impl Grid<'_> {
         let all_rows = (0, rows - 1);
         let all_cols = (0, columns - 1);
         let mut out = vec![(Region::WholeTable, all_rows, all_cols)];
+        let bounds = |on: bool, region| on && style.region(region).is_some();
         if flags.band_col {
-            if let Some(b) = band(column, flags.first_col, flags.last_col, columns) {
+            let (first, last) = (
+                bounds(flags.first_col, Region::FirstCol),
+                bounds(flags.last_col, Region::LastCol),
+            );
+            if let Some(b) = band(column, first, last, columns) {
                 let region = if b == 0 { Region::Band1V } else { Region::Band2V };
                 out.push((region, all_rows, (column, column)));
             }
         }
         if flags.band_row {
-            if let Some(b) = band(row, flags.first_row, flags.last_row, rows) {
+            let (first, last) = (
+                bounds(flags.first_row, Region::FirstRow),
+                bounds(flags.last_row, Region::LastRow),
+            );
+            if let Some(b) = band(row, first, last, rows) {
                 let region = if b == 0 { Region::Band1H } else { Region::Band2H };
                 out.push((region, (row, row), all_cols));
             }
