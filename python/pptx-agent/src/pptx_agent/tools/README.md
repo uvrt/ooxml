@@ -424,6 +424,23 @@ calls need not repeat them:
 - **The reply** says how many `tables` follow, and how many of their cells have a fill or border of their own, which
   stays over the style.
 
+### Named looks for shapes
+
+`ppt_set_theme` keeps a deck's few looks for shapes, each a name and one line of words:
+
+```json
+{"doc": "d1", "looks": [
+  {"name": "card", "look": "fill bg1; line #DDE5DF 0.75; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90; text tx1 14"},
+  {"name": "banner", "look": "fill accent1 > accent2 90; line none; text bg1 24 bold"}]}
+```
+
+- **The pieces** are `fill`, `line`, `corner` (points), `shadow`, `text` and `icon`, each with its colour first. `>` between
+  colours is a gradient, with its angle last. A theme colour follows the theme.
+- **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
+  `inherit` takes it out of the look.
+- **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
+- **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
+
 ### Angles of arcs, pies and circular arrows
 
 A preset's `adjustments` take a `unit`. In `degrees` an angle goes clockwise from 0 at the right;
