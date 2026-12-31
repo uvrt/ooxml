@@ -4,7 +4,7 @@
 //! rectangle, a diamond or a line where that is what it draws --, a `text` its lines
 //! ([`text`]), an `image` a picture ([`picture`]), a `g` with an id a group; with the fill, outline
 //! and shadow each has ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
-//! ([`Alt`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
+//! ([`Alt`]); a `use` of a shape the slide has already its new place ([`used`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
 //! attribute or property nothing reads too ([`unread`]). A text's references to values are put in
 //! as it is read ([`Values`]).
 //!
@@ -23,6 +23,7 @@ mod picture;
 mod style;
 mod text;
 mod unread;
+mod used;
 mod values;
 
 use crate::freeform::{Freeform, Point};
@@ -42,6 +43,7 @@ use std::str::FromStr;
 use style::Document;
 use svgtypes::{Length, LengthUnit, ViewBox};
 use unread::foreign;
+pub use used::{outside, Moved, Object, Objects, Sizing};
 pub use values::{Filled, Span, Values};
 
 /// The most elements read, one drawn by `use` counted each time.
@@ -76,6 +78,8 @@ pub struct Design {
     pub items: Vec<Item>,
     /// What was not made, or not exactly.
     pub notes: Vec<Note>,
+    /// The shapes of the slide it places.
+    pub moved: Vec<Moved>,
     /// The groups too small for what they place.
     pub overflow: Vec<Overflow>,
 }
@@ -401,6 +405,9 @@ struct Reader<'a, 't> {
     made: usize,
     counts: HashMap<String, usize>,
     groups: Groups,
+    objects: Objects<'t>,
+    /// The shapes of the slide placed so far.
+    moved: Vec<Moved>,
     /// Where the slide's box for the drawing ends.
     edge: Point,
 }
@@ -417,15 +424,16 @@ pub fn read(
     measure: Measure<'_>,
     images: Images<'_>,
     values: Values<'_>,
+    objects: Objects<'_>,
 ) -> Result<Design, SvgError> {
     let document = Document::read(root, MAX_ELEMENTS)?;
     values::in_attributes(&document, values)?;
-    let given = (theme, images, values);
+    let given = (theme, images, values, objects);
     if !flow::any(&document) {
         return Ok(read_once(root, area, given, document, Groups::default())?.0);
     }
     let (_, document, groups) = read_once(root, area, given, document, Groups::default())?;
-    let groups = groups.solved(measure);
+    let groups = groups.solved(measure, objects);
     let groups = groups.ok_or_else(|| SvgError("the text of the SVG cannot be laid out".to_owned()))?;
     Ok(read_once(root, area, given, document, groups)?.0)
 }
@@ -433,7 +441,7 @@ pub fn read(
 fn read_once<'a>(
     root: &'a Element,
     area: (f64, f64, f64, f64),
-    (theme, images, values): (Theme<'_>, Images<'_>, Values<'_>),
+    (theme, images, values, objects): (Theme<'_>, Images<'_>, Values<'_>, Objects<'_>),
     document: Document<'a>,
     groups: Groups,
 ) -> Result<(Design, Document<'a>, Groups), SvgError> {
@@ -459,6 +467,8 @@ fn read_once<'a>(
         made: 0,
         counts: HashMap::new(),
         groups,
+        objects,
+        moved: Vec::new(),
         edge: (x + w, y + h),
     };
     let around = Around {
@@ -486,12 +496,17 @@ fn read_once<'a>(
     let before = reader.notes.len();
     let items = reader.held(0, &around, &label)?;
     let first = flow::any(&reader.document) && reader.groups.first();
-    if items.is_empty() && reader.notes.len() == before && !first {
+    if items.is_empty() && reader.moved.is_empty() && reader.notes.len() == before && !first {
         return Err(SvgError("the SVG draws nothing".to_owned()));
     }
     let overflow = std::mem::take(&mut reader.groups.overflow);
-    let notes = reader.notes;
-    Ok((Design { items, notes, overflow }, reader.document, reader.groups))
+    let design = Design {
+        items,
+        notes: reader.notes,
+        moved: reader.moved,
+        overflow,
+    };
+    Ok((design, reader.document, reader.groups))
 }
 
 impl<'a> Reader<'a, '_> {
@@ -730,31 +745,6 @@ impl<'a> Reader<'a, '_> {
             (inner.view, inner.corner) = ((view.w, view.h), (view.x, view.y));
         }
         inner
-    }
-
-    /// What the `use` at `at` draws.
-    fn copy(&mut self, at: usize, own: &Around, label: &str) -> Result<Vec<Item>, SvgError> {
-        let target = self.document.node(at).and_then(|n| n.href());
-        let Some(target) = target.and_then(|id| self.document.named(id)) else {
-            self.note(label, "a use names an id that is not in this SVG", true);
-            return Ok(Vec::new());
-        };
-        let length = |name: &str, whole: f64| self.said(at, name).and_then(|v| own.length(v, whole));
-        let (x, y) = (length("x", own.view.0), length("y", own.view.1));
-        let mut inner = own.clone();
-        inner.copied = true;
-        inner.spot = None;
-        inner.matrix = inner.matrix.after(&Affine::moved(x.unwrap_or(0.0), y.unwrap_or(0.0)));
-        if self.document.node(target).is_some_and(|n| n.tag() == "symbol") {
-            let size = (
-                length("width", own.view.0).unwrap_or(own.view.0),
-                length("height", own.view.1).unwrap_or(own.view.1),
-            );
-            let inner = self.within(target, &inner);
-            let inner = self.view(target, &inner, Some(size));
-            return self.children(target, &inner);
-        }
-        self.element(target, &inner)
     }
 }
 

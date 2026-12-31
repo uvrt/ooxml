@@ -7,7 +7,7 @@
 
 use super::super::affine::Affine;
 use super::super::geometry::turned_box;
-use super::super::TextBlock;
+use super::super::{Object, Objects, TextBlock};
 use super::style::{Align, Child, Placing, Size, Track, Way};
 use super::{Measure, Measured};
 use crate::freeform::MAX_COORDINATE;
@@ -63,7 +63,19 @@ pub(super) enum Kind {
     Back,
     /// A picture, with its own size: a side it does not state is by its proportions.
     Picture((f64, f64)),
+    /// A shape of the slide that takes any size, or a table.
+    Object(Box<Thing>),
     Group(Box<Group>),
+}
+
+/// A shape the slide has already.
+#[derive(Debug, Clone)]
+pub(super) struct Thing {
+    pub object: Object,
+    /// Whether it is a table, no lower than its text.
+    pub table: bool,
+    /// How tall it is by itself: a table's text at the width it has.
+    pub tall: f64,
 }
 
 /// A group that places its children.
@@ -104,7 +116,7 @@ impl Root {
         let scale = self.matrix.scale().max(1e-9);
         let (w, h) = (self.cell.size.0 / scale, self.cell.size.1 / scale);
         let corners = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|p| self.matrix.at(p));
-        corners.iter().fold(NOWHERE, |all, p| around(all, [p.0, p.1, p.0, p.1]))
+        corners.iter().fold(NOWHERE, |all, p| both(all, [p.0, p.1, p.0, p.1]))
     }
 }
 
@@ -114,7 +126,7 @@ fn whole(v: f64, less: bool) -> f64 {
     (if less { (emu + 1e-3).floor() } else { emu.round() }) / 12_700.0
 }
 
-fn around(a: Box4, b: Box4) -> Box4 {
+pub(super) fn both(a: Box4, b: Box4) -> Box4 {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
@@ -211,6 +223,7 @@ impl Cell {
                 Some(tall) if *h > 0.0 => tall * w / h,
                 _ => *w,
             },
+            Kind::Object(thing) => thing.object.size.0,
             Kind::Text(text) if most || text.words.is_none() => text.natural.frame[2],
             Kind::Text(text) => text.longest,
             Kind::Drawn { whole, .. } => whole[2] - whole[0],
@@ -221,13 +234,31 @@ impl Cell {
 
     /// Whether it takes the room it is given where it states no size.
     fn stretches(&self) -> bool {
-        !matches!(self.kind, Kind::Drawn { .. } | Kind::Picture(_))
+        match &self.kind {
+            // (a chart with a share of the room fills it both ways)
+            Kind::Object(thing) => thing.table || self.child.grow > 0.0,
+            kind => !matches!(kind, Kind::Drawn { .. } | Kind::Picture(_)),
+        }
     }
 
-    /// Whether it is a picture with a share of the room, `stated` its size there: it gets as small as
-    /// that makes it, under its own size too.
+    /// Whether it is a picture or a shape of the slide with a share of the room, `stated` its size there:
+    /// it gets as small as that makes it, under its own size too. A table that states no width gets as
+    /// narrow as there is room.
     fn yields(&self, stated: Size) -> bool {
-        matches!(self.kind, Kind::Picture(_)) && (self.child.grow > 0.0 || matches!(stated, Size::Share(_)))
+        let shares = self.child.grow > 0.0 || matches!(stated, Size::Share(_));
+        match &self.kind {
+            Kind::Picture(_) => shares,
+            Kind::Object(thing) => shares || thing.table && stated == Size::Auto,
+            _ => false,
+        }
+    }
+
+    /// How tall its text makes a table: no row gets lower.
+    pub(super) fn rows(&self) -> Option<f64> {
+        match &self.kind {
+            Kind::Object(thing) if thing.table => Some(thing.tall),
+            _ => None,
+        }
     }
 
     /// Whether what it holds shares a width that nothing states.
@@ -261,10 +292,13 @@ impl Cell {
             (self.wide(true), self.wide(false))
         };
         let stated = stated.of(room);
+        let rows = self.rows().filter(|_| down);
         let bends = yields || matches!(self.kind, Kind::Text(_) | Kind::Group(_));
         Sharing {
             base: self.child.basis.of(room).or(stated).unwrap_or(own),
-            floor: if bends {
+            floor: if let Some(rows) = rows {
+                rows
+            } else if bends {
                 stated.map_or(least, |s| s.min(least))
             } else {
                 stated.unwrap_or(least)
@@ -305,7 +339,11 @@ impl Cell {
 
     /// How tall it is, at its width.
     pub(super) fn tall(&self) -> f64 {
-        self.child.height.points().unwrap_or_else(|| self.least_tall())
+        let stated = self.child.height.points();
+        match self.rows() {
+            Some(rows) => stated.map_or(rows, |s| s.max(rows)),
+            None => stated.unwrap_or_else(|| self.least_tall()),
+        }
     }
 
     /// How tall what is in it is.
@@ -317,6 +355,7 @@ impl Cell {
             Kind::Back => 0.0,
             Kind::Picture((w, h)) if *w > 0.0 => self.size.0 * h / w,
             Kind::Picture(_) => 0.0,
+            Kind::Object(thing) => thing.tall,
             Kind::Group(group) => group.tall(),
         }
     }
@@ -324,10 +363,11 @@ impl Cell {
     /// Gives it the height `h`, and what is in it theirs, and their places.
     fn set_height(&mut self, h: f64) {
         self.size.1 = whole(h, false);
+        let rows = self.rows().is_some();
         match &mut self.kind {
             Kind::Group(group) => group.set_heights(self.size),
             // (it needs no more than it has got, which is what its group is told by)
-            Kind::Picture(_) => {
+            Kind::Picture(_) | Kind::Object(_) if !rows => {
                 let [width, height] = [self.size.0, self.size.1].map(Size::Points);
                 self.child = Child {
                     width,
@@ -378,8 +418,22 @@ impl Cell {
             Kind::Text(text) => each(text, true),
             Kind::Drawn { texts, .. } => texts.iter_mut().for_each(|t| each(t, false)),
             Kind::Group(group) => group.cells.iter_mut().flatten().for_each(|c| c.texts(each)),
-            Kind::Bar | Kind::Back | Kind::Picture(_) => {}
+            Kind::Bar | Kind::Back | Kind::Picture(_) | Kind::Object(_) => {}
         }
+    }
+
+    /// Lays every table in it out at the width it has; `None` where one cannot be.
+    fn tables(&mut self, tall: &dyn Fn(&str, f64) -> Option<f64>) -> Option<()> {
+        match &mut self.kind {
+            Kind::Object(thing) if thing.table => thing.tall = tall(&thing.object.id, self.size.0)?,
+            Kind::Group(group) => {
+                for cell in group.cells.iter_mut().flatten() {
+                    cell.tables(tall)?;
+                }
+            }
+            _ => {}
+        }
+        Some(())
     }
 
     /// The box of what is drawn in it, the groups among `later` (the first of them number `from`)
@@ -395,7 +449,7 @@ impl Cell {
                 let texts = texts.iter().map(|t| turned_box(t.natural.frame, t.block.degrees));
                 let groups = groups.iter().filter_map(|g| later.get(g.checked_sub(from)?));
                 let groups = groups.map(Root::frame);
-                let all = shapes.iter().copied().chain(texts).chain(groups).fold(NOWHERE, around);
+                let all = shapes.iter().copied().chain(texts).chain(groups).fold(NOWHERE, both);
                 *whole = if all.iter().all(|v| v.is_finite()) {
                     all
                 } else {
@@ -600,10 +654,11 @@ impl Cell {
     pub(super) fn fill_height(&mut self, room: f64, align: Align) {
         let room = room - self.margins(true);
         let fills = align == Align::Stretch && self.stretches() || matches!(self.kind, Kind::Bar);
+        let rows = self.rows();
         let own = match self.child.height.of(room) {
-            Some(stated) => stated,
-            // (a text is as tall as its lines: it stands at the top)
-            None if fills && !matches!(self.kind, Kind::Text(_)) => room.max(0.0),
+            Some(stated) => stated.max(rows.unwrap_or(0.0)),
+            // (a text is as tall as its lines, a table as its rows: it stands at the top)
+            None if fills && rows.is_none() && !matches!(self.kind, Kind::Text(_)) => room.max(0.0),
             None => self.least_tall(),
         };
         self.set_height(own);
@@ -634,8 +689,8 @@ fn measured(
 }
 
 /// Gives every group of `roots` its size and its children theirs, and their places; `None` where
-/// a text cannot be measured.
-pub(super) fn solve(roots: &mut [Root], measure: Measure<'_>) -> Option<()> {
+/// a text or a table cannot be measured.
+pub(super) fn solve(roots: &mut [Root], measure: Measure<'_>, objects: Objects<'_>) -> Option<()> {
     let natural = |text: &Text, _: bool| std::iter::once(&text.block).chain(&text.words).cloned().collect();
     measured(roots, &mut *measure, &natural, &|text, found| {
         text.natural = found.next().unwrap_or_default();
@@ -669,6 +724,7 @@ pub(super) fn solve(roots: &mut [Root], measure: Measure<'_>) -> Option<()> {
             text.laid = laid;
         }
     })?;
+    roots.iter_mut().try_for_each(|root| root.cell.tables(objects.tall))?;
     for at in (0..roots.len()).rev() {
         let (before, later) = roots.split_at_mut(at + 1);
         let Some(root) = before.last_mut() else { continue };

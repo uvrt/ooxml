@@ -41,6 +41,7 @@ pub(super) fn read_with(inner: &str, measure: Measure<'_>) -> Result<Design, Svg
         measure,
         &images,
         &|_| None,
+        super::used::tests::SLIDE,
     )
 }
 
@@ -585,9 +586,16 @@ fn a_transform_onto_a_line_draws_nothing() {
         &mut measure,
         &known,
         &|_| None,
+        Objects::NONE,
     );
     let made = read.unwrap();
-    assert!(matches!(made.items.as_slice(), [Item { made: Made::Picture(_), .. }]));
+    assert!(matches!(
+        made.items.as_slice(),
+        [Item {
+            made: Made::Picture(_),
+            ..
+        }]
+    ));
 }
 
 #[test]

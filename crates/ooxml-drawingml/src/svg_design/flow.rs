@@ -13,9 +13,10 @@ mod style;
 use super::affine::Affine;
 use super::picture::is_image;
 use super::style::{Document, Node};
+use super::used::{Objects, Sizing};
 use super::{Around, Item, Made, Reader, Run, SvgError, TextBlock, UNDRAWN};
 use crate::freeform::Point;
-use solve::{Box4, Cell, Group, Kind, Root, Text};
+use solve::{both, Box4, Cell, Group, Kind, Root, Text, Thing};
 use style::places;
 pub(super) use style::said_of;
 use style::{Child, Look, Size};
@@ -132,7 +133,7 @@ impl Groups {
     }
 
     /// They in their places, for the second read; `None` where a text cannot be measured.
-    pub(super) fn solved(mut self, measure: Measure<'_>) -> Option<Groups> {
+    pub(super) fn solved(mut self, measure: Measure<'_>, objects: Objects<'_>) -> Option<Groups> {
         fn placed(group: Group, guessed: bool, out: &mut Vec<Option<Placed>>) {
             let mut cells = Vec::new();
             for cell in group.cells {
@@ -145,7 +146,9 @@ impl Groups {
                     match cell.kind {
                         Kind::Drawn { whole, .. } => ((cell.at.0 - whole[0], cell.at.1 - whole[1]), None),
                         Kind::Text(text) => (cell.at, Some(spot(solve::line(&text), None))),
-                        Kind::Bar | Kind::Back | Kind::Picture(_) => (cell.at, Some(spot((0.0, None), None))),
+                        Kind::Bar | Kind::Back | Kind::Picture(_) | Kind::Object(_) => {
+                            (cell.at, Some(spot((0.0, None), None)))
+                        }
                         Kind::Group(inner) => {
                             let own = spot((0.0, None), Some(inner.id));
                             placed(*inner, false, out);
@@ -163,7 +166,7 @@ impl Groups {
                 });
             }
         }
-        solve::solve(&mut self.roots, measure)?;
+        solve::solve(&mut self.roots, measure, objects)?;
         let mut out = vec![None; self.count];
         let mut order = Vec::new();
         let mut sizes = Vec::new();
@@ -235,9 +238,7 @@ fn extent(items: Vec<Item>, all: &mut Option<Box4>, texts: &mut Vec<Text>) {
             Made::Shape(shape) => shape.form.extent(),
             Made::Picture(picture) => picture.extent(),
         };
-        *all = Some(all.map_or(own, |a| {
-            [a[0].min(own[0]), a[1].min(own[1]), a[2].max(own[2]), a[3].max(own[3])]
-        }));
+        *all = Some(all.map_or(own, |a| both(a, own)));
     }
 }
 
@@ -316,6 +317,20 @@ impl Reader<'_, '_> {
         Some(if back { Kind::Back } else { kind })
     }
 
+    /// The shape of the slide that the `use` `at` names, as what a cell holds.
+    fn object_cell(&mut self, at: usize) -> Option<Kind> {
+        let object = self.object(at)?;
+        self.seen += 1;
+        Some(match object.sizing {
+            Sizing::Kept => Kind::Picture(object.size),
+            sizing => Kind::Object(Box::new(Thing {
+                tall: object.size.1,
+                table: sizing == Sizing::Rows,
+                object,
+            })),
+        })
+    }
+
     /// The cell of the element `at` in a group drawn with `around`, whose own size is `stated`;
     /// `None` where it is not placed. Read in points of the slide, as if its corner lay at nothing.
     fn cell(&mut self, at: usize, around: &Around, stated: (Size, Size)) -> Result<Option<Cell>, SvgError> {
@@ -354,6 +369,10 @@ impl Reader<'_, '_> {
                 Some(kind) => kind,
                 None => return Ok(None),
             },
+            "use" if level && self.object(at).is_some() => match self.object_cell(at) {
+                Some(kind) => kind,
+                None => return Ok(None),
+            },
             "text" if level => match self.text_cell(at, &own) {
                 Some(kind) => kind,
                 None => return Ok(None),
@@ -364,10 +383,15 @@ impl Reader<'_, '_> {
                 }
                 let before = std::mem::take(&mut self.groups.inside);
                 plain.loose = true;
+                let from = self.moved.len();
                 let items = self.element(at, &plain)?;
                 let groups = std::mem::replace(&mut self.groups.inside, before);
                 let (mut shapes, mut texts) = (None, Vec::new());
                 extent(items, &mut shapes, &mut texts);
+                for [x, y, w, h] in self.moved.drain(from..).map(|m| m.frame) {
+                    let own = [x, y, x + w, y + h];
+                    shapes = Some(shapes.map_or(own, |a| both(a, own)));
+                }
                 if shapes.is_none() && texts.is_empty() && groups.is_empty() {
                     return Ok(None);
                 }
@@ -529,7 +553,11 @@ impl Reader<'_, '_> {
                 }
                 None => {}
             }
+            let from = self.moved.len();
             let mut made = self.element(child, &around)?;
+            for moved in self.moved.iter_mut().skip(from) {
+                moved.short = moved.short.or(short.filter(|_| placed_here));
+            }
             everything(&mut made, &|place| {
                 place.root = Some(at);
                 place.short = place.short.or(short.filter(|_| placed_here));
@@ -630,6 +658,12 @@ impl Spot {
         block.at = own.matrix.at((across / scale, self.line.0 / scale));
         block.width = self.line.1;
         block
+    }
+
+    /// Its box on the slide, of what is drawn with `own`.
+    pub(super) fn on_slide(&self, own: &Around) -> [f64; 4] {
+        let (x, y) = own.matrix.at((0.0, 0.0));
+        [x, y, self.size.0, self.size.1]
     }
 
     /// Its box in the units of what is drawn with `own`.
