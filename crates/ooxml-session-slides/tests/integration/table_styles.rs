@@ -12,11 +12,11 @@ use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const STYLES: &str = "ppt/tableStyles.xml";
+pub(crate) const STYLES: &str = "ppt/tableStyles.xml";
 const THEME: &str = "ppt/theme/theme1.xml";
-const MEDIUM: &str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
+pub(crate) const MEDIUM: &str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
 
-fn ok(s: &Session, tool: &str, arguments: Value) -> Value {
+pub(crate) fn ok(s: &Session, tool: &str, arguments: Value) -> Value {
     let reply = call(s, tool, arguments);
     assert_eq!(reply["ok"], json!(true), "{reply}");
     reply
@@ -32,17 +32,17 @@ fn set(s: &Session, doc: &str, style: Value) -> Value {
     ok(s, "ppt_set_theme", json!({"doc": doc, "table_style": style}))
 }
 
-fn package(s: &Session, doc: &str) -> Package {
+pub(crate) fn package(s: &Session, doc: &str) -> Package {
     let id = DocId::parse(doc).unwrap();
     Package::open(Arc::from(s.save(&id).unwrap()), &Limits::default()).unwrap()
 }
 
-fn part(package: &Package, name: &str) -> String {
+pub(crate) fn part(package: &Package, name: &str) -> String {
     String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap()
 }
 
 /// `slide` of `doc` drawn.
-fn drawn(s: &Session, doc: &str, slide: usize) -> String {
+pub(crate) fn drawn(s: &Session, doc: &str, slide: usize) -> String {
     let deck = Deck::read(package(s, doc)).unwrap();
     let fonts = SlideFonts::of_deck(&deck, repo_office());
     let options = RenderOptions::at(Clock::from_unix(0));
@@ -53,7 +53,7 @@ fn drawn(s: &Session, doc: &str, slide: usize) -> String {
 }
 
 /// A table on `slide`: its address.
-fn table(s: &Session, doc: &str, slide: &str) -> String {
+pub(crate) fn table(s: &Session, doc: &str, slide: &str) -> String {
     let given = json!({"doc": doc, "slide": slide, "box": {"x": 40, "y": 200, "w": 400, "h": 90},
         "data": [["Part", "Score"], ["Access", "2"], ["Audit", "3"]]});
     ok(s, "ppt_add_table", given)["created"][0].as_str().unwrap().to_owned()
@@ -61,6 +61,11 @@ fn table(s: &Session, doc: &str, slide: &str) -> String {
 
 /// The fixture deck with `styles` as its table styles part.
 fn deck_with(styles: &str) -> Vec<u8> {
+    deck_with_default(MEDIUM, styles).save().unwrap()
+}
+
+/// The fixture deck with `styles` as its table styles part, `default` its `def`.
+pub(crate) fn deck_with_default(default: &str, styles: &str) -> Package {
     let rels = "ppt/_rels/presentation.xml.rels";
     let deck = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
     let related = part(&deck, rels).replace(
@@ -68,15 +73,13 @@ fn deck_with(styles: &str) -> Vec<u8> {
         r#"<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/></Relationships>"#,
     );
     let list = format!(
-        r#"<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{MEDIUM}">{styles}</a:tblStyleLst>"#
+        r#"<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{default}">{styles}</a:tblStyleLst>"#
     );
     deck.with_bytes(rels, Arc::from(related.into_bytes()))
         .with_bytes(STYLES, Arc::from(list.into_bytes()))
-        .save()
-        .unwrap()
 }
 
-fn open(s: &Session, bytes: &[u8]) -> String {
+pub(crate) fn open(s: &Session, bytes: &[u8]) -> String {
     s.open(Arc::from(bytes), DocKind::Pptx, "deck.pptx")
         .unwrap()
         .to_string()
