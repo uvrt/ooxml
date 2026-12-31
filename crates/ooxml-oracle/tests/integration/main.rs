@@ -80,6 +80,7 @@ cfg_select! {
         mod slides_table_lines;
         mod slides_table_places;
         mod slides_targets;
+        mod slides_over_cells;
         mod slides_template_text;
         mod slides_text;
         mod slides_tiles;
