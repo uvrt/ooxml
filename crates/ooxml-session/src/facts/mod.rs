@@ -27,7 +27,8 @@ pub use address::{
     bad_format, date_suffix, format_error, is_date_pattern, qualified, quote, segments, split, strip_format, Segment,
     FORMS,
 };
-pub use expand::{expand, expand_arguments, misread, misread_error, qualify_text, references, walk_texts, Reference};
+pub use expand::{expand, expand_arguments, misread, misread_error, qualify_text, walk_texts};
+pub use ooxml_tools::references::{references, Reference};
 pub use value::{date_of, is_number, number_text, value_text};
 
 use address::unqualified;

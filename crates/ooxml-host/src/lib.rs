@@ -36,6 +36,7 @@ mod data;
 mod documents;
 pub mod hints;
 pub mod images;
+mod markup;
 mod own;
 mod pipeline;
 mod read_batch;

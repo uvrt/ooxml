@@ -26,6 +26,7 @@ pub struct CommentsItem {
     #[arg(refs)]
     pub comment: Option<String>,
     /// add, reply, edit: the text; \n between paragraphs.
+    #[arg(facts)]
     pub text: Option<String>,
     /// reply: also resolve the thread.
     pub resolve: Option<bool>,

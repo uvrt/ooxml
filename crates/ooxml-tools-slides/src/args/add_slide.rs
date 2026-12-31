@@ -21,10 +21,13 @@ pub struct AddSlide {
     #[arg(minimum = 1, maximum = 10000)]
     pub at: Option<i64>,
     /// Title text.
+    #[arg(facts)]
     pub title: Option<String>,
     /// Body text: a paragraph per line, two spaces of indent per level.
+    #[arg(facts)]
     pub body: Option<String>,
     /// Speaker notes.
+    #[arg(facts)]
     pub notes: Option<String>,
     /// Ref name for the slide, e.g. page: later ops of a batch write its placeholders by type, idx or name ($page/title, $page/13).
     #[arg(rename = "ref")]

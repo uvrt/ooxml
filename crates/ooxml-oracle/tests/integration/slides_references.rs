@@ -1,0 +1,279 @@
+//! A reference to a value (`{{d:made/1/note}}`) in every text a deck's tools write (made-up data):
+//! in a drawing's text it is put in before the text is measured, as text whatever it holds, and
+//! kept on its shape; in what is read of a drawing otherwise it is refused, in what is not it stays;
+//! one left on a slide as text is told by a write's checks and by `check`, ordinary braces never.
+
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use crate::slides_add_svg::{row, svg};
+use crate::slides_host::{call, session};
+use crate::slides_tiles::{ok, part, DECK};
+use ooxml_host::HostSession;
+use ooxml_session::datasets::DatasetEntry;
+use ooxml_tools::datasets::Dataset;
+use ooxml_tools::sources::Cell;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+const LEFT: &str = "unresolved_references";
+
+/// A deck with an empty slide `$s` and the dataset `d:made`: a key, a note and a score.
+fn host() -> HostSession {
+    let s = session(DECK);
+    let text = |t: &str| Cell::Text(t.to_owned());
+    let notes = [
+        "Access",
+        "<b> & \"it's\"",
+        "a  b\nc",
+        "straße",
+        " \n ",
+        "{{d:made/1/note}}",
+    ];
+    let rows = (1..)
+        .zip(notes)
+        .map(|(n, note)| vec![text(&n.to_string()), text(note), Cell::Int((n * 2).to_string())]);
+    let columns = ["key", "note", "score"].map(str::to_owned).to_vec();
+    let made = Dataset::new(columns, rows.collect()).unwrap().with_keys(1).unwrap();
+    s.keep_datasets(vec![DatasetEntry::new("made", Arc::new(made), None)])
+        .unwrap();
+    ok(&s, "ppt_add_slide", json!({"doc": "d1", "layout": "Blank", "ref": "s"}));
+    s
+}
+
+fn draw(s: &HostSession, inner: &str) -> Value {
+    call(s, "ppt_add_svg", json!({"doc": "d1", "slide": "$s", "svg": svg(inner)}))
+}
+
+/// The texts of the shapes of `slide`.
+fn texts(s: &HostSession, slide: &str) -> Vec<String> {
+    let read = ok(
+        s,
+        "ppt_read_slides",
+        json!({"doc": "d1", "slides": [slide], "detail": "full"}),
+    );
+    let mut out = Vec::new();
+    held(&read["data"], &mut out);
+    out
+}
+
+fn held(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            out.extend(map.get("text").and_then(Value::as_str).map(str::to_owned));
+            map.values().for_each(|v| held(v, out));
+        }
+        Value::Array(list) => list.iter().for_each(|v| held(v, out)),
+        _ => {}
+    }
+}
+
+fn message(reply: &Value) -> &str {
+    assert_eq!(reply["ok"], json!(false), "{reply:#}");
+    reply["error"]["message"].as_str().unwrap()
+}
+
+/// What `check` tells is left on the deck.
+fn left(s: &HostSession) -> Value {
+    ok(s, "check", json!({"doc": "d1"}))["data"][LEFT].clone()
+}
+
+#[test]
+fn a_drawings_text_has_the_values_it_names() {
+    let s = host();
+    let drawing = "<text id='t' x='40' y='60' font-size='14'>Level {{d:made/1/score}}: {{d:made/1/note}}</text>\
+         <text id='m' x='40' y='90' font-size='14'>{{d:made/2/note}}</text>\
+         <text id='u' x='40' y='120' font-size='14' text-transform='uppercase'>{{d:made/4/note}} {{d:made/1/score}}</text>\
+         <text id='c' x='40' y='150' font-size='14'><![CDATA[{{d:made/1/note}}]]><tspan x='40' dy='20'>{{d:made/2/score}}</tspan></text>";
+    let reply = draw(&s, drawing);
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    assert_eq!(reply["data"]["facts"].as_array().unwrap().len(), 5, "{reply:#}");
+    assert!(reply["checks"].get(LEFT).is_none(), "{reply:#}");
+    let slide = part(&s, "/slides/");
+    for text in [
+        "Level 2: Access",
+        "&lt;b&gt; &amp; \"it's\"",
+        "STRASSE 2",
+        ">Access<",
+        ">4<",
+    ] {
+        assert!(slide.contains(text), "{text}: {:#?}", texts(&s, "$s"));
+    }
+    // each value is its text's own: a colour by value finds the shape
+    let styled = ok(
+        &s,
+        "style_by_value",
+        json!({"doc": "d1", "scale": {"targets": ["{{d:made/2/score}}"], "steps": [{"fill": "63BE7B", "min": 0}]}}),
+    );
+    assert_eq!(styled["changed"].as_array().unwrap().len(), 1, "{styled:#}");
+    ok(&s, "undo", json!({"doc": "d1"}));
+    ok(&s, "undo", json!({"doc": "d1"}));
+    assert!(!part(&s, "/slides/").contains("Level 2"));
+}
+
+/// The box is that of the value, not of the code.
+#[test]
+fn a_value_is_measured() {
+    let one = |text: &str| {
+        let s = host();
+        let drawing = format!("<text id='t' x='40' y='60' font-size='14'>{text}</text>");
+        let reply = draw(&s, &drawing);
+        row(&reply, "$t").clone()
+    };
+    let (named, typed) = (one("Level {{d:made/1/score}}"), one("Level 2"));
+    assert_eq!(named[3], typed[3]);
+}
+
+#[test]
+fn white_space_of_a_value_is_that_of_its_text() {
+    let s = host();
+    let text = |style: &str| format!("<text x='40' y='60' font-size='14' {style}>{{{{d:made/3/note}}}}</text>");
+    let reply = draw(&s, &text(""));
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    assert!(part(&s, "/slides/").contains(">a b c<"));
+    let reply = draw(&s, &text("style='white-space:pre'"));
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    let slide = part(&s, "/slides/");
+    assert!(slide.contains(">a  b<") && slide.contains(">c<"));
+}
+
+/// A value of white space only makes no box of nothing, and the reply says so.
+#[test]
+fn an_empty_value_makes_no_box() {
+    let s = host();
+    let reply = draw(
+        &s,
+        "<rect width='90' height='40' fill='#eee'/><text id='e' x='40' y='60' font-size='14'>{{d:made/5/note}}</text>",
+    );
+    if reply["ok"] == json!(true) {
+        assert_eq!(reply["data"]["made"].as_array().unwrap().len(), 1, "{reply:#}");
+        assert!(reply.to_string().contains("white space only"), "{reply:#}");
+    } else {
+        assert!(message(&reply).contains("blank"), "{reply:#}");
+    }
+}
+
+#[test]
+fn a_reference_in_what_is_read_is_refused_and_in_the_rest_left() {
+    let s = host();
+    let read = draw(&s, "<rect width='{{d:made/1/score}}' height='40'/>");
+    assert!(message(&read).contains("the width of a rect"), "{read:#}");
+    let style = draw(&s, "<rect width='90' height='40' style='opacity:{{d:made/1/score}}'/>");
+    assert!(message(&style).contains("the style of a rect"), "{style:#}");
+    let rest =
+        "<rect id='r' data-of='{{d:made/1/score}}' aria-description='{{d:made/9/score}}' width='90' height='40'/>";
+    let reply = draw(&s, rest);
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+}
+
+/// What is refused is what the text names, not what a value holds.
+#[test]
+fn an_unknown_row_is_refused_and_nothing_is_made() {
+    let s = host();
+    let before = part(&s, "/slides/");
+    let reply = draw(&s, "<text x='40' y='60' font-size='14'>{{d:made/77/score}}</text>");
+    assert!(message(&reply).contains("77"), "{reply:#}");
+    assert_eq!(part(&s, "/slides/"), before);
+}
+
+#[test]
+fn a_call_repeated_with_its_key_draws_once() {
+    let s = host();
+    let arguments = json!({"doc": "d1", "slide": "$s", "key": "k1",
+        "svg": svg("<text id='t' x='40' y='60' font-size='14'>Level {{d:made/1/score}}</text>")});
+    let first = ok(&s, "ppt_add_svg", arguments.clone());
+    let slide = part(&s, "/slides/");
+    let again = ok(&s, "ppt_add_svg", arguments);
+    assert_eq!(part(&s, "/slides/"), slide);
+    assert_eq!(again["data"]["made"], first["data"]["made"]);
+}
+
+#[test]
+fn a_new_slides_title_and_body_have_the_values_they_name() {
+    let s = host();
+    let reply = ok(
+        &s,
+        "ppt_add_slide",
+        json!({"doc": "d1", "layout": "Title and Content", "title": "Level {{d:made/1/score}}", "ref": "n",
+            "body": "- One\n  - Two {{d:made/2/score}}", "notes": "Say {{d:made/3/score}}"}),
+    );
+    assert!(reply["checks"].get(LEFT).is_none(), "{reply:#}");
+    let slide = part(&s, "/slides/");
+    assert!(
+        slide.contains("Level 2") && slide.contains("Two 4"),
+        "{:#?}",
+        texts(&s, "$n")
+    );
+    assert!(part(&s, "/notesSlides/").contains("Say 6"));
+    let targets = json!(["{{d:made/1/score}}", "{{d:made/2/score}}"]);
+    let styled = ok(
+        &s,
+        "style_by_value",
+        json!({"doc": "d1", "scale": {"targets": targets, "steps": [{"fill": "63BE7B", "min": 0}]}}),
+    );
+    assert_eq!(styled["changed"].as_array().unwrap().len(), 2, "{styled:#}");
+}
+
+/// One written as text looks the same, so it is told too, as is a value that reads like one: each
+/// shape's by the write that made it, all by `check`; ordinary braces are not.
+#[test]
+fn a_reference_left_as_text_is_told() {
+    let s = host();
+    let add = |y: u32, text: &str| {
+        let item = json!({"preset": "rect", "box": {"x": 40, "y": y, "w": 300, "h": 40}, "text": text});
+        ok(
+            &s,
+            "ppt_add_shape",
+            json!({"doc": "d1", "slide": "$s", "items": [item]}),
+        )["checks"]
+            .clone()
+    };
+    assert!(add(40, "{{name}} and {{ a: b }}").get(LEFT).is_none());
+    let mut told = Vec::new();
+    for (y, text) in [(100, "\\{{d:made/1/note}}"), (160, "{{d:made/6/note}}")] {
+        let checks = add(y, text);
+        let entries = checks[LEFT].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{checks:#}");
+        assert_eq!(entries[0][1], json!("{{d:made/1/note}}"));
+        assert!(checks[format!("{LEFT}_note")]
+            .as_str()
+            .unwrap()
+            .contains("literal text"));
+        told.extend(entries.clone());
+    }
+    assert_ne!(told[0], told[1]);
+    assert_eq!(left(&s), Value::from(told));
+}
+
+/// The Markdown of a draft puts no values in yet: what it leaves is told.
+#[test]
+fn a_drafts_leftover_is_told() {
+    let s = host();
+    let markdown = "# Level {{d:made/1/score}}\n\n- One\n";
+    let reply = ok(&s, "ppt_draft_slides", json!({"doc": "d1", "markdown": markdown}));
+    assert_eq!(reply["checks"][LEFT].as_array().unwrap().len(), 1, "{reply:#}");
+}
+
+/// Alternative texts, a table's cells and a copy's notes.
+#[test]
+fn every_other_text_has_the_values_it_names() {
+    let s = host();
+    let code = "Level {{d:made/1/score}}";
+    let item = json!({"preset": "rect", "box": {"x": 40, "y": 40, "w": 90, "h": 40}, "text": "A", "alt_text": code});
+    ok(
+        &s,
+        "ppt_add_shape",
+        json!({"doc": "d1", "slide": "$s", "items": [item]}),
+    );
+    let table = json!({"doc": "d1", "slide": "$s", "data": [[code, "B"], ["1", "2"]], "alt_text": code,
+        "box": {"x": 40, "y": 100, "w": 300, "h": 80}});
+    ok(&s, "ppt_add_table", table);
+    ok(
+        &s,
+        "ppt_manage_slides",
+        json!({"doc": "d1", "action": "duplicate", "slide": "$s", "notes": code}),
+    );
+    let slide = part(&s, "/slides/");
+    assert_eq!(slide.matches("descr=\"Level 2\"").count(), 4);
+    assert!(slide.contains(">Level 2<") && part(&s, "/notesSlides/").contains("Level 2"));
+    assert_eq!(left(&s), Value::Null);
+}

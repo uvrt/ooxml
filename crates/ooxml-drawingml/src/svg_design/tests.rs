@@ -40,6 +40,7 @@ pub(super) fn read_with(inner: &str, measure: Measure<'_>) -> Result<Design, Svg
         &theme,
         measure,
         &images,
+        &|_| None,
     )
 }
 

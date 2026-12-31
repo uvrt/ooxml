@@ -7,7 +7,8 @@
 //! and how wide a line may be).
 
 use super::geometry::FAR;
-use super::{flow, Alt, Around, Item, Made, Place, Reader, Run, TextBlock};
+use super::values::cut;
+use super::{flow, Alt, Around, Filled, Item, Made, Place, Reader, Run, TextBlock};
 use crate::freeform::{Point, MAX_COORDINATE};
 use ooxml_xml::Node;
 
@@ -43,6 +44,8 @@ struct Pen {
     y: f64,
     /// Whether the next text goes on in the last line.
     going: bool,
+    /// Whether a value was put in its text.
+    filled: bool,
 }
 
 impl Reader<'_, '_> {
@@ -52,12 +55,15 @@ impl Reader<'_, '_> {
         self.spans(at, own, label, &mut pen);
         for line in &mut pen.lines {
             if let Some(last) = line.runs.last_mut() {
-                last.text.truncate(last.text.trim_end().len());
+                last.trim_end();
             }
             line.runs.retain(|r| !r.text.is_empty());
         }
         pen.lines.retain(|l| !l.runs.is_empty());
         if pen.lines.is_empty() {
+            if pen.filled {
+                self.note(label, "the values its references name are white space only", true);
+            }
             return Vec::new();
         }
         if self.shadow(at, own, label).is_some() {
@@ -192,7 +198,9 @@ impl Reader<'_, '_> {
                 }
                 _ => {
                     if let Some(text) = child.as_text() {
-                        self.put(text, own, label, pen);
+                        let text = self.with_values(text);
+                        pen.filled |= !text.values.is_empty();
+                        self.put(&text, own, label, pen);
                     }
                 }
             }
@@ -201,23 +209,30 @@ impl Reader<'_, '_> {
 
     /// `text` put down where `pen` is, under `white-space: pre` (and the like) each of its lines
     /// on one of its own.
-    fn put(&mut self, text: &str, own: &Around, label: &str, pen: &mut Pen) {
+    fn put(&mut self, text: &Filled, own: &Around, label: &str, pen: &mut Pen) {
         let broken = matches!(
             own.get("white-space"),
             Some("pre" | "pre-line" | "pre-wrap" | "break-spaces")
         );
-        for (n, line) in text.split(|c| broken && c == '\n').enumerate() {
+        let mut from = 0;
+        for (n, line) in text.text.split(|c| broken && c == '\n').enumerate() {
             if n > 0 {
                 pen.y += leading(own).unwrap_or(1.2 * own.font_size());
                 pen.going = false;
             }
-            self.put_line(line, own, label, pen);
+            let to = from + line.chars().count();
+            let line = Filled {
+                text: line.to_owned(),
+                values: cut(&text.values, &(from..to), |at| at),
+            };
+            self.put_line(&line, own, label, pen);
+            from = to + 1;
         }
     }
 
     /// `text`, all on one line, put down where `pen` is.
-    fn put_line(&mut self, text: &str, own: &Around, label: &str, pen: &mut Pen) {
-        self.letters += text.len();
+    fn put_line(&mut self, text: &Filled, own: &Around, label: &str, pen: &mut Pen) {
+        self.letters += text.text.len();
         if self.limited(0).is_err() || matches!(own.get("visibility"), Some("hidden" | "collapse")) {
             return;
         }
@@ -229,8 +244,13 @@ impl Reader<'_, '_> {
                 .last()
                 .and_then(|l| l.runs.last())
                 .is_none_or(|r| r.text.ends_with(' '));
-        let mut out = String::with_capacity(text.len());
-        for c in text.chars() {
+        let mut out = String::with_capacity(text.text.len());
+        // where in it each character of the text went, bytes
+        let mut places = Vec::new();
+        for c in text.text.chars() {
+            if !text.values.is_empty() {
+                places.push(out.len());
+            }
             let space = matches!(c, ' ' | '\t' | '\n' | '\r');
             if !space {
                 out.push(c);
@@ -238,12 +258,22 @@ impl Reader<'_, '_> {
                 out.push(' ');
             }
         }
-        let text = match own.get("text-transform") {
+        let transform = own.get("text-transform");
+        let shown = |out: &str| match transform {
             Some("uppercase") => out.to_uppercase(),
             Some("lowercase") => out.to_lowercase(),
-            Some("capitalize") => capitals(&out),
-            _ => out,
+            Some("capitalize") => capitals(out),
+            _ => out.to_owned(),
         };
+        // (a letter may become two: ß is SS)
+        let place = |at: usize| {
+            let before = places
+                .get(at)
+                .map_or(out.as_str(), |to| out.get(..*to).unwrap_or_default());
+            shown(before).chars().count()
+        };
+        let values = cut(&text.values, &(0..text.text.chars().count()), place);
+        let text = shown(&out);
         if text.is_empty() {
             return;
         }
@@ -255,7 +285,10 @@ impl Reader<'_, '_> {
         if own.get("stroke").is_some_and(|s| s != "none") {
             self.note(label, "text is made without its outline", false);
         }
-        let run = self.run(text, colour, own, label);
+        let run = Run {
+            values,
+            ..self.run(text, colour, own, label)
+        };
         if !pen.going {
             let below = own
                 .get("dominant-baseline")
@@ -317,6 +350,7 @@ impl Reader<'_, '_> {
             strike: lines.contains("line-through"),
             spacing: spacing.map(|v| v.clamp(-4000.0, 4000.0)),
             colour,
+            values: Vec::new(),
         }
     }
 

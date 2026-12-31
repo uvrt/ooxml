@@ -231,6 +231,14 @@ pub(super) fn said_of(tag: &str, name: &str, value: &str) -> Option<(Said, bool)
     Some((words, false))
 }
 
+/// Whether `name` is read on an element `tag` to draw it (not as a name of it, nor as the words an
+/// image has).
+pub(super) fn reads(tag: &str, name: &str) -> bool {
+    let tag = if is_image(tag) { "image" } else { tag };
+    let on = |(on, names): &(&str, &str)| (on.is_empty() || *on == tag) && among(names, name);
+    !matches!(name, "id" | "class" | "alt") && READ.iter().any(on)
+}
+
 /// Whether nothing can be made of `value`, which `name` has.
 fn unreadable(name: &str, value: &str) -> bool {
     if matches!(value, "inherit" | "initial" | "unset" | "auto" | "none") {
