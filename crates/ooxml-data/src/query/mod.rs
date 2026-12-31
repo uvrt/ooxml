@@ -282,6 +282,32 @@ fn source(store: &Store, table: &Table, columns: &[&str]) -> Source {
     }
 }
 
+/// The mask of the rows of `chunk` (of `rows` rows) that pass `tests`; `None` where its
+/// statistics rule every row out, the chunk unread.
+fn passing(
+    table: &Table,
+    tests: &[Test],
+    (chunk, rows): (usize, u32),
+    scan: Scan<'_>,
+) -> Result<Option<Vec<bool>>, QueryError> {
+    scan.check(table)?;
+    let ruled_out = tests
+        .iter()
+        .any(|t| table.stats(t.column, chunk).is_some_and(|s| t.rules_out(&s, rows)));
+    if ruled_out {
+        return Ok(None);
+    }
+    let mut mask = vec![true; rows as usize];
+    for test in tests {
+        let array = table.column_chunk(test.column, chunk, scan.cache)?;
+        test.apply(&array, &mut mask);
+        if !mask.contains(&true) {
+            break;
+        }
+    }
+    Ok(Some(mask))
+}
+
 /// Calls `each` with every chunk that has rows passing `tests` (its number, its first
 /// row, and the mask of its rows that pass); the matches, and the chunks skipped unread.
 fn matches(
@@ -294,22 +320,10 @@ fn matches(
     for (chunk, &rows) in table.chunk_rows().iter().enumerate() {
         let first = start;
         start += u64::from(rows);
-        scan.check(table)?;
-        let ruled_out = tests
-            .iter()
-            .any(|t| table.stats(t.column, chunk).is_some_and(|s| t.rules_out(&s, rows)));
-        if ruled_out {
+        let Some(mask) = passing(table, tests, (chunk, rows), scan)? else {
             skipped += 1;
             continue;
-        }
-        let mut mask = vec![true; rows as usize];
-        for test in tests {
-            let array = table.column_chunk(test.column, chunk, scan.cache)?;
-            test.apply(&array, &mut mask);
-            if !mask.contains(&true) {
-                break;
-            }
-        }
+        };
         let passed = mask.iter().filter(|&&m| m).count() as u64;
         if passed > 0 {
             total += passed;

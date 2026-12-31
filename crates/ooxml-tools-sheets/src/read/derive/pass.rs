@@ -462,7 +462,7 @@ pub(super) struct State {
     /// Per share measure's column: its total's partials, rows and count.
     pub(super) totals: Vec<(usize, (Partials, Runs, usize))>,
     pub(super) cache: Vec<(&'static str, i64)>,
-    /// Per filter, what tells one that finds no rows.
+    /// Per filter, what tells one that finds no rows: fed until a row matches.
     pub(super) watches: Vec<Watch>,
 }
 
@@ -673,7 +673,7 @@ impl<'p> Pass<'p> {
     /// A pass of `plan`, its text read as `coercing` opts in to.
     pub(super) fn new(plan: &'p Plan, coercing: &'p Coercing<'p>) -> Pass<'p> {
         let mut state = State {
-            watches: plan.tests.iter().map(|_| Watch::default()).collect(),
+            watches: Watch::each(&plan.tests),
             ..State::default()
         };
         let shares: Vec<usize> = plan
@@ -796,14 +796,14 @@ impl<'p> Pass<'p> {
     /// passes, and is counted as not compared.
     fn passes<C: RowCells + ?Sized>(&mut self, cells: &C) -> bool {
         let mut passed = true;
-        let date1904 = self.plan.date1904;
+        let (date1904, watching) = (self.plan.date1904, self.state.matched == 0);
         for (i, test) in self.plan.tests.iter().enumerate() {
             let Some(value) = cells.at(test.offset) else {
                 continue;
             };
             let t = self.plan.type_of(test.offset);
-            let met = test.passes(&value.seen(), date1904);
-            if let Some(watch) = self.state.watches.get_mut(i) {
+            let met = (watching || passed) && test.passes(&value.seen(), date1904);
+            if let Some(watch) = self.state.watches.get_mut(i).filter(|_| watching) {
                 watch.see(&value.seen(), met, date1904);
             }
             if test.compares && value.t() != "blank" && value.t() != t {
