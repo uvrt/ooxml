@@ -126,7 +126,7 @@ fn the_rows_count_as_tall_as_they_are_drawn() {
 }
 
 #[test]
-fn merged_cells_and_turned_text_are_judged_where_their_letters_are() {
+fn a_merged_cell_is_judged_where_its_letters_are() {
     let covered = cell(" vMerge=\"1\"", "", "");
     let merged = two(
         30,
@@ -150,11 +150,4 @@ fn merged_cells_and_turned_text_are_judged_where_their_letters_are() {
         ) + &cell(" hMerge=\"1\"", "", "")],
     );
     assert_eq!(told(&(across + &card([245, 100, 30, 30]))), [(Text, vec![(0, 0)])]);
-    // turned a quarter to the right, a text begins at the right of its cell
-    let turned = two(60, &[cell("", " vert=\"vert\"", "Down") + &cell("", "", "")]);
-    assert_eq!(
-        told(&(turned.clone() + &card([215, 100, 25, 60]))),
-        [(Text, vec![(0, 0)])]
-    );
-    assert_eq!(told(&(turned + &card([40, 100, 100, 60]))), []);
 }

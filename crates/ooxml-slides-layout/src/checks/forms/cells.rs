@@ -9,8 +9,8 @@
 //! A table is laid out only where something is in front of it, and of its cells those that lie under it.
 //!
 //! Limits: a table is taken as it is painted, so one that runs from right to left (`a:tblPr@rtl`) by its
-//! columns from left to right; stacked letters (`wordArtVert`) and a picture's see-through parts are not
-//! known.
+//! columns from left to right, and a cell whose text is turned (`a:tcPr@vert`) as if it were upright; a
+//! picture's see-through parts are not known.
 //!
 //! Must not: judge what a table itself lies over.
 

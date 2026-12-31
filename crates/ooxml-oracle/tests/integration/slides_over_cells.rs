@@ -71,7 +71,7 @@ fn a_band_on_a_table_that_grew_past_its_box_is_told_by_the_batch_that_made_both(
 fn a_table_that_grows_under_a_band_is_told_by_the_edit() {
     let s = session(DECK);
     let reply = ok(&s, "batch", json!({"ops": [slide(), table("Short"), band()]}));
-    assert_eq!(reply["checks"]["collisions"], json!([]), "{reply:#}");
+    assert_eq!(reply["checks"].get("collisions"), None, "{reply:#}");
     let cells: Vec<Value> = (1..6)
         .map(|row| json!({"row": row, "col": 0, "text": LONG.repeat(2)}))
         .collect();
