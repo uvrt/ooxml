@@ -90,7 +90,7 @@ struct Read {
     /// Code point -> glyph, the whole map.
     cmap: HashMap<u32, u32>,
     kern: Option<Vec<u8>>,
-    /// The `GPOS` table, where it was asked for.
+    /// The `GPOS` table.
     gpos: Option<Vec<u8>>,
     line_gap: i16,
     variable: bool,
@@ -124,7 +124,7 @@ impl<'a> Varied<'a> {
     }
 }
 
-fn read(data: &[u8], at: usize, weight: Option<u16>, reading: Reading) -> Result<Read, FontError> {
+fn read(data: &[u8], at: usize, weight: Option<u16>) -> Result<Read, FontError> {
     let bad = |m: &str| FontError::malformed("embedded", m);
     let t = tables(data, at)?;
     let (Some(&head), Some(&hhea), Some(&maxp), Some(&hmtx)) =
@@ -178,9 +178,7 @@ fn read(data: &[u8], at: usize, weight: Option<u16>, reading: Reading) -> Result
         advances,
         cmap,
         kern: t.get(b"kern").map(|k| k.to_vec()),
-        gpos: (reading == Reading::Bundle || t.contains_key(b"fvar"))
-            .then(|| t.get(b"GPOS").map(|g| g.to_vec()))
-            .flatten(),
+        gpos: t.get(b"GPOS").map(|g| g.to_vec()),
         line_gap,
         variable: t.contains_key(b"fvar"),
         reach: t.get(b"OS/2").and_then(|o| of_file(o, t.contains_key(b"fvar"))),
@@ -192,7 +190,7 @@ fn read(data: &[u8], at: usize, weight: Option<u16>, reading: Reading) -> Result
 /// # Errors
 /// [`FontError`] where the face cannot be read.
 pub fn face_fs_type(data: &[u8]) -> Result<u16, FontError> {
-    read(data, 0, None, Reading::InPlace).map(|r| r.fs_type)
+    read(data, 0, None).map(|r| r.fs_type)
 }
 
 /// Every character the face maps, the mean lower-case advance and the East Asian one.
@@ -253,8 +251,10 @@ fn legacy_pairs(face: &Read) -> HashMap<(char, char), i32> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reading {
     /// A deck's embedded faces and installed ones read in place, as pptx2svg 0.3.10 read
-    /// them: each cut's legacy `kern` pairs by character, no line gap; and a variable face's
-    /// `GPOS` pairs (its default instance's), which PowerPoint kerns it by.
+    /// them: each cut's legacy `kern` pairs by character, no line gap; and its `GPOS` pairs (a
+    /// variable face's default instance's), which PowerPoint kerns a variable face by and a
+    /// viewer every face: a static one's are not laid out with, and are what its drawing has to
+    /// make up for (`ooxml_render`'s `text/eighths.rs`).
     InPlace,
     /// The font bundle's own files (decision from-file-faces-2026-12-17): each cut's `GPOS`
     /// `kern` feature per glyph, no legacy `kern` table, and the `hhea` line gap.
@@ -335,7 +335,7 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
     let bold = slot(&[(true, false), (true, true)]).filter(|f| f.slot != upright.slot);
     let italic = slot(&[(false, true)]).filter(|f| f.slot != upright.slot);
     let bold_italic = slot(&[(true, true)]).filter(|f| f.slot != upright.slot && bold.is_none_or(|b| b.slot != f.slot));
-    let face = read(upright.data, upright.at, upright.weight, reading)?;
+    let face = read(upright.data, upright.at, upright.weight)?;
     let mut out = OfficeFace {
         name: name.to_owned(),
         units_per_em: u32::from(face.units_per_em),
@@ -349,7 +349,7 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
     *out.rows_mut(Cut::Upright) = cut_rows(&face, face.units_per_em, reading);
     for (cut, found) in [(Cut::Bold, bold), (Cut::Italic, italic), (Cut::BoldItalic, bold_italic)] {
         if let Some(f) = found {
-            *out.rows_mut(cut) = cut_rows(&read(f.data, f.at, f.weight, reading)?, face.units_per_em, reading);
+            *out.rows_mut(cut) = cut_rows(&read(f.data, f.at, f.weight)?, face.units_per_em, reading);
         }
     }
     if reading != Reading::Bundle {

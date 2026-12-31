@@ -242,9 +242,7 @@ fn usvg_options<'a>(
         select_font: options
             .withheld
             .as_ref()
-            .map_or_else(usvg::FontResolver::default_font_selector, |w| {
-                w.font_selector(&database)
-            }),
+            .map_or_else(|| fonts.selector(), |w| w.font_selector(&database)),
         select_fallback: fonts.fallback().boxed(),
     };
     Ok(usvg::Options {
