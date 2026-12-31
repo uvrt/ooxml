@@ -8,6 +8,7 @@
 
 use super::layouts::{placeholder_of, title_type};
 use super::outline::Block;
+use super::values::{Placed, Values, LINE_BREAK};
 use crate::edit::Working;
 use crate::read::markdown::{normalise, Inline, ListKind, Mark};
 use crate::read::outline::has_scheme;
@@ -150,15 +151,46 @@ fn inherited(chain: &Chain, level: usize) -> ListKind {
 }
 
 /// Paragraphs from outline blocks into one text body of one part (0.1's `_Writer`).
-pub(crate) struct Writer<'w> {
-    pub working: &'w mut Working,
+pub(super) struct Writer<'w> {
+    working: &'w mut Working,
     /// The part the text is in (its hyperlinks' source).
-    pub part: String,
-    pub chain: Chain,
-    pub language: String,
+    part: &'w str,
+    chain: Chain,
+    language: &'w str,
+    /// The values the outline's texts name.
+    values: &'w Values<'w>,
+    /// Those of the text body so far, and its characters (a paragraph's end and a line break one
+    /// each); `None` before its first paragraph.
+    placed: Placed,
+    length: Option<usize>,
 }
 
-impl Writer<'_> {
+impl<'w> Writer<'w> {
+    pub(super) fn new(
+        working: &'w mut Working,
+        part: &'w str,
+        chain: Chain,
+        language: &'w str,
+        values: &'w Values<'w>,
+    ) -> Writer<'w> {
+        Writer {
+            working,
+            part,
+            chain,
+            language,
+            values,
+            placed: Placed::new(),
+            length: None,
+        }
+    }
+
+    /// The values of the text body written, each with its place in it; the next paragraph is
+    /// another body's first.
+    pub(super) fn placed(&mut self) -> Placed {
+        self.length = None;
+        std::mem::take(&mut self.placed)
+    }
+
     /// The paragraphs of `blocks`.
     ///
     /// # Errors
@@ -257,18 +289,21 @@ impl Writer<'_> {
         } else {
             paragraph.push(list_properties(kind, inherited, level, start));
         }
-        let runs = self.runs(inline)?;
+        let mut length = self.length.map_or(0, |length| length + 1);
+        let runs = self.runs(inline, &mut length)?;
+        self.length = Some(length);
         let empty = runs.is_empty();
         for run in runs {
             paragraph.push(run);
         }
         if empty {
-            paragraph.push(a("endParaRPr").with_attr("lang", &self.language));
+            paragraph.push(a("endParaRPr").with_attr("lang", self.language));
         }
         Ok(paragraph)
     }
 
-    fn runs(&mut self, inline: &[Inline]) -> Result<Vec<Owned>, ToolError> {
+    /// The runs of `inline`, which begins at `length` in its text body and moves it to its end.
+    fn runs(&mut self, inline: &[Inline], length: &mut usize) -> Result<Vec<Owned>, ToolError> {
         let kept: Vec<Inline> = inline
             .iter()
             .filter(|i| matches!(i, Inline::Text(..) | Inline::Br))
@@ -277,10 +312,11 @@ impl Writer<'_> {
         let mut out = Vec::new();
         for item in normalise(&kept) {
             let Inline::Text(text, marks, href) = item else {
-                out.push(a("br").with(a("rPr").with_attr("lang", &self.language)));
+                out.push(line_break(self.language));
+                *length += 1;
                 continue;
             };
-            let mut properties = a("rPr").with_attr("lang", &self.language);
+            let mut properties = a("rPr").with_attr("lang", self.language);
             for (mark, name, value) in [
                 (Mark::Strong, "b", "1"),
                 (Mark::Em, "i", "1"),
@@ -294,13 +330,33 @@ impl Writer<'_> {
                 properties.push(a("latin").with_attr("typeface", CODE_FONT));
             }
             if let Some(href) = href.filter(|h| has_scheme(h)) {
-                let (id, _) = related(self.working, &self.part, &href)?;
+                let (id, _) = related(self.working, self.part, &href)?;
                 properties.push(a("hlinkClick").with_ns_attr(("r", RELATIONSHIPS), "id", &id));
             }
-            out.push(a("r").with(properties).with(a("t").with_text(&text)));
+            let (text, placed) = self.values.shown(&text);
+            let start = *length;
+            *length += text.chars().count();
+            if placed.is_empty() {
+                out.push(a("r").with(properties).with(a("t").with_text(&text)));
+                continue;
+            }
+            self.placed
+                .extend(placed.into_iter().map(|(at, value)| (start + at, value)));
+            for (n, line) in text.split(LINE_BREAK).enumerate() {
+                if n > 0 {
+                    out.push(line_break(self.language));
+                }
+                if !line.is_empty() {
+                    out.push(a("r").with(properties.clone()).with(a("t").with_text(line)));
+                }
+            }
         }
         Ok(out)
     }
+}
+
+fn line_break(language: &str) -> Owned {
+    a("br").with(a("rPr").with_attr("lang", language))
 }
 
 /// A list paragraph's `a:pPr` where the chain does not give its kind or it restarts.

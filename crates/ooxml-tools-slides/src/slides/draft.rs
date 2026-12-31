@@ -2,7 +2,8 @@
 //! `insert_outline`: slides drafted from a Markdown outline into the deck's own layouts, at
 //! `at` (default last), in one step; the reply lists each new slide with its position, title
 //! and layout; a chart or a SmartArt diagram in the outline is said and left out. A picture's
-//! source names an image blob of the session (`![alt](b2)`), read before any layout is chosen.
+//! source names an image blob of the session (`![alt](b2)`), read before any layout is chosen; the
+//! values its texts name by reference are put in ([`values`]).
 //!
 //! Must not: change the deck but through the call's editor.
 
@@ -10,6 +11,7 @@ mod build;
 mod layouts;
 mod objects;
 mod outline;
+mod values;
 mod write;
 
 use super::{new_slide_in, place_again, position, WHERE};
@@ -29,6 +31,7 @@ use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut
 use ooxml_tools_pictures::PictureInputs;
 use outline::{read_outline, Block, ItemKind, SlideDraft};
 use serde_json::{Map, Value};
+use values::{Kept, Values};
 
 /// At most so many characters of Markdown (0.1's `Limits.max_markdown_chars`).
 const MAX_MARKDOWN_CHARS: usize = 200_000;
@@ -59,13 +62,15 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     }
     let deck = call.deck;
     let index = position(call, args.at, "at")?;
-    let mut drafts = read_outline(markdown).map_err(|_| {
+    let (markdown, values) = Values::hide(markdown, call.markup);
+    let mut drafts = read_outline(&markdown).map_err(|_| {
         ToolError::refusal(
             Refusal::InvalidArguments,
             "an outline starts with a '#' heading: each slide is one",
             WayOut::one(Value::from("# Title\n\n- a point")),
         )
     })?;
+    let told = values.settle(&mut drafts, call)?;
     let images = images(&drafts, call)?;
     let start = index.unwrap_or(deck.slides().len());
     let all = deck.layouts().map_err(|e| internal(&e))?;
@@ -82,6 +87,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     }
     let edit = DraftEdit {
         drafts: &drafts,
+        values: &values,
         images: &images,
         pictures: call.pictures,
         layouts: &chosen,
@@ -106,6 +112,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     }
     let mut data = Map::new();
     data.insert("slides".into(), Value::from(slides));
+    values::tell(&told, &mut data, &mut done.warnings);
     done.data = Some(Value::Object(data).into());
     Ok(done)
 }
@@ -164,6 +171,8 @@ fn images(drafts: &[SlideDraft], call: &DeckCall<'_>) -> Result<Images, ToolErro
 /// One `ppt_draft_slides` call's edit.
 struct DraftEdit<'a> {
     drafts: &'a [SlideDraft],
+    /// The values the drafts' texts name.
+    values: &'a Values<'a>,
     images: &'a Images,
     pictures: PictureInputs<'a>,
     /// The layouts chosen, each found again by each prepare on the version it runs on.
@@ -193,6 +202,8 @@ impl DeckEdit for DraftEdit<'_> {
                 part,
                 sheets,
                 language: self.language.to_owned(),
+                values: self.values,
+                kept: Kept::default(),
                 images: self.images,
                 pictures: self.pictures,
                 look: None,

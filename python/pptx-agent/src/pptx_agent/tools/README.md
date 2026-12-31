@@ -728,7 +728,7 @@ or its shapes have their own copy of the tags part; deleting the frame or the sl
 deletes it.
 
 A figure in text keeps its source the same way. The text tools (`ppt_set_text`,
-`ppt_add_shape`, `ppt_add_table`'s `data`, `set_cells`, `replace_text`'s `replace`) take a
+`ppt_add_shape`, `ppt_draft_slides`, `ppt_add_table`'s `data`, `set_cells`, `replace_text`'s `replace`) take a
 reference to one value, `{{d:by_topic/door/mean}}` or `{{t:checks/N-1/rating}}` (`#3` names
 a row by position; `:0.0`, `:#,##0`, `:0%` after it format a number), and write the value in
 the session's locale; the result lists each (`data.facts`: `from`, `text`, `sources`). The

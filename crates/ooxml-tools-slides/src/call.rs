@@ -130,7 +130,7 @@ pub struct DeckCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references (`{{d:...}}`).
     pub written: &'a [Written],
-    /// What the references in its arguments of markup say (`ppt_add_svg`'s `svg`).
+    /// What the references in its arguments of markup say (`ppt_add_svg`'s `svg`, `ppt_draft_slides`' `markdown`).
     pub markup: &'a [InMarkup],
     /// A `style_by_value` call's values, each with the step the host chose for it.
     pub styled: Option<&'a ooxml_tools::scales::Styled>,

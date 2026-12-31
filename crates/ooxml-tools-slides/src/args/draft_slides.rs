@@ -16,6 +16,7 @@ pub struct DraftSlides {
     /// Document id.
     pub doc: String,
     /// The outline.
+    #[arg(facts_in_markup)]
     pub markdown: String,
     /// First new slide's position from 1. Default last.
     #[arg(minimum = 1, maximum = 10000)]
