@@ -18,13 +18,15 @@ use crate::read::describe::slide_content_area;
 use crate::read::sheet::box_pt;
 use crate::shapes::frames::slide_bounds;
 use crate::shapes::moving::placement;
-use crate::text::{facts::body_text, write_notes, write_text, Found};
+use crate::text::facts::{body_text, by_field, Spot};
+use crate::text::{write_notes, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
 use ooxml_slides::sample_colours::Sample;
 use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
 use ooxml_tools::news::News;
+use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, elements, local};
@@ -60,6 +62,7 @@ fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         layout: &layout,
         index,
         language: &language,
+        written: call.written,
     };
     let edited = call.editor()?.run(&edit)?;
     let id = edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default();
@@ -167,6 +170,8 @@ struct AddSlideEdit<'a> {
     layout: &'a (String, String),
     index: Option<usize>,
     language: &'a str,
+    /// The values written in its texts for references.
+    written: &'a [Written],
 }
 
 impl DeckEdit for AddSlideEdit<'_> {
@@ -193,6 +198,8 @@ impl DeckEdit for AddSlideEdit<'_> {
                 return Err(no_placeholder(layout_name, "title"));
             };
             write_text(working, &found(local), title)?;
+            let placed = by_field(self.written).remove("title").unwrap_or_default();
+            Spot::of(&found(local), None).written(working, Some(""), &placed)?;
         }
         if let Some(body) = &self.args.body {
             let Some((local, _)) = shapes
@@ -205,6 +212,8 @@ impl DeckEdit for AddSlideEdit<'_> {
             let text: Vec<&str> = lines.iter().map(|(t, _)| t.as_str()).collect();
             write_text(working, &found(local), &text.join("\n"))?;
             leveled(working, &found(local), &lines)?;
+            let placed = in_lines(body, &lines, self.written);
+            Spot::of(&found(local), None).written(working, Some(""), &placed)?;
         }
         // 0.1 writes notes given text: none for an empty one
         if let Some(notes) = self.args.notes.as_deref().filter(|n| !n.is_empty()) {
@@ -345,6 +354,25 @@ fn body_lines(body: &str) -> Vec<(String, usize)> {
             (text.to_owned(), level.min(8))
         })
         .collect()
+}
+
+/// The values of `written` in `body`, each with where it begins in the text of its `lines`
+/// ([`body_lines`], each without what was before its text); one that began before a line's text, as
+/// a value that is a list's own dash does, is left out.
+fn in_lines<'w>(body: &str, lines: &[(String, usize)], written: &'w [Written]) -> Vec<(usize, &'w Written)> {
+    let (mut from, mut to) = (0, 0);
+    let mut out = Vec::new();
+    for (raw, (text, _)) in body.split('\n').zip(lines) {
+        let (whole, left) = (raw.chars().count(), text.chars().count());
+        let begins = from + whole - left;
+        let here = written
+            .iter()
+            .filter(|w| w.field == "body" && w.start >= begins && w.start < from + whole);
+        out.extend(here.map(|w| (to + w.start - begins, w)));
+        from += whole + 1;
+        to += left + 1;
+    }
+    out
 }
 
 /// The shape `found`'s paragraphs given the levels of `lines` (0.1's `paragraph.level`: a

@@ -35,7 +35,7 @@ const DECK_FORMATS: [&str; 3] = ["pptx", "potx", "outline"];
 
 /// The facts a save lists when any are left (0.1's `UNRESOLVED`), in this order; `contrast` where
 /// the application has a minimum.
-const UNRESOLVED: [&str; 9] = [
+const UNRESOLVED: [&str; 10] = [
     "overflows",
     "collisions",
     "off_slide",
@@ -44,6 +44,7 @@ const UNRESOLVED: [&str; 9] = [
     "small_text",
     "chart_title_font",
     "missing_slides",
+    crate::codes::NAME,
     "contrast",
 ];
 
@@ -171,7 +172,9 @@ fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<M
             left.insert("contrast".into(), Value::from(entries));
         }
     }
-    for kind in ["collisions", "chart_title_font"] {
+    let more = format!("{}_left_out", crate::codes::NAME);
+    left.extend(found.get(&more).map(|n| (more, n.clone())));
+    for kind in ["collisions", "chart_title_font", crate::codes::NAME] {
         let note = format!("{kind}_note");
         if let Some(said) = found.get(&note).filter(|_| left.contains_key(kind)) {
             left.insert(note, said.clone());

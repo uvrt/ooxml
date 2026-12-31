@@ -96,7 +96,8 @@ impl ToolSpec {
                 || holds.refs
                 || holds.datasets
                 || holds.sources
-                || holds.facts;
+                || holds.facts
+                || holds.facts_in_markup;
             if ruled || !matches!(property.schema.kind, crate::schema::Kind::Array(_)) {
                 out.push(format!("${name}: a typed field is an array no intent rule reads"));
             }

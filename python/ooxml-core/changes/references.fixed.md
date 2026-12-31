@@ -1,0 +1,1 @@
+- References to values in a drawing's text and in every text the deck tools write; `unresolved_references` in a deck's checks.
