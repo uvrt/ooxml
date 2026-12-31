@@ -121,7 +121,7 @@ impl HostSession {
         own: Option<OwnRefs<'_>>,
     ) -> Result<WithValues, Refused> {
         let paths = Paths::of(&entry.spec);
-        if paths.sources.is_empty() && paths.named.is_empty() && paths.facts.is_empty() && paths.markup.is_empty() {
+        if paths.none() {
             return Ok(WithValues {
                 arguments,
                 values: CallValues::default(),
@@ -138,7 +138,7 @@ impl HostSession {
         let mut held: Vec<String> = Vec::new();
         let (known, own_prefixes) = host_known_prefixes(&self.host.formats);
         // 6. the sources, qualified (their documents held), and the datasets named
-        let (qualified, asked) = {
+        let qualified = {
             let call = CallSources {
                 host: &host,
                 store: &store,
@@ -152,16 +152,11 @@ impl HostSession {
                 own: None,
             };
             let prefixes = (&known[..], &own_prefixes[..]);
-            qualify_sources(&call, arguments, &paths, prefixes, &mut held)
-                .and_then(|out| {
-                    let asked = markup::asked(&call, &out, &paths.markup, prefixes, &mut held)?;
-                    Ok((out, asked))
-                })
-                .map_err(|error| Refused {
-                    error,
-                    before: true,
-                    held: Vec::new(),
-                })?
+            qualify_sources(&call, arguments, &paths, prefixes, &mut held).map_err(|error| Refused {
+                error,
+                before: true,
+                held: Vec::new(),
+            })?
         };
         // 7. the references, and 8. what the format reads of its sources
         let locale = self.session.config().locale.clone().unwrap_or_default();
@@ -197,7 +192,6 @@ impl HostSession {
         };
         let (arguments, mut values) =
             read_values(&call, &env, &store, qualified, &paths).map_err(|e| Refused::after(e, &held))?;
-        values.markup = markup::said(asked, &call, &env);
         let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);
@@ -421,19 +415,24 @@ impl Paths {
             markup: spec.paths(Holding::MarkupFacts),
         }
     }
+
+    /// Whether it declares none.
+    fn none(&self) -> bool {
+        self.sources.is_empty() && self.named.is_empty() && self.facts.is_empty() && self.markup.is_empty()
+    }
 }
 
 /// Step 6: `arguments` with every address of a declared source (and of a reference in a
 /// declared text, but a document's own: `own`) qualified with its document, each document
 /// noted in `held`; every
-/// dataset a declared argument names checked.
+/// dataset a declared argument names checked; with them the references in its markup.
 fn qualify_sources(
     call: &CallSources<'_>,
     arguments: Map<String, Value>,
     paths: &Paths,
     (known, own): (&[String], &[String]),
     held: &mut Vec<String>,
-) -> Result<Value, ToolError> {
+) -> Result<(Value, Vec<markup::Asked>), ToolError> {
     let mut out = Value::Object(arguments);
     for path in &paths.sources {
         out = walk(&out, path, &mut |value, field| {
@@ -474,16 +473,17 @@ fn qualify_sources(
             })
         })?;
     }
-    Ok(out)
+    let asked = markup::asked(call, &out, &paths.markup, (known, own), held)?;
+    Ok((out, asked))
 }
 
 /// Steps 7 and 8: the references in the declared texts written, and what the format reads
-/// of each declared source.
+/// of each declared source; what those `asked` in its markup say.
 fn read_values(
     call: &CallSources<'_>,
     env: &FactEnv<'_>,
     store: &DatasetStore,
-    qualified: Value,
+    (qualified, asked): (Value, Vec<markup::Asked>),
     paths: &Paths,
 ) -> Result<(Map<String, Value>, CallValues), ToolError> {
     let (expanded, found) = if paths.facts.is_empty() {
@@ -496,6 +496,7 @@ fn read_values(
             .iter()
             .map(|fact| written_of(fact, fact_markdown(&fact.address, &fact.field, call, env, store)))
             .collect(),
+        markup: markup::said(asked, call, env),
         ..CallValues::default()
     };
     for path in &paths.sources {
