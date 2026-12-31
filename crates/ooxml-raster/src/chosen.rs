@@ -8,7 +8,7 @@
 //! resvg's selector's to answer, and so is a face the document brings, which goes before the
 //! folders'.
 
-use crate::withheld::{query_of, source_path};
+use crate::withheld::{source_path, width_class};
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::FolderTables;
 use std::collections::{HashMap, HashSet};
@@ -18,8 +18,8 @@ use std::sync::Arc;
 #[derive(Debug)]
 pub(crate) struct Chosen {
     tables: Arc<FolderTables>,
-    /// Each face by its file and its number there: the weights it is filed at.
-    filed: HashMap<(String, usize), Vec<(u16, fontdb::ID)>>,
+    /// By file, its faces as they are filed: each one's number there, and a weight it is filed at.
+    filed: HashMap<String, Vec<(usize, u16, fontdb::ID)>>,
     /// The families the document brings, as family keys.
     brought: HashSet<String>,
     /// The names the set files its faces under.
@@ -28,14 +28,15 @@ pub(crate) struct Chosen {
 
 impl Chosen {
     pub(crate) fn new(tables: Arc<FolderTables>, database: &fontdb::Database) -> Chosen {
-        let mut filed: HashMap<(String, usize), Vec<(u16, fontdb::ID)>> = HashMap::new();
+        let mut filed: HashMap<String, Vec<(usize, u16, fontdb::ID)>> = HashMap::new();
         let (mut brought, mut names) = (HashSet::new(), HashSet::new());
         for face in database.faces() {
             let families = face.families.iter().map(|(name, _)| name);
             match source_path(&face.source) {
                 Some(path) => {
-                    let at = (path.to_owned(), usize::try_from(face.index).unwrap_or(usize::MAX));
-                    filed.entry(at).or_default().push((face.weight.0, face.id));
+                    let number = usize::try_from(face.index).unwrap_or(usize::MAX);
+                    let faces = filed.entry(path.to_owned()).or_default();
+                    faces.push((number, face.weight.0, face.id));
                 }
                 None => brought.extend(families.clone().map(|name| family_key(name))),
             }
@@ -51,19 +52,18 @@ impl Chosen {
 
     /// The face `font`'s text was laid out in; `None` where resvg's selector is to choose.
     fn face(&self, font: &usvg::Font) -> Option<fontdb::ID> {
-        let asked = query_of(font);
+        let weight = font.weight();
+        let style = (weight, width_class(font), font.style() != usvg::FontStyle::Normal);
         for family in font.families() {
             let usvg::FontFamily::Named(name) = family else {
                 return None;
             };
-            if self.brought.contains(&family_key(name)) {
+            if !self.brought.is_empty() && self.brought.contains(&family_key(name)) {
                 return None;
             }
-            let style = (asked.weight, asked.stretch, asked.style != "normal");
             if let Some((path, number)) = self.tables.drawn_by(name, style) {
-                let filed = self.filed.get(&(path.to_owned(), number))?;
-                let at = filed.iter().find(|(weight, _)| *weight == asked.weight);
-                return at.or_else(|| filed.first()).map(|(_, id)| *id);
+                let filed = || self.filed.get(path).into_iter().flatten().filter(|f| f.0 == number);
+                return filed().find(|f| f.1 == weight).or_else(|| filed().next()).map(|f| f.2);
             }
             if self.names.contains(name) {
                 return None;
