@@ -596,6 +596,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "connector": string("add dot: a line from the axis to each dot, or from a category's "
                               "lowest dot to its highest.", enum=["axis", "range"], optional=True)},
          group=MISC, mutates=True, refs=("target",), sources=("from",),
+         facts=("text", "renames[].text", "labels[]"),
          reads=_reading_action,
          action_roles={"read": REVIEW},
          # (a reviewer only reads charts: it is not sent how a new one is drawn)
@@ -611,7 +612,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "node": integer("Node number from 0 (add_child: the parent).", minimum=0,
                           optional=True),
           "text": string("The node's text.", optional=True)},
-         group=MISC, mutates=True, refs=("target",)),
+         group=MISC, mutates=True, refs=("target",), facts=("text",)),
     # S13
     Spec("set_properties",
          "Set the title, author, language or subject property. Returns them all.",
@@ -632,7 +633,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "refresh_pivots": boolean("Workbooks: PivotTables refreshed when Excel opens the file (Excel for "
                                     "Windows; Mac keeps the flag); false: not.", optional=True),
           "pivots": array(string(), "With refresh_pivots: these PivotTables only, by name.", optional=True)},
-         group=MISC, mutates=True,
+         group=MISC, mutates=True, facts=("title", "subject"),
          kind_fields={"clear": ("pptx",), "custom": ("xlsx",), "refresh_pivots": ("xlsx",),
                       "pivots": ("xlsx",)}),
     # Round 36, R31: values styled by a scale given once (on the host;
