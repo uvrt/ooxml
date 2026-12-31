@@ -13,6 +13,7 @@
 use crate::call::DeckCall;
 use crate::read::default_text::default_text;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
+use crate::read::table_looks::insert_own;
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
 use ooxml_drawingml::source::Fill;
@@ -363,7 +364,7 @@ fn theme(deck: &Deck, master: Option<&str>, default_text: Option<Value>) -> Resu
         "default".into(),
         design.default_table_style.map_or(Value::Null, Value::from),
     );
-    styles.insert("own".into(), Value::from(design.own_table_styles));
+    insert_own(deck, design.own_table_styles, &mut styles)?;
     styles.insert("builtin".into(), Value::from(BUILTIN_NAMES));
     let mut out = Map::new();
     out.insert("colors".into(), Value::Object(colours));
