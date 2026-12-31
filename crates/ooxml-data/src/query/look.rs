@@ -22,15 +22,13 @@ pub fn holds(store: &Store, name: &str, condition: &Condition, scan: Scan<'_>) -
     Ok(false)
 }
 
-/// Some values of a column.
+/// Which values of a column were given.
 #[derive(Debug, Clone)]
 pub enum Values {
-    /// The values of the first rows that have one, up to `rows` of them; `all`: every row
-    /// of the column was read.
+    /// Those of its first chunk with any, in the rows' order, repeats too, each handed over
+    /// as it was read; `all`: no chunk is left unread.
     First {
-        /// The values, in the rows' order, repeats too.
-        cells: Vec<Cell>,
-        /// Every row of the column was read.
+        /// No chunk is left unread.
         all: bool,
     },
     /// The least and greatest, as the chunks' statistics say.
@@ -39,7 +37,8 @@ pub enum Values {
 
 /// The type of `column` of `store`'s table `name`, and some values it has: the least and
 /// greatest of numbers, dates and times where the statistics say them; else those of the
-/// first chunk with any.
+/// first chunk with any, one by one to `each`, until it says that it has enough (`false`).
+/// None is kept here: a chunk's values, all held at once, take more memory than the chunk.
 ///
 /// # Errors
 /// No such table or column; the store cannot be read; cancelled.
@@ -48,6 +47,7 @@ pub fn some_values(
     name: &str,
     column: &str,
     scan: Scan<'_>,
+    each: &mut dyn FnMut(&Cell) -> bool,
 ) -> Result<(ColumnType, Values), QueryError> {
     let table = table(store, name)?;
     let (at, column) = place(table, &columns(table)?, column)?;
@@ -64,20 +64,21 @@ pub fn some_values(
         }
         scan.check(table)?;
         let array = table.column_chunk(at, chunk, scan.cache)?;
-        let cells: Vec<Cell> = (0..array.len())
-            .map(|i| Cell::at(&array, kind, i))
-            .filter(|c| !c.is_blank())
-            .collect();
-        if !cells.is_empty() {
+        let mut any = false;
+        for row in 0..array.len() {
+            let cell = Cell::at(&array, kind, row);
+            if cell.is_blank() {
+                continue;
+            }
+            any = true;
+            if !each(&cell) {
+                break;
+            }
+        }
+        if any {
             let all = chunk + 1 == chunks.len();
-            return Ok((kind, Values::First { cells, all }));
+            return Ok((kind, Values::First { all }));
         }
     }
-    Ok((
-        kind,
-        Values::First {
-            cells: Vec::new(),
-            all: true,
-        },
-    ))
+    Ok((kind, Values::First { all: true }))
 }

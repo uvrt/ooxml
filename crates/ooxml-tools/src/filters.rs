@@ -64,9 +64,15 @@ pub struct Sample {
 }
 
 impl Sample {
+    /// Whether no text more would change it.
+    #[must_use]
+    pub fn full(&self) -> bool {
+        self.some && self.texts.len() >= VALUES
+    }
+
     /// Takes `text` in, where there is room and it is new. Cheap once full.
     pub fn add(&mut self, text: &str) {
-        if self.some && self.texts.len() >= VALUES {
+        if self.full() {
             return;
         }
         let cut = text.char_indices().nth(CHARS).map(|(at, _)| at);
