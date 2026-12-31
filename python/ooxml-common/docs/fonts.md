@@ -43,7 +43,7 @@ What such a folder holds is used first, for line breaks and for pictures alike:
 
 It goes **by face**, not by family. A folder with only the regular of Open Sans gives the
 regular; the bold and the italics stay the font package's. A variable font gives every weight
-on its axis. Light and SemiBold are faces of their own. A Calibri or Aptos you are licensed for
+on its axis. Light and SemiBold are faces of their own, and so are Display, Text and Small cuts. A Calibri or Aptos you are licensed for
 is measured from your file, not from our table. Of two files with the same face the first is used:
 the first folder named, then the folder before the ones under it, then by file name. A character
 your file lacks comes from the font PowerPoint or Word falls back to, not from our copy.

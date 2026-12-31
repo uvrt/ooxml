@@ -50,7 +50,7 @@
     "type": "integer"
    },
    "where": {
-    "description": "Filters, all met. value as JSON writes it: 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.",
+    "description": "Filters, all met. value: text as is, no quotes; 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.",
     "items": {
      "additionalProperties": false,
      "properties": {

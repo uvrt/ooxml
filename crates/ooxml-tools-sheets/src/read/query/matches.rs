@@ -249,7 +249,8 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
     })
     .map_err(Refused::Tool)?;
     let unquoted = Quoted::read(quoted, &mut tests);
-    let mut watches: Vec<Watch> = tests.iter().map(|_| Watch::default()).collect();
+    // fed until a row passes: only a pass that finds nothing is told of its filters
+    let mut watches = Some(Watch::each(&tests));
     let mut offsets: Vec<usize> = tests
         .iter()
         .map(|t| t.offset)
@@ -269,18 +270,15 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
             count_type(tally, cell);
         }
         let cell = |offset: usize| cells.get(slot(offset));
-        let mut passes = true;
-        for (test, watch) in tests.iter().zip(&mut watches) {
-            let seen = cell(test.offset).map(Typed::seen);
-            let passed = seen.is_some_and(|c| test.passes(&c, date1904));
-            if let Some(seen) = seen {
-                watch.see(&seen, passed, date1904);
-            }
-            passes &= passed;
-        }
+        let seen = |test: &Test| cell(test.offset).map(Typed::seen);
+        let passes = match &mut watches {
+            Some(watches) => Watch::row(watches, &tests, seen, date1904),
+            None => tests.iter().all(|t| seen(t).is_some_and(|c| t.passes(&c, date1904))),
+        };
         if !passes {
             continue;
         }
+        watches = None;
         let type_of = |offset: usize| cell(offset).map_or("blank", |c| interned(c.seen().t));
         found.push(Found {
             position,
@@ -302,12 +300,29 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
     let mut found = settled(rows, &tests, &keys, &offsets, &counted, found, date1904)?;
     found.filters.unquoted = unquoted;
     if found.rows.is_empty() {
+        // rows passed, and each was dropped for a value of another type than its column's
+        let watches = match watches {
+            Some(watches) => watches,
+            None => watched(rows, &tests).map_err(Refused::Tool)?,
+        };
         let types = &found.types;
         let type_of = |t: &Test| types.iter().find(|(c, _)| *c == t.column).map_or("blank", |(_, t)| *t);
         let of = tests.iter().map(|t| (t, type_of(t))).zip(&watches);
         (found.filters.unmatched, found.filters.together) = unmatched(of);
     }
     Ok(found)
+}
+
+/// The watches of `tests` over every row of `rows`: a pass of its own.
+fn watched(rows: &dyn Rows, tests: &[Test]) -> Result<Vec<Watch>, ToolError> {
+    let (mut watches, date1904) = (Watch::each(tests), rows.date1904());
+    for position in 1..=rows.count() {
+        for (test, watch) in tests.iter().zip(&mut watches) {
+            let value = rows.value(position, test.offset)?;
+            watch.see(&value.seen(), test.passes(&value.seen(), date1904), date1904);
+        }
+    }
+    Ok(watches)
 }
 
 /// The pass's end (0.1's `_settled`; see the module's notes).

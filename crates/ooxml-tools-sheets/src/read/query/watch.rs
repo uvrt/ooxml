@@ -135,6 +135,31 @@ struct Met {
 }
 
 impl Watch {
+    /// One for each of `tests`.
+    pub(in crate::read) fn each(tests: &[Test]) -> Vec<Watch> {
+        tests.iter().map(|_| Watch::default()).collect()
+    }
+
+    /// Takes a row's values (`seen`, by test) in, each tested: whether the row passes all of
+    /// `tests`.
+    pub(super) fn row<'v>(
+        watches: &mut [Watch],
+        tests: &[Test],
+        seen: impl Fn(&Test) -> Option<Seen<'v>>,
+        date1904: bool,
+    ) -> bool {
+        let mut passes = true;
+        for (test, watch) in tests.iter().zip(watches) {
+            let value = seen(test);
+            let passed = value.as_ref().is_some_and(|v| test.passes(v, date1904));
+            if let Some(value) = &value {
+                watch.see(value, passed, date1904);
+            }
+            passes &= passed;
+        }
+        passes
+    }
+
     /// Takes one row's value in, `passed` or not.
     pub(in crate::read) fn see(&mut self, value: &Seen<'_>, passed: bool, date1904: bool) {
         let at = self.types.iter().position(|m| m.t == value.t).unwrap_or_else(|| {

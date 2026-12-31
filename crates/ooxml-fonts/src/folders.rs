@@ -52,6 +52,15 @@ struct Located {
 struct Named {
     faces: Vec<Located>,
     built: OnceLock<Option<Arc<FileCuts>>>,
+    styled: OnceLock<Option<Styled>>,
+}
+
+/// Each style of a name, by [`style_slot`]: how a drawing asks for it, and the face it is, its
+/// file and its number there. The one choice both the measure table and the rasteriser follow.
+#[derive(Debug)]
+struct Styled {
+    cuts: [CutName; 4],
+    faces: [(Arc<str>, usize); 4],
 }
 
 /// How a drawing asks for one cut of a family: its CSS weight and stretch, whether the face
@@ -93,6 +102,13 @@ pub(crate) fn style_slot(bold: bool, italic: bool) -> usize {
 
 /// A style's face, and the weight a variable one is read and drawn at.
 type Chosen<'a> = ((bool, bool), &'a Located, Option<u16>);
+
+/// The face of `faces` a style has: its own, else its upright's or italic's, else the regular's.
+fn nearest<'f, 'a>(faces: &'f [Chosen<'a>], bold: bool, italic: bool) -> Option<&'f Chosen<'a>> {
+    let order = [(bold, italic), (false, italic), (bold, false), (false, false)];
+    let exact = order.iter().find_map(|s| faces.iter().find(|(slot, ..)| slot == s));
+    exact.or(faces.first())
+}
 
 /// The faces of some font folders by name, each name's read when first asked for.
 pub struct FolderTables {
@@ -373,7 +389,8 @@ impl FolderTables {
         let build = || {
             let faces = self.find(family);
             let own = faces.iter().any(|(_, f, _)| !f.face.package);
-            own.then(|| self.build(family, &faces)).flatten()
+            let cuts = self.styled(named, family).filter(|_| own)?.cuts;
+            self.build(family, &faces, cuts)
         };
         named.built.get_or_init(build).as_ref()
     }
@@ -399,7 +416,52 @@ impl FolderTables {
         other.then(|| self.cuts(family)).flatten()
     }
 
-    fn build(&self, family: &str, faces: &[Chosen<'_>]) -> Option<Arc<FileCuts>> {
+    /// The face the text of `family` is laid out in where its drawing asks for `weight`, the width
+    /// class `stretch` and an italic or not ([`FileCuts::cuts`]): its file and its number there.
+    /// `None` where no face answers to the name, or none of its styles is asked for so. A
+    /// rasteriser that looked for it by the names in the files could not tell a family's Display
+    /// cut from its regular: both are of one typographic family, weight and style.
+    #[must_use]
+    pub fn drawn_by(&self, family: &str, (weight, stretch, italic): (u16, u16, bool)) -> Option<(&str, usize)> {
+        let named = self.index().get(&family_key(family))?;
+        let styled = self.styled(named, family)?;
+        let asked = |cut: &CutName| cut.weight == weight && cut.stretch == css_stretch(stretch);
+        let cuts = || styled.cuts.iter().enumerate().filter(|(_, cut)| asked(cut));
+        // (a slanted upright may be asked for as an italic)
+        let slot = cuts()
+            .find(|(_, cut)| cut.italic == italic)
+            .or_else(|| cuts().find(|(slot, _)| italic && slot % 2 == 1))?
+            .0;
+        styled.faces.get(slot).map(|(path, number)| (&**path, *number))
+    }
+
+    fn styled<'n>(&self, named: &'n Named, family: &str) -> Option<&'n Styled> {
+        let choose = || self.style(family, &self.find(family));
+        named.styled.get_or_init(choose).as_ref()
+    }
+
+    fn style(&self, family: &str, faces: &[Chosen<'_>]) -> Option<Styled> {
+        let name = |bold: bool, italic: bool| {
+            let ((own_bold, _), Located { face, .. }, at) = nearest(faces, bold, italic)?;
+            let class = at.unwrap_or(face.filed.css.0);
+            let cut = CutName {
+                weight: at.map_or_else(|| self.asked_for(face), |w| reaching_weight(w, |_| true)),
+                stretch: css_stretch(face.filed.css.1),
+                italic: face.found.italic,
+                slanted: italic && !face.found.italic,
+                thickened: bold && !own_bold && !face.found.bold && thickened(family, Some(class)),
+            };
+            Some((cut, (Arc::clone(&face.path), face.number)))
+        };
+        let (upright, slanted) = (name(false, false)?, name(false, true)?);
+        let (bold, both) = (name(true, false)?, name(true, true)?);
+        Some(Styled {
+            cuts: [upright.0, slanted.0, bold.0, both.0],
+            faces: [upright.1, slanted.1, bold.1, both.1],
+        })
+    }
+
+    fn build(&self, family: &str, faces: &[Chosen<'_>], cuts: [CutName; 4]) -> Option<Arc<FileCuts>> {
         let mut files: BTreeMap<&str, Arc<[u8]>> = BTreeMap::new();
         for (_, Located { face, .. }, _) in faces {
             if !files.contains_key(&*face.path) {
@@ -425,29 +487,7 @@ impl FolderTables {
             metrics_from_sources
         };
         let table = Arc::new(metrics(family, &sources).ok()?);
-        let of = |bold: bool, italic: bool| {
-            let order = [(bold, italic), (false, italic), (bold, false), (false, false)];
-            let exact = order.iter().find_map(|s| faces.iter().find(|(slot, ..)| slot == s));
-            exact.or(faces.first())
-        };
-        let name = |bold: bool, italic: bool| {
-            let ((own_bold, _), Located { face, .. }, at) = of(bold, italic)?;
-            let class = at.unwrap_or(face.filed.css.0);
-            Some(CutName {
-                weight: at.map_or_else(|| self.asked_for(face), |w| reaching_weight(w, |_| true)),
-                stretch: css_stretch(face.filed.css.1),
-                italic: face.found.italic,
-                slanted: italic && !face.found.italic,
-                thickened: bold && !own_bold && !face.found.bold && thickened(family, Some(class)),
-            })
-        };
-        let cuts = [
-            name(false, false)?,
-            name(false, true)?,
-            name(true, false)?,
-            name(true, true)?,
-        ];
-        let upright = &of(false, false)?.1.face;
+        let upright = &nearest(faces, false, false)?.1.face;
         Some(Arc::new(FileCuts {
             table,
             family: upright.families().next()?.to_owned(),

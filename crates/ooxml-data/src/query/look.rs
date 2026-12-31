@@ -3,7 +3,7 @@
 //! its chunks' statistics or its first chunk with values, never the whole column.
 
 use super::distinct::Said;
-use super::{columns, place, table, tests, Cell, ColumnType, Condition, QueryError, Scan};
+use super::{columns, passing, place, table, tests, Cell, ColumnType, Condition, QueryError, Scan};
 use crate::Store;
 use arrow_array::Array;
 
@@ -13,20 +13,10 @@ use arrow_array::Array;
 /// As [`super::select`].
 pub fn holds(store: &Store, name: &str, condition: &Condition, scan: Scan<'_>) -> Result<bool, QueryError> {
     let table = table(store, name)?;
-    for test in tests(table, &columns(table)?, std::slice::from_ref(condition))? {
-        for (chunk, &rows) in table.chunk_rows().iter().enumerate() {
-            scan.check(table)?;
-            if table
-                .stats(test.column, chunk)
-                .is_some_and(|s| test.rules_out(&s, rows))
-            {
-                continue;
-            }
-            let mut mask = vec![true; rows as usize];
-            test.apply(&table.column_chunk(test.column, chunk, scan.cache)?, &mut mask);
-            if mask.contains(&true) {
-                return Ok(true);
-            }
+    let tests = tests(table, &columns(table)?, std::slice::from_ref(condition))?;
+    for (chunk, &rows) in table.chunk_rows().iter().enumerate() {
+        if passing(table, &tests, (chunk, rows), scan)?.is_some_and(|mask| mask.contains(&true)) {
+            return Ok(true);
         }
     }
     Ok(false)

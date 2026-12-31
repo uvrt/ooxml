@@ -44,14 +44,14 @@ fn aligned(boxes: &[Box], wrap: &str, align: &str) -> Arc<[u8]> {
 }
 
 /// A table of one cell 515 pt wide in `face`, its one line ending 3 pt above the slide's foot.
-fn table(face: &str) -> String {
+pub(crate) fn table(face: &str) -> String {
     format!(
         r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="254000" y="4851400"/><a:ext cx="6540500" cy="254000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w="6540500"/></a:tblGrid><a:tr h="254000"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1400"><a:latin typeface="{face}"/></a:rPr><a:t>{TEXT}</a:t></a:r></a:p></a:txBody><a:tcPr marL="0" marR="0" marT="0" marB="0"/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#
     )
 }
 
 /// The sample deck with `shapes` alone on its first slide.
-fn slide(shapes: &str) -> Arc<[u8]> {
+pub(crate) fn slide(shapes: &str) -> Arc<[u8]> {
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" showMasterSp="0"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#
     );
@@ -88,7 +88,7 @@ fn opened(name: &str, held: bool) -> (Session, FaceResolver) {
 /// and what answers its face names.
 pub(crate) fn opened_with(folder: &str) -> (Session, FaceResolver) {
     let office = repo_office_with(&[folder.to_owned()]);
-    let fonts = RasterFonts::merged(&office.folders().unwrap().drawn());
+    let fonts = RasterFonts::merged(office.folders().unwrap());
     let format = SlidesFormat {
         raster: Some(Arc::new(SlideRaster::with_fonts(Arc::new(fonts), 0))),
         ..SlidesFormat::new(Arc::clone(&office))
