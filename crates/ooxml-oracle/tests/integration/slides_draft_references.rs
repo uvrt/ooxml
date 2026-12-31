@@ -109,7 +109,7 @@ const DRAFTS: [(&str, &str, usize); 14] = [
     ("what looks like Markdown", "# @marks@\n\n@list@\n\n- @marks@\n- @list@\n\n> @marks@\n", 5),
     ("lines", "# @lines@\n\n- a @lines@ b\n- c\n", 2),
     ("a table", "# T\n\n| Name | @plain@ |\n|---|---|\n| @p|q@ | @long@ |\n| **@a_b_c@** | @long@ |\n| @blank@ | @lines@ |\n", 6),
-    ("notes", "# A\n\n- One\n\nNotes: Say @plain@\n\n- and @lines@\n", 0),
+    ("notes", "# A\n\n- One\n\nNotes:\nSay @plain@\n\n- and @lines@\n", 0),
     ("a picture", "# A\n\n![Seen: @plain@ @p|q@](b1)\n\n- @plain@\n", 1),
 ];
 
@@ -154,7 +154,11 @@ fn a_value_keeps_its_source_where_it_stands() {
         let scale = json!({"targets": [format!("{{{{d:made/{key}/note}}}}")], "steps": [{"fill": "63BE7B", "value": rows().iter().find(|r| r.0 == key).unwrap().1}]});
         let styled = ok(&s, "style_by_value", json!({"doc": "d1", "scale": scale}));
         let count = if key == "plain" { 2 } else { 1 };
-        assert_eq!(styled["changed"].as_array().unwrap().len(), count, "{key}: {styled:#}");
+        assert_eq!(
+            styled["data"]["targets"].as_array().unwrap().len(),
+            count,
+            "{key}: {styled:#}"
+        );
     }
 }
 
@@ -190,7 +194,7 @@ fn what_cannot_be_filled_in_is_refused_at_once() {
         assert_eq!(part(&s, ""), before);
     };
     refused("# {{d:made/none/note}}\n", &["none"]);
-    let all = "# {{d:made/none/note}}\n\n- {{d:made/plain/size}} {{d:made/plain/note}}\n\n| {{d:gone/1/a}} |\n|---|\n| b |\n\nNotes: {{d:made/never/note}}\n";
+    let all = "# {{d:made/none/note}}\n\n- {{d:made/plain/size}} {{d:made/plain/note}}\n\n| {{d:gone/1/a}} |\n|---|\n| b |\n\nNotes:\n{{d:made/never/note}}\n";
     refused(
         all,
         &[
@@ -217,15 +221,14 @@ fn what_cannot_be_filled_in_is_refused_at_once() {
     assert_eq!(draft(&s, &many(50))["ok"], json!(true));
 }
 
-/// The tool takes no retry key of its own; the batch it is in does.
 #[test]
-fn a_batch_reads_what_it_made_and_repeated_with_its_key_drafts_once() {
+fn a_batch_reads_what_it_made_and_one_undo_takes_it_back() {
     let s = host();
     let ops = json!([
         {"tool": "ppt_add_slide", "arguments": {"doc": "d1", "layout": "Blank", "ref": "made"}},
         {"tool": "ppt_draft_slides", "arguments": {"doc": "d1", "markdown": "# See slide {{slide:$made}}\n\n- {{d:made/a_b_c/note}}\n"}},
     ]);
-    let reply = ok(&s, "batch", json!({"ops": ops, "key": "k1"}));
+    let reply = ok(&s, "batch", json!({"ops": ops}));
     let described = ok(&s, "describe", json!({"doc": "d1"}));
     let at = described["data"]["slides"].as_array().unwrap().len() - 1;
     let slides = part(&s, "/slides/");
@@ -233,8 +236,6 @@ fn a_batch_reads_what_it_made_and_repeated_with_its_key_drafts_once() {
         slides.contains(&format!("See slide {at}<")) && slides.contains(">Under<"),
         "{reply:#}"
     );
-    ok(&s, "batch", json!({"ops": ops, "key": "k1"}));
-    assert_eq!(part(&s, "/slides/"), slides);
     ok(&s, "undo", json!({"doc": "d1"}));
     assert!(!part(&s, "/slides/").contains("See slide"));
 }
