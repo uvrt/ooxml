@@ -36,7 +36,7 @@ const TOLERANCE: i64 = 1270;
 /// The call refused as 0.1 refuses it; a layout's or master's table as not supported yet.
 pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let spec = given(args, call)?;
-    if spec.widths.is_none() && args.box_.w <= 0.0 {
+    if spec.widths.is_none() && args.box_.as_ref().is_some_and(|b| b.w <= 0.0) {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "measuring needs a width over 0, or widths",
@@ -50,7 +50,7 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         } else {
             "master"
         };
-        if args.box_.h <= 0.0 {
+        if args.box_.as_ref().is_none_or(|b| b.h <= 0.0) {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("a {kind} has no content area: give the page height as h"),

@@ -1,4 +1,4 @@
-//! Owns: `ppt_add_table`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_add_table`'s definition (pptx-agent 0.1.27's; its box optional: decision svg-places-shapes-2026-12-31).
 //!
 //! Must not: hold a handler.
 
@@ -19,9 +19,9 @@ pub struct AddTable {
     /// Slide, s:256 or $ref.
     #[arg(refs)]
     pub slide: String,
-    /// Position and size.
+    /// Position and size. Default the content area, for ppt_add_svg to place.
     #[arg(rename = "box")]
-    pub box_: Bounds,
+    pub box_: Option<Bounds>,
     /// 1-200. Default fits data or from.
     #[arg(minimum = 1, maximum = 200)]
     pub rows: Option<i64>,

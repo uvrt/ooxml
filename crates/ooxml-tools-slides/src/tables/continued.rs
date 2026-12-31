@@ -19,7 +19,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::Host;
 use crate::read::sheet::pt;
 use crate::shapes::change_shape;
-use crate::slides::empty_placeholders::emptied;
+use crate::slides::empty_placeholders::{emptied, emptied_in};
 use crate::slides::{new_slide_in, slide_title, top_placeholders};
 use crate::text::facts::Spot;
 use crate::text::table_text::TableText;
@@ -28,6 +28,7 @@ use ooxml_slides::new_parts::default_language;
 use ooxml_slides::provenance::tags::PROVENANCE_TAG;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::{LedgerKey, Sheet};
+use ooxml_tools::news::News;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
@@ -54,7 +55,7 @@ pub(super) fn continued(args: &AddTable, call: &DeckCall<'_>, spec: &Spec) -> Re
         )
         .at("continue"));
     };
-    if spec.widths.is_none() && args.box_.w <= 0.0 {
+    if spec.widths.is_none() && args.box_.as_ref().is_some_and(|b| b.w <= 0.0) {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "continuing needs a width over 0, or widths",
@@ -133,6 +134,8 @@ fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done {
     if !added.is_empty() {
         summary.push_str(&format!("; new slides {}", added.join(", ")));
     }
+    let removed = super::removed(out);
+    summary.push_str(&spec.said_place(&removed));
     let mut done = Done::new(summary);
     if let (Some(name), Some(table)) = (
         args.ref_.clone().filter(|r| !r.is_empty()),
@@ -142,7 +145,12 @@ fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done {
     }
     done.created = created;
     let data = Value::Object(data);
-    done.news = Some(super::news::continued(&listed, &data).into());
+    let news = News {
+        removed: removed.clone(),
+        ..super::news::continued(&listed, &data).with("placed", spec.place())
+    };
+    done.news = Some(news.into());
+    done.removed = removed;
     done.data = Some(data.into());
     done
 }
@@ -170,6 +178,10 @@ impl DeckEdit for Continued<'_> {
         // one another writer took out is refused with nothing drawn
         let mut host = spec.host.again(working.deck(), "slide")?;
         let (mut pages, mut created, mut first_table) = (Vec::new(), Vec::new(), None);
+        let removed = match spec.unplaced {
+            true => emptied_in(working, host_id, Some(spec.area()))?.deleted,
+            false => Vec::new(),
+        };
         for (n, page) in self.pages.iter().enumerate() {
             if n > 0 {
                 let after = match host.sheet {
@@ -231,6 +243,7 @@ impl DeckEdit for Continued<'_> {
         Ok(json!({
             "pages": pages,
             "created": created,
+            "removed": removed,
             "table": table_json(working.deck(), &address, table)?,
         }))
     }
