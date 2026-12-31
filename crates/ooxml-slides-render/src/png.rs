@@ -21,7 +21,7 @@
 
 use crate::SlideSvg;
 use ooxml_base::held::{Charge, DECK_FONTS};
-use ooxml_fonts::DrawnFile;
+use ooxml_fonts::FolderTables;
 use ooxml_opc::Package;
 use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
@@ -123,28 +123,33 @@ impl RasterFonts {
             // a file that cannot be read is left out, as resvg-py leaves it out
             let _ = loader.file(&file);
         }
-        RasterFonts::of(system, loader.build(), families)
+        RasterFonts::of(FontSources {
+            system,
+            folders: loader.build(),
+            families,
+            laid_out_by: None,
+        })
     }
 
     /// The faces of an application's font folders merged with the ooxml-fonts bundle
-    /// (`ooxml_fonts::FolderTables::drawn`: each face from the file its text is measured with, in
-    /// that order), no system font, the generic families pointed at the bundle.
+    /// (`folders`: each text drawn in the face they measure it in, [`FontSet::laid_out_by`]), no
+    /// system font, the generic families pointed at the bundle.
     #[must_use]
-    pub fn merged(files: &[DrawnFile]) -> RasterFonts {
+    pub fn merged(folders: &Arc<FolderTables>) -> RasterFonts {
         let mut loader = FontLoader::new(bundle_families());
-        for file in files {
+        for file in &folders.drawn() {
             // a file that cannot be read is left out, as resvg-py leaves it out
             let _ = loader.filed(file);
         }
-        RasterFonts::of(None, loader.build(), bundle_families())
+        RasterFonts::of(FontSources {
+            system: None,
+            folders: loader.build(),
+            families: bundle_families(),
+            laid_out_by: Some(Arc::clone(folders)),
+        })
     }
 
-    fn of(system: Option<FontSet>, folders: FontSet, families: Families) -> RasterFonts {
-        let sources = FontSources {
-            system,
-            folders,
-            families,
-        };
+    fn of(sources: FontSources) -> RasterFonts {
         let fonts = sources.set(&[]);
         let held = Charge::new(&DECK_FONTS, fonts.held_bytes());
         RasterFonts {
@@ -183,6 +188,8 @@ struct FontSources {
     system: Option<FontSet>,
     folders: FontSet,
     families: Families,
+    /// What the texts are laid out by, where the folders are an application's.
+    laid_out_by: Option<Arc<FolderTables>>,
 }
 
 impl FontSources {
@@ -197,7 +204,11 @@ impl FontSources {
             loader.bytes(Arc::clone(face));
         }
         loader.set(&self.folders);
-        loader.build()
+        let set = loader.build();
+        match &self.laid_out_by {
+            Some(tables) => set.laid_out_by(tables),
+            None => set,
+        }
     }
 }
 
