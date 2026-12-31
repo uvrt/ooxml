@@ -17,16 +17,14 @@
 
 use crate::catalogue::Entry;
 use crate::markup;
+use crate::own_refs::{own_value, OwnRefs};
 use crate::session::HostSession;
 use ooxml_base::LocalMoment;
 use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
-use ooxml_session::facts::{
-    expand_arguments, known_prefixes, not_own, one_value, qualify_text, walk_texts, FactEnv, OwnValue,
-};
+use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
 use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
 use ooxml_session::SourceRead;
-use ooxml_session::{AnyVersion, CallContext, CallRefs, DocId, Format, FormatDoc, RefTable};
-use ooxml_store::OpTxn;
+use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
 use ooxml_tools::sources::qualify;
 use ooxml_tools::sources::{SourceRefused, SourceRows};
@@ -37,12 +35,12 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 /// An open document as the call's sources read it.
-struct Open {
-    handle: String,
+pub(crate) struct Open {
+    pub(crate) handle: String,
     name: String,
-    format: Arc<dyn Format>,
-    doc: Arc<dyn FormatDoc>,
-    at: AnyVersion,
+    pub(crate) format: Arc<dyn Format>,
+    pub(crate) doc: Arc<dyn FormatDoc>,
+    pub(crate) at: AnyVersion,
 }
 
 /// A call's arguments with its sources qualified and its references written, and the
@@ -90,17 +88,6 @@ impl Refused {
             held: held.to_vec(),
         }
     }
-}
-
-/// What a call's own references (`{{slide:$intro}}`: [`Format::own_prefixes`]) are read
-/// with: the call's refs, which resolve a `$ref` in a name, and, in a host's batch, the
-/// transaction whose version the op reads.
-#[derive(Clone, Copy)]
-pub(crate) struct OwnRefs<'a> {
-    /// The call's (or its batch's) refs.
-    pub(crate) refs: &'a CallRefs,
-    /// The batch's transaction of the call's document, where it runs in one.
-    pub(crate) txn: Option<&'a dyn OpTxn>,
 }
 
 impl HostSession {
@@ -192,6 +179,12 @@ impl HostSession {
         };
         let (arguments, mut values) =
             read_values(&call, &env, &store, qualified, &paths).map_err(|e| Refused::after(e, &held))?;
+        let shape = |name: &str, field: &str| match (own, doc) {
+            (Some(own), Some(doc)) => own.refs.resolve_ref(name, doc, table, Some(field), retry),
+            _ => Ok((name.to_owned(), None)),
+        };
+        let named = markup::named(&arguments, &paths.markup, &shape).map_err(|e| Refused::after(e, &held))?;
+        values.markup.extend(named);
         let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);
@@ -568,58 +561,6 @@ fn host_own_prefixes(formats: &[Arc<dyn Format>]) -> Vec<String> {
     out.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then_with(|| a.cmp(b)));
     out.dedup();
     out
-}
-
-/// What the own reference `prefix` + `name` (`field`'s) writes in the call's document `doc`
-/// (the dispatcher's `_own_fact`): `name`'s `$ref` resolved with the call's refs (`table`:
-/// the document's), read by its format at the version the op reads; refused where its
-/// format resolves no such reference, naming the kinds whose documents do.
-fn own_value(
-    formats: &[Arc<dyn Format>],
-    opens: &[Open],
-    (doc, own, table): (Option<&str>, Option<OwnRefs<'_>>, Option<&RefTable>),
-    (prefix, name, field): (&str, &str, &str),
-    retry: &dyn GivenCall,
-) -> Result<OwnValue, ToolError> {
-    let open = doc.and_then(|d| opens.iter().find(|o| o.handle == d));
-    let refused = || {
-        let mut takers: Vec<String> = formats
-            .iter()
-            .filter(|f| f.own_prefixes().iter().any(|p| p == prefix))
-            .map(|f| f.kind().as_str().to_owned())
-            .collect();
-        takers.sort();
-        let takers: Vec<&str> = takers.iter().map(String::as_str).collect();
-        let kind = open.map(|o| o.format.kind().as_str().to_owned());
-        not_own(
-            &format!("{prefix}{name}"),
-            prefix,
-            kind.as_deref(),
-            &takers,
-            field,
-            None,
-            retry,
-        )
-    };
-    let Some(open) = open.filter(|o| o.format.own_prefixes().iter().any(|p| p == prefix)) else {
-        return Err(refused());
-    };
-    let name = match own.filter(|_| name.starts_with('$')) {
-        Some(own) => own.refs.resolve_ref(name, &open.handle, table, Some(field), retry)?.0,
-        None => name.to_owned(),
-    };
-    let at_field = |error: ToolError| {
-        if error.field().is_none() {
-            error.at(field)
-        } else {
-            error
-        }
-    };
-    match open.doc.own_fact(&open.at, own.and_then(|o| o.txn), prefix, &name) {
-        Some(Ok((text, fields))) => Ok(OwnValue { name, text, fields }),
-        Some(Err(error)) => Err(at_field(error)),
-        None => Err(refused()),
-    }
 }
 
 /// The address prefixes the formats resolve to rows.
