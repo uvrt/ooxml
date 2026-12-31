@@ -7,6 +7,8 @@
 use crate::sources::qualified;
 use ooxml_base::pystr::py_strip;
 
+/// How many values one argument may reference.
+pub const MAX_FACTS: usize = 50;
 /// The longest inside of a reference, in characters.
 const INSIDE_MAX: usize = 500;
 

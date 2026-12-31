@@ -177,6 +177,21 @@ fn an_unknown_row_is_refused_and_nothing_is_made() {
     assert_eq!(part(&s, "/slides/"), before);
 }
 
+/// As many references in one text as in a shape's, however the drawing breaks it up.
+#[test]
+fn a_text_takes_fifty_references() {
+    let s = host();
+    let before = part(&s, "/slides/");
+    let text = |n: usize| {
+        let spans = "<tspan>{{d:made/1/score}} </tspan>".repeat(n);
+        format!("<text x='40' y='60' font-size='9'>{spans}</text>")
+    };
+    let refused = draw(&s, &text(51));
+    assert!(message(&refused).contains("more than 50 references"), "{refused:#}");
+    assert_eq!(part(&s, "/slides/"), before);
+    assert_eq!(draw(&s, &text(50))["ok"], json!(true));
+}
+
 #[test]
 fn a_call_repeated_with_its_key_draws_once() {
     let s = host();

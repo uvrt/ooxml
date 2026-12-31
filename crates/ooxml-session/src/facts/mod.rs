@@ -28,7 +28,7 @@ pub use address::{
     FORMS,
 };
 pub use expand::{expand, expand_arguments, misread, misread_error, qualify_text, walk_texts};
-pub use ooxml_tools::references::{references, Reference};
+pub use ooxml_tools::references::{references, Reference, MAX_FACTS};
 pub use value::{date_of, is_number, number_text, value_text};
 
 use address::unqualified;
@@ -39,9 +39,6 @@ use ooxml_tools::keys::{near, near_note};
 use ooxml_tools::sources::{earlier_label, label, NearRead, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
-
-/// How many values one argument may reference.
-pub const MAX_FACTS: usize = 50;
 
 pub use ooxml_tools::datasets::DATASET_PREFIX;
 

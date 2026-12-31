@@ -14,8 +14,8 @@ use ooxml_slides::table::{own_cells, table_of};
 use ooxml_slides::{ShapeIndex, SlideEntry, SlidesError};
 use ooxml_tools::datasets::DATASET_PREFIX;
 use ooxml_tools::references::references;
-use ooxml_xml::view::child;
-use ooxml_xml::Element;
+use ooxml_xml::view::{child, elements, local};
+use ooxml_xml::{Element, Node};
 use serde_json::{Map, Value};
 
 /// The entries.
@@ -41,6 +41,23 @@ fn codes(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether a text below `element` has an opening brace: a look at each text, far cheaper than
+/// reading the texts of a slide's shapes (a code's two braces may be in two runs).
+fn braced(element: &Element) -> bool {
+    let mut left = vec![element];
+    while let Some(element) = left.pop() {
+        let texts = element.children().iter().filter_map(|n| match n {
+            Node::Text(text) => Some(text),
+            _ => None,
+        });
+        if local(element) == "t" && texts.into_iter().any(|text| text.contains('{')) {
+            return true;
+        }
+        left.extend(elements(element));
+    }
+    false
 }
 
 /// The references in the text of `shape`, or of each of its table's cells: after its address, and which.
@@ -80,8 +97,10 @@ pub(crate) fn of_slide(
         return Ok(out);
     };
     let root = tree.root();
-    for indexed in ShapeIndex::of_part(root).shapes() {
-        let found = shape_at(root, &indexed.path).map(in_shape).unwrap_or_default();
+    let index = braced(root).then(|| ShapeIndex::of_part(root));
+    for indexed in index.iter().flat_map(|index| index.shapes()) {
+        let shape = shape_at(root, &indexed.path).filter(|shape| braced(shape));
+        let found = shape.map(in_shape).unwrap_or_default();
         let placed = found
             .into_iter()
             .map(|(at, code)| (format!("{}.{}{at}", entry.id, indexed.local), code));

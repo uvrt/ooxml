@@ -7,8 +7,9 @@ use super::{every, Kind, Node};
 use crate::edit::Working;
 use crate::text::facts::replace_each;
 use ooxml_drawingml::svg_design::{Filled, Span, TextBlock};
+use ooxml_tools::references::MAX_FACTS;
 use ooxml_tools::written::{filled, InMarkup, Written};
-use ooxml_tools::ToolError;
+use ooxml_tools::{Failure, ToolError};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
@@ -60,6 +61,9 @@ impl<'w> Values<'w> {
     }
 
     /// The values in the texts of `nodes`, which are on the slide `part`, kept on their shapes.
+    ///
+    /// # Errors
+    /// `limit`: more than [`MAX_FACTS`] in one text, as in any other; as [`replace_each`].
     pub(super) fn keep(&self, working: &mut Working, part: &str, nodes: &[Node]) -> Result<(), ToolError> {
         if self.put.borrow().is_empty() {
             return Ok(());
@@ -71,6 +75,11 @@ impl<'w> Values<'w> {
             _ => None,
         });
         let texts: Vec<(String, Vec<(usize, Written)>)> = texts.filter(|(_, values)| !values.is_empty()).collect();
+        if texts.iter().any(|(_, values)| values.len() > MAX_FACTS) {
+            let message = format!("more than {MAX_FACTS} references in one text; draw it as several text elements");
+            let refused = ToolError::failure(Failure::Limit, message).with_detail("limit", Value::from(MAX_FACTS));
+            return Err(refused.at(self.field));
+        }
         let placed: Vec<(&str, Vec<(usize, &Written)>)> = texts
             .iter()
             .map(|(id, values)| (id.as_str(), values.iter().map(|(at, value)| (*at, value)).collect()))
