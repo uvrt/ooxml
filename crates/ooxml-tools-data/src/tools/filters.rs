@@ -10,7 +10,7 @@ use super::Call;
 use crate::args::DataWhere;
 use crate::reply::cell;
 use crate::session::Opened;
-use ooxml_data::query::{holds, some_values, Condition, Op, Values};
+use ooxml_data::query::{holds, some_values, Cell, Condition, Op, Values};
 use ooxml_tools::filters::{unquoted, Filters, Has, Sample, Unmatched};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -132,17 +132,20 @@ impl Given {
             if !known && holds(&opened.store, table, &alone, call.scan()).map_err(failed)? {
                 continue;
             }
-            let (kind, values) = some_values(&opened.store, table, column, call.scan()).map_err(failed)?;
-            let shown = |c| cell(c, usize::MAX, &mut 0);
-            let has = match &values {
-                Values::Range(least, greatest) => Some(Has::Range(shown(least), shown(greatest))),
-                Values::First { cells, .. } if cells.is_empty() => None,
-                Values::First { cells, all } => {
-                    let mut sample = Sample::default();
-                    cells.iter().for_each(|c| sample.add(&c.text()));
+            let (mut sample, mut any) = (Sample::default(), false);
+            let (kind, values) = some_values(&opened.store, table, column, call.scan(), &mut |c| {
+                any = true;
+                sample.add(&c.text());
+                !sample.full()
+            })
+            .map_err(failed)?;
+            let shown = |c: &Cell| cell(c, usize::MAX, &mut 0);
+            let has = match values {
+                Values::Range(least, greatest) => Some(Has::Range(shown(&least), shown(&greatest))),
+                Values::First { all } => any.then(|| {
                     sample.some |= !all;
-                    Some(Has::Texts(sample))
-                }
+                    Has::Texts(sample)
+                }),
             };
             told.unmatched.push(Unmatched {
                 at: place.clone(),

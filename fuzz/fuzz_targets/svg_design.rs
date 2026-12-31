@@ -6,7 +6,7 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Known, Made, Measured, TextBlock, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_design::{read, Fill, Filled, Form, Item, Known, Made, Measured, Span, TextBlock, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::parse_svg;
 
 /// A gradient's stops are in order within it, its angle or its rings' box a number.
@@ -86,7 +86,15 @@ fuzz_target!(|text: &str| {
         };
         Some(blocks.iter().map(one).collect())
     };
-    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image) {
+    // every reference a value of white space, letters that change their number and a tag
+    let filled = |text: &str| {
+        let (before, rest) = text.split_once("{{")?;
+        let (_, after) = rest.split_once("}}")?;
+        let (start, value) = (before.chars().count(), " \u{df}\n <b> ");
+        let at = start..start + value.chars().count();
+        Some(Filled { text: format!("{before}{value}{after}"), values: vec![Span { at, id: 0 }] })
+    };
+    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image, &filled) {
         Ok(design) => {
             assert!(held(&design.items) <= MAX_ELEMENTS);
             let mut notes: Vec<_> = design.notes.iter().map(|n| (&n.label, &n.what)).collect();

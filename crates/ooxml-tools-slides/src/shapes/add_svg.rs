@@ -3,7 +3,7 @@
 //! thing gets its id, its name (the SVG's id) and its ref, its colours the theme's where they
 //! are the same ([`paint`]), its text laid out, put where the SVG has it and moved into the
 //! shape it stands in ([`words`]), the images it names found and placed as pictures ([`pictures`]), its
-//! `title` and `desc` the alternative text; and the reply says
+//! `title` and `desc` the alternative text, the values its text names by reference put in ([`values`]); and the reply says
 //! what was made and where ([`listing`]), what was not, and which text stayed apart, with why.
 //!
 //! Must not: read SVG, write DrawingML itself (`ooxml_slides::new_shapes`, `shape_props`), or
@@ -13,6 +13,7 @@ mod listing;
 mod once;
 mod paint;
 mod pictures;
+mod values;
 mod words;
 
 use crate::args::{AddSvg, AddSvgText};
@@ -33,6 +34,7 @@ use ooxml_slides::new_shapes::{default_name, group, shape_name, with_shapes_adde
 use ooxml_slides::{ShapeIndex, Sheet};
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::refs::{fold_ref, is_ref_name};
+use ooxml_tools::written::InMarkup;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::{image_blob, PictureInputs};
 use ooxml_xml::owned::Owned;
@@ -42,6 +44,7 @@ use pictures::Shown;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use values::Values;
 use words::{Laid, Words};
 
 const WHERE: &str = "tools-slides:add_svg";
@@ -83,6 +86,7 @@ fn added(args: &AddSvg, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         pictures: call.pictures,
         language: &language,
         measuring: call.measuring(),
+        markup: call.markup,
     };
     let mut out = call.editor()?.run(&edit)?.out;
     let mut take = |key: &str| out.as_object_mut().and_then(|o| o.remove(key)).unwrap_or_default();
@@ -177,6 +181,8 @@ struct SvgEdit<'a> {
     /// The language new text takes.
     language: &'a str,
     measuring: Measuring<'a>,
+    /// What the references in its text say.
+    markup: &'a [InMarkup],
 }
 
 /// One thing of the drawing, as it is made.
@@ -237,6 +243,7 @@ impl DeckEdit for SvgEdit<'_> {
         let mut palette = Palette::new(&context, self.measuring.resolver(&deck), unnamed);
         let before = working.tree(&host.part)?;
         let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, &host, &before, nodes);
+        let values = Values::of(self.markup, field(self.args));
         let design = {
             // (what is only measured is not told of)
             let mut plain = palette.clone();
@@ -246,8 +253,17 @@ impl DeckEdit for SvgEdit<'_> {
                 sized.map_err(|e| failed = Some(e)).ok()
             };
             let known = |address: &str| self.images.known(address);
-            let read = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec), &mut measure, &known);
-            read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)))?
+            let read = svg_design::read(
+                self.tree.root(),
+                area,
+                &|spec| palette.look(spec),
+                &mut measure,
+                &known,
+                &|text| values.put_in(text),
+            );
+            let read = read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)));
+            values.refused()?;
+            read?
         };
         let Design {
             items,
@@ -264,7 +280,8 @@ impl DeckEdit for SvgEdit<'_> {
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
         self.put(working, &host, &before, &nodes)?;
-        let (out, told) = said(
+        values.keep(working, &host.part, &nodes)?;
+        let (mut out, told) = said(
             (&self.args.doc, &host),
             &nodes,
             (notes, overflow),
@@ -273,6 +290,7 @@ impl DeckEdit for SvgEdit<'_> {
             stayed,
             slide,
         );
+        values.tell(&mut out);
         working.tells(told);
         Ok(out)
     }
