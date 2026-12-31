@@ -361,7 +361,7 @@ fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError>
         "default".into(),
         design.default_table_style.map_or(Value::Null, Value::from),
     );
-    insert_own(deck, &mut styles)?;
+    insert_own(deck, design.own_table_styles, &mut styles)?;
     styles.insert("builtin".into(), Value::from(BUILTIN_NAMES));
     let mut out = Map::new();
     out.insert("colors".into(), Value::Object(colours));

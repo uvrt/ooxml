@@ -30,15 +30,21 @@ const REGIONS: [(Region, &str); Region::COUNT] = [
     (Region::SeCell, "bottom_right"),
 ];
 
-/// The deck's own styles into `out`: `own`, and `more` where there are more than are listed.
+/// The deck's own styles, `entries` (`Design`'s), into `out`: `own`, and `more` where there are more than are listed.
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(super) fn insert_own(deck: &Deck, out: &mut Map<String, Value>) -> Result<(), SlidesError> {
-    let mut entries: Vec<TableStyleEntry> = deck.table_style_entries()?;
-    entries.retain(|entry| !entry.builtin);
+pub(super) fn insert_own(
+    deck: &Deck,
+    mut entries: Vec<TableStyleEntry>,
+    out: &mut Map<String, Value>,
+) -> Result<(), SlidesError> {
     entries.sort_by_key(|entry| !entry.default);
-    let list = deck.table_style_list()?;
+    // the styles are read only where the deck has one of its own
+    let list = match entries.is_empty() {
+        true => None,
+        false => deck.table_style_list()?,
+    };
     let said = |entry: &TableStyleEntry| {
         let twins = entries.iter().filter(|e| e.name.eq_ignore_ascii_case(&entry.name));
         let by_id = entry.name.is_empty() || twins.count() > 1;

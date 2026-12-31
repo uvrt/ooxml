@@ -16,8 +16,9 @@
 //! Must not: change a part, or resolve a slide's own inheritance (the resolver's).
 
 use crate::deck::{Deck, SlidesError};
+use crate::table_styles::TableStyleEntry;
 use ooxml_colour::{effective_colour_map, ColourMap, SourceColour, POWERPOINT};
-use ooxml_drawingml::table_styles::TableStyles;
+use ooxml_drawingml::table_styles::{builtin_name, TableStyles};
 use ooxml_opc::Package;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
@@ -73,6 +74,8 @@ pub struct Design {
     pub tints: Vec<(&'static str, Vec<String>)>,
     /// The table style the deck gives a new table: its name, else its id.
     pub default_table_style: Option<String>,
+    /// The deck's own table styles (none of PowerPoint's built-in), in order.
+    pub own_table_styles: Vec<TableStyleEntry>,
 }
 
 impl Deck {
@@ -100,13 +103,14 @@ impl Deck {
                 (*slot, tints(slot, luminance(hex)))
             })
             .collect();
-        let default_table_style = self.default_table_style_name()?;
+        let (default_table_style, own_table_styles) = self.named_table_styles()?;
         Ok(Design {
             colours,
             fonts,
             roles: roles(&usage),
             tints,
             default_table_style,
+            own_table_styles,
         })
     }
 
@@ -225,11 +229,17 @@ impl Deck {
         Ok(self.models().table_styles(package, &part)?)
     }
 
-    /// The deck's default table style by name, else id.
-    fn default_table_style_name(&self) -> Result<Option<String>, SlidesError> {
-        let styles = self.table_style_entries()?;
-        let default = styles.into_iter().find(|entry| entry.default);
-        Ok(default.map(|entry| if entry.name.is_empty() { entry.id } else { entry.name }))
+    /// The deck's default table style by name, else id, and its own styles.
+    fn named_table_styles(&self) -> Result<(Option<String>, Vec<TableStyleEntry>), SlidesError> {
+        let (default, mut stated) = self.stated_table_styles()?;
+        let shown = |entry: &TableStyleEntry| match entry.name.is_empty() {
+            true => entry.id.clone(),
+            false => entry.name.clone(),
+        };
+        let builtin = || default.as_deref().and_then(builtin_name).map(str::to_owned);
+        let named = stated.iter().find(|entry| entry.default).map(shown).or_else(builtin);
+        stated.retain(|entry| !entry.builtin);
+        Ok((named, stated))
     }
 
     /// `dc:creator` in the core properties, its text.

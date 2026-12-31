@@ -25,7 +25,7 @@ fn listed(styles: &[(String, &str, &str)], default: &str) -> Map<String, Value> 
     );
     let deck = Deck::read(package.with_bytes(&part, Arc::from(xml.into_bytes()))).unwrap();
     let mut out = Map::new();
-    insert_own(&deck, &mut out).unwrap();
+    insert_own(&deck, deck.design().unwrap().own_table_styles, &mut out).unwrap();
     out
 }
 
