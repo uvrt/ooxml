@@ -94,6 +94,40 @@ pub(crate) fn icons_json(deck: &Deck, ids: &[u32], measuring: Measuring<'_>) -> 
     out
 }
 
+/// Takes out of the collisions of `data`, of the slides `ids`, those its `icons` tell with their `fix`: an
+/// icon, or a member of its group, over the text of its cell and of no other.
+pub(crate) fn tell_once(deck: &Deck, ids: &[u32], data: &mut Map<String, Value>) {
+    let icons = data.get("icons").and_then(Value::as_array).into_iter().flatten();
+    let over = icons.filter(|icon| icon.get("over_text").is_some());
+    let told: Vec<(Value, Value)> = over
+        .filter_map(|icon| Some((icon.get("icon")?.clone(), icon.get("cell")?.clone())))
+        .collect();
+    if told.is_empty() {
+        return;
+    }
+    let slides = ids.iter().filter_map(|id| deck.slide(*id));
+    let shapes = slides.filter_map(|entry| Some(Shapes::of(deck, &entry.part).ok()?.addresses(entry.id)));
+    let shapes: Vec<_> = shapes.collect();
+    let within = |shape: &str, icon: &str| {
+        shapes.iter().any(|of_slide| {
+            let path = |address: &str| of_slide.iter().find(|(_, own)| *own == address).map(|(path, _)| path);
+            path(shape)
+                .zip(path(icon))
+                .is_some_and(|(shape, icon)| shape.starts_with(icon))
+        })
+    };
+    if let Some(Value::Array(collisions)) = data.get_mut("collisions") {
+        collisions.retain(|c| {
+            let shape = c.get("shape").and_then(Value::as_str).unwrap_or_default();
+            let one = c.get("cells").is_none();
+            !(one
+                && told.iter().any(|(icon, cell)| {
+                    c.get("other") == Some(cell) && icon.as_str().is_some_and(|icon| within(shape, icon))
+                }))
+        });
+    }
+}
+
 /// What is told of one slide; `None` where it has no icon, or cannot be read.
 fn of_slide(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Option<Vec<Value>> {
     let sheet = Shapes::of(deck, &entry.part).ok()?;

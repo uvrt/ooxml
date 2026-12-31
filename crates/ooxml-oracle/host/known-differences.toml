@@ -1017,3 +1017,85 @@ tool = "edit_chart"
 at = 5
 fields = ["result.warnings"]
 cause = "round 80 (lane chart-scale): category 1 is the category labelled 1, as before; it is also position 1, another category, and the reply now says which was taken"
+
+# table-text-covered-2026-12-31: a table over another's cells is a collision, by the first cell and how many there are.
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_columns_are_picked_and_ordered_by_name_and_default_to_all"
+tool = "ppt_add_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_header_given_or_none"
+tool = "ppt_add_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[None-due0]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[locale1-due1]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[en-US-due0]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[nl-BE-due1]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[de-DE-due2]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[fr-FR-due3]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[fr-BE-due4]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"
+
+[[difference]]
+decision = "table-text-covered-2026-12-31"
+stream = "frozen/pptx-agent/values"
+case = "tests/test_tables_from_data.py::test_a_tables_dates_in_a_date_format[en-BE-due5]"
+tool = "ppt_edit_table"
+fields = ["result.checks.collisions"]
+cause = "round 89, lane covers (decision table-text-covered-2026-12-31): the slide's second table stands on the first in the same place, over its cells' text; 0.1 told nothing"

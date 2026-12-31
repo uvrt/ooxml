@@ -894,6 +894,10 @@ impl Facts {
                     }
                     self.collisions.push(Value::Object(entry));
                 }
+                Problem::OverCells(over) => {
+                    self.collisions
+                        .push(over_cells::entry(over, id(&over.shape), measured.ids.get(&over.table)));
+                }
                 Problem::OffSlide { path, past, text, rows } => {
                     entry.insert("shape".into(), id(path));
                     entry.insert("past".into(), pt(*past as f64));
@@ -1029,6 +1033,7 @@ mod hidden_lines;
 pub(crate) mod lacked;
 mod layout;
 mod no_bold;
+mod over_cells;
 pub(crate) mod room;
 mod row_slack;
 mod rows_past;
