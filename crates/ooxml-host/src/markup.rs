@@ -41,6 +41,9 @@ pub(crate) fn asked(
     let mut out: Vec<Asked> = Vec::new();
     for path in paths {
         walk(arguments, path, &mut |text, field| {
+            if !text.contains("{{") {
+                return Ok(text.to_owned());
+            }
             let chars: Vec<char> = text.chars().collect();
             // (one with a tag in it is in no text of its own)
             for reference in found(&chars).into_iter().filter(|r| !r.inside.contains('<')) {

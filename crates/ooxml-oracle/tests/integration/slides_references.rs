@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::slides_add_svg::{row, svg};
+use crate::slides_contrast_told::SMARTART;
 use crate::slides_host::{call, session};
 use crate::slides_tiles::{ok, part, DECK};
 use ooxml_host::HostSession;
@@ -19,9 +20,16 @@ use std::sync::Arc;
 const PHOTO: &[u8] = include_bytes!("../data/icons/photo.png");
 const LEFT: &str = "unresolved_references";
 
-/// A deck with an empty slide `$s` and the dataset `d:made`: a key, a note and a score.
+/// A deck with an empty slide `$s` and the dataset `d:made`.
 fn host() -> HostSession {
-    let s = session(DECK);
+    let s = with_made(DECK);
+    ok(&s, "ppt_add_slide", json!({"doc": "d1", "layout": "Blank", "ref": "s"}));
+    s
+}
+
+/// `deck` with the dataset `d:made`: a key, a note and a score.
+fn with_made(deck: &[u8]) -> HostSession {
+    let s = session(deck);
     let text = |t: &str| Cell::Text(t.to_owned());
     let notes = [
         "Access",
@@ -38,7 +46,6 @@ fn host() -> HostSession {
     let made = Dataset::new(columns, rows.collect()).unwrap().with_keys(1).unwrap();
     s.keep_datasets(vec![DatasetEntry::new("made", Arc::new(made), None)])
         .unwrap();
-    ok(&s, "ppt_add_slide", json!({"doc": "d1", "layout": "Blank", "ref": "s"}));
     s
 }
 
@@ -261,15 +268,6 @@ fn a_reference_left_as_text_is_told() {
     assert_eq!(left(&s), Value::from(told));
 }
 
-/// The Markdown of a draft puts no values in yet: what it leaves is told.
-#[test]
-fn a_drafts_leftover_is_told() {
-    let s = host();
-    let markdown = "# Level {{d:made/1/score}}\n\n- One\n";
-    let reply = ok(&s, "ppt_draft_slides", json!({"doc": "d1", "markdown": markdown}));
-    assert_eq!(reply["checks"][LEFT].as_array().unwrap().len(), 1, "{reply:#}");
-}
-
 /// Each argument that takes a reference and has no test above: the tool, its arguments with one, the
 /// parts it writes and what they then say.
 const TEXTS: &str = r##"[
@@ -286,7 +284,11 @@ const TEXTS: &str = r##"[
 ["ppt_add_table", {"slide": "$s", "box": {"x": 9, "y": 9, "w": 90, "h": 90}, "from": "d:made", "from_columns": ["key"], "header": ["Level {{d:made/1/score}}"]}, "/slides/", ">Level 2<"],
 ["ppt_edit_table", {"action": "set_cells", "target": "$t", "from": "d:made", "from_columns": ["key"], "header": ["Level {{d:made/1/score}}"]}, "/slides/", ">Level 2<"],
 ["ppt_manage_slides", {"action": "duplicate", "slide": "$s", "notes": "Level {{d:made/1/score}}"}, "/notesSlides/", ">Level 2<"],
-["ppt_manage_slides", {"action": "import", "source_doc": "d2", "slide": "s:256", "notes": "Level {{d:made/1/score}}"}, "/notesSlides/", ">Level 2<"]
+["ppt_manage_slides", {"action": "import", "source_doc": "d2", "slide": "s:256", "notes": "Level {{d:made/1/score}}"}, "/notesSlides/", ">Level 2<"],
+["edit_chart", {"action": "set_title", "target": "$c", "text": "Level {{d:made/1/score}}"}, "/charts/", ">Level 2<"],
+["edit_chart", {"action": "rename_category", "target": "$c", "renames": [{"category": "A", "text": "Level {{d:made/1/score}}"}]}, "/charts/", ">Level 2<"],
+["edit_chart", {"action": "set_point_labels", "target": "$c", "series": 0, "labels": ["Level {{d:made/1/score}}", "B"]}, "/charts/", ">Level 2<"],
+["set_properties", {"title": "Level {{d:made/1/score}}"}, "docProps/core", ">Level 2<"]
 ]"##;
 
 #[test]
@@ -302,6 +304,9 @@ fn every_other_text_has_the_values_it_names() {
         ok(&s, "ppt_add_shape", json!({"doc": "d1", "slide": "$s", "items": plain}));
         let table = json!({"doc": "d1", "slide": "$s", "box": area, "rows": 9, "columns": 1, "ref": "t"});
         ok(&s, "ppt_add_table", table);
+        let chart = json!({"doc": "d1", "action": "add", "target": "$s", "chart_type": "column", "box": area, "ref": "c",
+            "categories": ["A", "B"], "data": [{"name": "One", "values": [1, 2]}]});
+        ok(&s, "edit_chart", chart);
         let before = part(&s, &place).contains(&says);
         arguments["doc"] = json!("d1");
         let reply = call(&s, &tool, arguments.clone());
@@ -311,4 +316,14 @@ fn every_other_text_has_the_values_it_names() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_diagrams_text_has_the_value_it_names() {
+    let s = with_made(SMARTART);
+    let text =
+        json!({"doc": "d1", "action": "set_text", "target": "256.3", "node": 0, "text": "Level {{d:made/1/score}}"});
+    let reply = ok(&s, "edit_smartart", text);
+    assert_eq!(reply["data"]["facts"].as_array().unwrap().len(), 1, "{reply:#}");
+    assert!(part(&s, "/diagrams/data").contains(">Level 2<"));
 }

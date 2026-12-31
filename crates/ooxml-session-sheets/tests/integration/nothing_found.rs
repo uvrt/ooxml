@@ -1,6 +1,6 @@
 //! Filters of a workbook that find nothing (round 89): a text written in quotes is read
 //! without them where only so its column holds it (`xlsx_query`, `xlsx_derive`, its
-//! `pivot_values`), a cell that holds the quotes is found first, and a filter
+//! `pivot_values`, the AutoFilter), a cell that holds the quotes is found first, and a filter
 //! that finds no rows is named, its column's values in the data alone. All made up.
 
 use crate::common::{call, call_as, session};
@@ -159,4 +159,43 @@ fn a_second_page_reads_it_as_the_first_did() {
     let second = call(&s, "xlsx_query", args);
     assert_eq!(second["data"]["rows"][0][0]["v"], json!("A3"), "{second}");
     assert_eq!(second["data"]["unquoted"], first["data"]["unquoted"], "{second}");
+}
+
+#[test]
+fn an_autofilter_hides_no_rows_for_a_pair_of_quotes() {
+    let s = session();
+    let doc = scores(&s);
+    let filter = |more: Value| {
+        let mut item = json!({"column": "part"});
+        if let (Some(item), Value::Object(more)) = (item.as_object_mut(), more) {
+            item.extend(more);
+        }
+        let done = call(
+            &s,
+            "xlsx_format",
+            json!({"doc": doc, "target": ["t:Scores/header"], "filter": [item]}),
+        );
+        assert_eq!(done["ok"], json!(true), "{done}");
+        done
+    };
+    for (item, hidden) in [
+        (json!({"values": ["\"Access\""]}), 3),
+        (json!({"op": "eq", "value": "\"Access\""}), 3),
+        (json!({"op": "contains", "value": "'acc'"}), 3),
+        (json!({"op": "ne", "value": "\"Access\""}), 2),
+        (json!({"values": ["\"Backup\""]}), 4),
+    ] {
+        let done = filter(item.clone());
+        let told = &done["data"]["autofilter"];
+        assert_eq!(told["hidden_rows"], json!(hidden), "{item} {done}");
+        assert_eq!(told.get("unquoted").is_some(), hidden != 4, "{item} {done}");
+        assert!(told.get("unmatched").is_none(), "{done}");
+    }
+    let done = filter(json!({"values": ["Training"]}));
+    let told = &done["data"]["autofilter"]["where_unmatched"][0];
+    assert_eq!(told["at"], json!("filter[0]"), "{done}");
+    assert!(
+        warned(&done).contains("filter[0] (part values) finds no rows"),
+        "{done}"
+    );
 }

@@ -1,1 +1,2 @@
 - References to values in a drawing's text and in every text the deck tools write; `unresolved_references` in a deck's checks.
+- References to values in the Markdown of `ppt_draft_slides`, and in the texts of `edit_chart`, `edit_smartart` and `set_properties`.

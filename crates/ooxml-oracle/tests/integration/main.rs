@@ -40,6 +40,7 @@ cfg_select! {
         mod slides_contrast_told;
         mod slides_diagrams;
         mod slides_drawn_text;
+        mod slides_draft_references;
         mod slides_effects;
         mod slides_dates;
         mod slides_eighths;
@@ -59,6 +60,7 @@ cfg_select! {
         mod slides_lying_dots;
         mod slides_many;
         mod slides_model;
+        mod slides_new_looks;
         mod slides_old_texts;
         mod slides_paths;
         mod slides_placeholder_refs;

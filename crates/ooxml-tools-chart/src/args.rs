@@ -262,6 +262,7 @@ pub struct Rename {
     /// Label now, or number from 0.
     pub category: String,
     /// Label to show.
+    #[arg(facts)]
     pub text: String,
 }
 
@@ -353,6 +354,7 @@ pub struct EditChart {
     /// set_value: the value; set_gap_width: % of a bar's width.
     pub value: Option<f64>,
     /// New name, label or title; add: the chart title.
+    #[arg(facts)]
     pub text: Option<String>,
     /// add, rename_category: categories shown by other labels, e.g. codes of from.
     #[arg(map_as_pairs)]
@@ -373,6 +375,7 @@ pub struct EditChart {
     /// set_text_style, add: only this text. Default all.
     pub part: Option<TextPart>,
     /// set_point_labels: one per point.
+    #[arg(facts)]
     pub labels: Option<Vec<String>>,
     /// set_point_labels: also in the workbook (Value From Cells).
     pub cells: Option<bool>,

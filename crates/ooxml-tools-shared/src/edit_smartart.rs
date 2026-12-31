@@ -37,5 +37,6 @@ pub struct EditSmartArt {
     #[arg(minimum = 0)]
     pub node: Option<i64>,
     /// The node's text.
+    #[arg(facts)]
     pub text: Option<String>,
 }

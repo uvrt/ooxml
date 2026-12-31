@@ -29,7 +29,7 @@ use ooxml_drawingml::read::theme::{FontCollection, FontScheme};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::default_text::{DefaultText, Made};
-use ooxml_slides::new_shapes::LINE_LIKE;
+use ooxml_slides::new_shapes::is_line;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer as SheetLayer, ResolvedSlide, TableLook};
 use ooxml_slides_layout::text::{complex_script_name, east_asian_name, typeface, ResolvedBody, ResolvedRun};
@@ -87,8 +87,8 @@ fn default_faces(deck: &Deck, sheet: &Sheet, entry: &SlideEntry) -> HashMap<Vec<
             .face
             .filter(|face| !face.starts_with('+'))
     };
-    let (text_box, shape) = (face(Made::TextBox), face(Made::Shape));
-    if text_box.is_none() && shape.is_none() {
+    let (text_box, shape, line) = (face(Made::TextBox), face(Made::Shape), face(Made::Line));
+    if text_box.is_none() && shape.is_none() && line.is_none() {
         return HashMap::new();
     }
     let given = |s: &Shape<'_>| {
@@ -97,9 +97,8 @@ fn default_faces(deck: &Deck, sheet: &Sheet, entry: &SlideEntry) -> HashMap<Vec<
             .is_some_and(|p| matches!(attr(p, "txBox"), Some("1" | "true")));
         if boxed {
             text_box.clone()
-        } else if s.preset().is_some_and(|preset| LINE_LIKE.contains(&preset)) {
-            // (inserted as a line, which takes no default for shapes)
-            None
+        } else if s.preset().is_some_and(is_line) {
+            line.clone()
         } else {
             shape.clone()
         }

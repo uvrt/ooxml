@@ -10,6 +10,8 @@
 //! tree ([`with_shape_added`]), or beside one of its shapes ([`with_shape_beside`]); and a
 //! shape's copy under an id of its own ([`copy_as`]).
 //!
+//! Each is in PowerPoint's own look; a theme's is given to it by [`crate::new_look`].
+//!
 //! Must not: draw an id (the edit hands one in, from the ledger), write text but the empty
 //! paragraph a new shape has, or decide a fill or outline (the tool's, through
 //! `ooxml_drawingml::shape_props`).
@@ -21,7 +23,7 @@ use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
 use ooxml_drawingml::connectors::{Frame, Kind};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, local};
+use ooxml_xml::view::local;
 use ooxml_xml::{Children, Element, Name, Node, QName};
 use std::sync::Arc;
 
@@ -273,8 +275,8 @@ pub type Glued<'a> = (&'a str, usize);
 
 /// A new connector (0.1's `connector` and `_write_connections`): `frame` its transform,
 /// preset and adjustments; `start` and `end` written as `a:stCxn` and `a:endCxn` (with
-/// `a:cxnSpLocks` before them) where glued; styled by the theme as PowerPoint styles a line
-/// (the outline `accent1`, the font `tx1`).
+/// `a:cxnSpLocks` before them) where glued; styled as PowerPoint styles a line
+/// ([`Look::Line`]).
 #[must_use]
 pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, end: Option<Glued<'_>>) -> Element {
     let transform = Transform {
@@ -302,7 +304,7 @@ pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, e
     p("cxnSp")
         .with(non_visual)
         .with(properties)
-        .with(style(Style::LINE))
+        .with(style_of(Look::Line, p("style")))
         .close()
 }
 
@@ -311,7 +313,7 @@ pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, e
 /// in the minor font in `lt1`), its text anchored in the middle and centred.
 #[must_use]
 pub fn autoshape(shape: &NewShape<'_>, preset: &str, adjustments: &[(String, i64)]) -> Element {
-    drawn_shape(shape, preset_geometry(&a_name(), preset, adjustments), &Look::Area)
+    drawn_shape(shape, preset_geometry(&a_name(), preset, adjustments), Look::Area)
 }
 
 /// The presets PowerPoint inserts as lines, without a fill (every autoshape it can insert,
@@ -327,47 +329,38 @@ pub const LINE_LIKE: [&str; 8] = [
     "lineInv",
 ];
 
-/// How the theme styles a new shape.
-#[derive(Debug, Clone, Copy)]
-pub enum Look<'a> {
-    /// Filled, its text in `lt1` (an autoshape).
-    Area,
-    /// A line without a fill, its text in `tx1`, as PowerPoint styles [`LINE_LIKE`] (measured):
-    /// with the references of the theme's default for lines ([`line_default`]) where it has one.
-    Line(Option<&'a Element>),
+/// Whether PowerPoint makes a shape of `preset` as a line: one of [`LINE_LIKE`], or a line or
+/// connector itself.
+#[must_use]
+pub fn is_line(preset: &str) -> bool {
+    let connector = ["straightConnector", "bentConnector", "curvedConnector"];
+    LINE_LIKE.contains(&preset) || preset == "line" || connector.iter().any(|name| preset.starts_with(name))
 }
 
-/// The style of the theme's own default for new lines (`a:objectDefaults/a:lnDef/a:style`);
-/// `None` where it has none, or one that draws no line.
-#[must_use]
-pub fn line_default(theme: &Element) -> Option<&Element> {
-    let style = ["objectDefaults", "lnDef", "style"]
-        .into_iter()
-        .try_fold(theme, |at, name| child(at, name))?;
-    let line = child(style, "lnRef").and_then(|line| attr(line, "idx"))?;
-    (line != "0").then_some(style)
+/// How PowerPoint styles a new shape in a theme that does not define it ([`crate::new_look`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Look {
+    /// Filled, its text in `lt1` (an autoshape).
+    Area,
+    /// A line without a fill, its text in `tx1`, as PowerPoint styles [`LINE_LIKE`] (measured).
+    Line,
 }
 
 /// `a:custGeom` or `a:prstGeom` made by `geometry`, which is handed a name in DrawingML's
 /// namespace, as a new shape with an autoshape's text (anchored in the middle and centred).
 #[must_use]
-pub fn drawn_by(shape: &NewShape<'_>, geometry: impl FnOnce(&Name) -> Owned, look: &Look<'_>) -> Element {
+pub fn drawn_by(shape: &NewShape<'_>, geometry: impl FnOnce(&Name) -> Owned, look: Look) -> Element {
     drawn_shape(shape, geometry(&a_name()), look)
 }
 
-fn drawn_shape(shape: &NewShape<'_>, geometry: Owned, look: &Look<'_>) -> Element {
+fn drawn_shape(shape: &NewShape<'_>, geometry: Owned, look: Look) -> Element {
     let properties = p("spPr")
         .with(xfrm(&a_name(), &a_name(), "xfrm", &shape.frame))
         .with(geometry);
-    let style = match look {
-        Look::Area => style(Style::SHAPE),
-        Look::Line(None) => style(Style::PLAIN_LINE),
-        Look::Line(Some(given)) => style_references(given),
-    };
     p("sp")
         .with(non_visual(shape, false))
         .with(properties)
-        .with(style)
+        .with(style_of(look, p("style")))
         .with(text_body(
             p("txBody"),
             &[("rtlCol", "0"), ("anchor", "ctr")],
@@ -713,56 +706,27 @@ impl Style {
         effect: "0",
         font: "lt1",
     };
-    /// A line-like shape's in a theme without a default for lines.
-    const PLAIN_LINE: Style = Style {
+    /// A line's and a connector's.
+    const LINE: Style = Style {
         line: ("1", None),
         fill: "0",
         effect: "0",
         font: "tx1",
     };
-    /// A connector's.
-    const LINE: Style = Style {
-        line: ("2", None),
-        fill: "0",
-        effect: "1",
-        font: "tx1",
-    };
 }
 
-/// The references of a theme's default style (`a:style`) as a shape's `p:style`; its fill's
-/// index 0, for a line has none.
-fn style_references(given: &Element) -> Owned {
-    fn copied(element: &Element) -> Owned {
-        let mut out = a(local(element));
-        for attribute in element.attributes() {
-            out.set_attr(attribute.name.local(), &attribute.value);
-        }
-        element.child_elements().fold(out, |out, c| out.with(copied(c)))
-    }
-    let mut out = p("style");
-    for tag in ["lnRef", "fillRef", "effectRef", "fontRef"] {
-        let Some(reference) = child(given, tag) else {
-            return style(Style::PLAIN_LINE);
-        };
-        let mut reference = copied(reference);
-        if tag == "fillRef" {
-            reference.set_attr("idx", "0");
-        }
-        out.push(reference);
-    }
-    out
+/// `holder` with the references `look` is styled by, as a theme's definition states them.
+pub(crate) fn style_of(look: Look, holder: Owned) -> Owned {
+    styled(
+        holder,
+        match look {
+            Look::Area => Style::SHAPE,
+            Look::Line => Style::LINE,
+        },
+    )
 }
 
-/// `holder` with an autoshape's references, as a theme's default for shapes states them.
-pub(crate) fn shape_style(holder: Owned) -> Owned {
-    styled(holder, Style::SHAPE)
-}
-
-/// A new shape's `p:style` (0.1's `_style`), every reference in `accent1`.
-fn style(style: Style) -> Owned {
-    styled(p("style"), style)
-}
-
+/// `holder` with `style`'s references, every one in `accent1` but the font's (0.1's `_style`).
 fn styled(holder: Owned, style: Style) -> Owned {
     let scheme = |tag: &str, idx: &str, shade: Option<&str>| {
         let mut colour = a("schemeClr").with_attr("val", "accent1");
