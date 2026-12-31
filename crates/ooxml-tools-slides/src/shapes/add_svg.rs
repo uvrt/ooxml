@@ -3,16 +3,18 @@
 //! thing gets its id, its name (the SVG's id) and its ref, its colours the theme's where they
 //! are the same ([`paint`]), its text laid out, put where the SVG has it and moved into the
 //! shape it stands in ([`words`]), the images it names found and placed as pictures ([`pictures`]), its
-//! `title` and `desc` the alternative text, the values its text names by reference put in ([`values`]); and the reply says
+//! `title` and `desc` the alternative text, the values its text names by reference put in ([`values`]), the shapes
+//! of the slide it names given their places in it ([`placed`]); and the reply says
 //! what was made and where ([`listing`]), what was not, and which text stayed apart, with why.
 //!
 //! Must not: read SVG, write DrawingML itself (`ooxml_slides::new_shapes`, `shape_props`), or
-//! change anything the slide has.
+//! change anything the slide has but the place and size of a shape the drawing names.
 
 mod listing;
 mod once;
 mod paint;
 mod pictures;
+mod placed;
 mod values;
 mod words;
 
@@ -26,7 +28,7 @@ use crate::shapes::add_shape::theme_of;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::svg_design::{
-    self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Picture, Place, Shape, TextBlock,
+    self, turned_box, Alt, Design, Form, Item, Made, Note, Objects, Overflow, Picture, Place, Shape, TextBlock,
 };
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
@@ -41,7 +43,9 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Tree};
 use paint::{Palette, Unnamed};
 use pictures::Shown;
+use placed::{Placed, Put};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use values::Values;
@@ -100,6 +104,7 @@ fn added(args: &AddSvg, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         host.place()
     ));
     done.created = texts(take("created"));
+    done.changed = texts(take("changed"));
     done.warnings = texts(take("warnings"));
     if let Value::Object(refs) = take("refs") {
         let address = |(name, a): (String, Value)| Some((name, a.as_str()?.to_owned()));
@@ -242,34 +247,21 @@ impl DeckEdit for SvgEdit<'_> {
             .ok_or_else(|| ToolError::internal(format!("{} does not resolve", host.part), WHERE))?;
         let mut palette = Palette::new(&context, self.measuring.resolver(&deck), unnamed);
         let before = working.tree(&host.part)?;
-        let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, &host, &before, nodes);
         let values = Values::of(self.markup, field(self.args));
-        let design = {
-            // (what is only measured is not told of)
-            let mut plain = palette.clone();
-            let (last, mut failed) = (last_id(before.root()), None);
-            let mut measure = |blocks: &[TextBlock]| {
-                let sized = words::sized(working, blocks, last, &mut |nodes| plain.dressed(nodes), &trial);
-                sized.map_err(|e| failed = Some(e)).ok()
-            };
-            let known = |address: &str| self.images.known(address);
-            let read = svg_design::read(
-                self.tree.root(),
-                area,
-                &|spec| palette.look(spec),
-                &mut measure,
-                &known,
-                &|text| values.put_in(text),
-            );
-            let read = read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)));
-            values.refused()?;
-            read?
-        };
+        let given = (&**self.tree.root(), field(self.args));
+        let placed = Placed::of(working, &host, given, self.markup, self.measuring)?;
         let Design {
             items,
             mut notes,
+            moved,
             overflow,
-        } = design;
+        } = self.read(working, (&host, &before), area, (&mut palette, &values, &placed))?;
+        // (what is drawn is laid out beside them in their places)
+        let (put, before) = match moved.as_slice() {
+            [] => (Vec::new(), before),
+            moved => (placed.put(working, &before, moved)?, working.tree(&host.part)?),
+        };
+        let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, &host, &before, nodes);
         let mut ids = working.new_shape_ids(&host.key, &host.part, count(&items))?.into_iter();
         let mut names = Names::of(before.root());
         let mut nodes = palette.dressed(numbered(items, &mut ids, &mut names));
@@ -284,12 +276,15 @@ impl DeckEdit for SvgEdit<'_> {
         let (mut out, told) = said(
             (&self.args.doc, &host),
             &nodes,
-            (notes, overflow),
+            (notes, overflow, &put),
             &palette,
             &names,
             stayed,
             slide,
         );
+        if let Some(warnings) = out.get_mut("warnings").and_then(Value::as_array_mut) {
+            warnings.extend(placed.notes.iter().map(|note| json!(note)));
+        }
         values.tell(&mut out);
         working.tells(told);
         Ok(out)
@@ -297,6 +292,47 @@ impl DeckEdit for SvgEdit<'_> {
 }
 
 impl SvgEdit<'_> {
+    /// What the SVG draws in `area` of the slide as it is `before`.
+    ///
+    /// # Errors
+    /// The SVG's refusal; that of a value or a shape it names; a text or a table that cannot be laid out.
+    fn read(
+        &self,
+        working: &mut Working,
+        (host, before): (&Host, &Tree),
+        area: (f64, f64, f64, f64),
+        (palette, values, placed): (&mut Palette<'_>, &Values<'_>, &Placed<'_>),
+    ) -> Result<Design, ToolError> {
+        let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, host, before, nodes);
+        // (what is only measured is not told of)
+        let mut plain = palette.clone();
+        let (last, mut failed) = (last_id(before.root()), None);
+        // (the texts are laid out with it, and the tables)
+        let working = RefCell::new(working);
+        let mut measure = |blocks: &[TextBlock]| {
+            let mut working = working.borrow_mut();
+            let sized = words::sized(&mut working, blocks, last, &mut |nodes| plain.dressed(nodes), &trial);
+            sized.map_err(|e| failed = Some(e)).ok()
+        };
+        let known = |address: &str| self.images.known(address);
+        let read = svg_design::read(
+            self.tree.root(),
+            area,
+            &|spec| palette.look(spec),
+            &mut measure,
+            &known,
+            &|text| values.put_in(text),
+            Objects {
+                known: &|code| placed.known(code),
+                tall: &|id, width| placed.tall(&mut working.borrow_mut(), before, id, width),
+            },
+        );
+        let read = read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)));
+        values.refused()?;
+        placed.failed()?;
+        read
+    }
+
     /// `nodes` over what the slide had `before`.
     fn put(&self, working: &mut Working, host: &Host, before: &Tree, nodes: &[Node]) -> Result<(), ToolError> {
         let lost = || ToolError::internal(format!("{} has no shape tree", host.part), WHERE);
@@ -549,8 +585,8 @@ fn referred(all: &[&Node], address: &dyn Fn(&Node) -> String, warnings: &mut Vec
     refs
 }
 
-/// How many of each kind `all` are, in words.
-fn tallied(all: &[&Node]) -> String {
+/// How many of each kind `all` are, and how many shapes the slide had are `placed`, in words.
+fn tallied(all: &[&Node], placed: usize) -> String {
     let mut counts = [0usize; 6];
     let mut inside = 0;
     for node in all {
@@ -596,14 +632,18 @@ fn tallied(all: &[&Node]) -> String {
     if inside > 0 {
         made.push_str(&format!(", {inside} text(s) in their shapes,"));
     }
-    made
+    match placed {
+        0 => made,
+        _ if all.is_empty() => format!("Placed {placed} shape(s) it had"),
+        _ => format!("{}, and placed {placed} shape(s) it had", made.trim_end_matches(',')),
+    }
 }
 
 /// What the reply says of `nodes`, made on `host`, and the collisions that tells.
 fn said(
     (doc, host): (&str, &Host),
     nodes: &[Node],
-    (notes, overflow): (Vec<Note>, Vec<Overflow>),
+    (notes, overflow, put): (Vec<Note>, Vec<Overflow>, &[Put]),
     palette: &Palette<'_>,
     names: &Names,
     stayed: words::Stayed,
@@ -611,7 +651,7 @@ fn said(
 ) -> (Value, Vec<Told>) {
     let mut all = Vec::new();
     every(nodes, &mut all);
-    let made = tallied(&all);
+    let made = tallied(&all, put.len());
     let address = |node: &Node| host.address(&node.id.to_string());
     let mut warnings = Vec::new();
     let refs = referred(&all, &address, &mut warnings);
@@ -636,6 +676,7 @@ fn said(
     let mut out = json!({
         "tally": made,
         "created": all.iter().map(|n| address(n)).collect::<Vec<_>>(),
+        "changed": put.iter().map(|p| &p.id).collect::<Vec<_>>(),
         "warnings": warnings,
         "refs": refs,
         "not_made": noted(&notes, true),
@@ -643,9 +684,10 @@ fn said(
         "text_apart": apart,
         "made": list.made(),
         "made_left_out": list.left_out(doc, &host.place()),
+        "placed": Some(put.iter().map(|p| &p.row).collect::<Vec<_>>()).filter(|rows| !rows.is_empty()),
         "edges": list.edges(),
         "edges_left_out": list.edges_left_out(),
-        "overflow": listing::overflowing(&overflow, &refs),
+        "overflow": listing::overflowing(&overflow, &refs, put),
         "fonts": palette.fonts_said(),
         "theme_colours": Some(palette.themed).filter(|n| *n > 0),
     });

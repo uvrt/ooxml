@@ -74,6 +74,7 @@ cfg_select! {
         mod slides_svg;
         mod slides_svg_groups;
         mod slides_svg_listing;
+        mod slides_svg_objects;
         mod slides_svg_once;
         mod slides_svg_pictures;
         mod slides_table_columns;

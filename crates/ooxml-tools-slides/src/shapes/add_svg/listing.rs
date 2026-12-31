@@ -6,9 +6,9 @@
 
 use super::once::{self, Edge};
 use super::words::Words;
-use super::{bounds, Box4, Kind, Node};
+use super::{bounds, Box4, Kind, Node, Put};
 use crate::checks::Told;
-use ooxml_drawingml::svg_design::{Form, Overflow, Shape};
+use ooxml_drawingml::svg_design::{Form, Overflow, Part, Shape};
 use ooxml_tools::refs::fold_ref;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -128,17 +128,34 @@ impl<'n> Listing<'n> {
     }
 }
 
-/// Each group with less room than its content needs: the size it needs and the one it has, points;
-/// null where none is.
-pub(super) fn overflowing(groups: &[Overflow], refs: &Map<String, Value>) -> Value {
+/// Each group with less room than its content needs: the size it needs and the one it has, points, and the
+/// largest thing in it, of a table with its tallest row; null where none is.
+pub(super) fn overflowing(groups: &[Overflow], refs: &Map<String, Value>, put: &[Put]) -> Value {
     let size = |(w, h): (f64, f64)| json!([tenths(w), tenths(h)]);
-    let named = |g: &Overflow| {
-        let own = g.id.as_ref().map(|id| fold_ref(id).unwrap_or_else(|| id.clone()));
+    let named = |id: Option<&String>, else_: &str| {
+        let own = id.map(|id| fold_ref(id).unwrap_or_else(|| id.clone()));
         own.filter(|name| refs.contains_key(name))
-            .map_or_else(|| g.label.clone(), |name| format!("${name}"))
+            .map_or_else(|| else_.to_owned(), |name| format!("${name}"))
     };
-    let each = groups.iter();
-    let each = each.map(|g| json!({"group": named(g), "needs": size(g.needs), "has": size(g.has)}));
+    let largest = |(part, took): &(Part, (f64, f64))| {
+        let (name, row) = match part {
+            Part::Shape(id) => (id.clone(), put.iter().find(|p| p.id == *id).and_then(|p| p.tallest)),
+            Part::Id(id) => (named(Some(id), id), None),
+            Part::Text(text) | Part::Tag(text) => (text.clone(), None),
+        };
+        let mut out = json!({"part": name, "size": size(*took)});
+        if let (Some(out), Some((row, tall))) = (out.as_object_mut(), row) {
+            out.insert("tallest_row".to_owned(), json!([row, tenths(tall)]));
+        }
+        out
+    };
+    let each = groups.iter().map(|g| {
+        let mut out = json!({"group": named(g.id.as_ref(), &g.label), "needs": size(g.needs), "has": size(g.has)});
+        if let (Some(out), Some(part)) = (out.as_object_mut(), &g.largest) {
+            out.insert("largest".to_owned(), largest(part));
+        }
+        out
+    });
     let all: Vec<Value> = each.collect();
     if all.is_empty() {
         Value::Null
@@ -148,7 +165,7 @@ pub(super) fn overflowing(groups: &[Overflow], refs: &Map<String, Value>) -> Val
 }
 
 /// `v` to a tenth, whole where it is.
-fn tenths(v: f64) -> Value {
+pub(super) fn tenths(v: f64) -> Value {
     let v = (v * 10.0).round() / 10.0;
     if v.fract() == 0.0 {
         json!(super::super::emu(v) / 12_700)
