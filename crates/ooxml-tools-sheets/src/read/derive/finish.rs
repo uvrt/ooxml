@@ -8,6 +8,7 @@
 //!
 //! Must not: read a cell, or keep the result (the handler defines the dataset).
 
+use super::super::query::watch::unmatched;
 use super::super::query::Count;
 use super::pass::{text_key, typed_key, Acc, Cell, Group, GroupKey, Part, SortKey, State, MAX_GROUPS};
 use super::pivot::{Pivot, PivotColumn, PivotKey};
@@ -21,6 +22,7 @@ use ooxml_sheets::cells::{serial_text, ReadSettings};
 use ooxml_sheets::exact::{round_half_away, Ratio};
 use ooxml_sheets::source::Uncalculated;
 use ooxml_tools::datasets::{Cache, CACHE_EXTERNAL, CACHE_STATUSES};
+use ooxml_tools::filters::Filters;
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -85,6 +87,8 @@ pub(super) struct Derived {
     pub(super) not_compared: Vec<(String, Count)>,
     pub(super) loosened: Vec<(String, Count)>,
     pub(super) notes: Vec<String>,
+    /// What the filters are said to have done ([`filters`]).
+    pub(super) filters: Filters,
     pub(super) hidden: Count,
     pub(super) totals: Vec<(String, Total)>,
     /// Each pivot column by name.
@@ -205,6 +209,7 @@ pub(super) fn finish(
         not_compared: state.not_compared.clone(),
         loosened: state.loosened.clone(),
         notes: notes(plan),
+        filters: filters(plan, state),
         hidden: state.hidden.clone(),
         totals: totals(plan, state, sourcing),
         pivot_columns: pivot_columns(pivoted.as_deref().unwrap_or_default()),
@@ -564,6 +569,22 @@ pub(super) fn notes(plan: &Plan) -> Vec<String> {
         }
     }
     notes
+}
+
+/// What the filters are said to have done: the values read without their quotes, and, where
+/// no row matched, the filters that find none.
+pub(super) fn filters(plan: &Plan, state: &State) -> Filters {
+    let (unmatched, together) = if state.matched == 0 {
+        let types = plan.tests.iter().map(|t| (t, plan.type_of(t.offset)));
+        unmatched(types.zip(&state.watches))
+    } else {
+        (Vec::new(), None)
+    };
+    Filters {
+        unquoted: plan.unquoted.clone(),
+        unmatched,
+        together,
+    }
 }
 
 /// Counts by reason, in the order results list them.

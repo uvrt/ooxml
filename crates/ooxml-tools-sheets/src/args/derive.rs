@@ -139,7 +139,7 @@ pub struct XlsxDerive {
     pub id: String,
     /// Document id; not needed for a dataset (d:).
     pub doc: Option<String>,
-    /// Filters, all met. value as JSON writes it: 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.
+    /// Filters, all met. value: text as is, no quotes; 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.
     #[arg(rename = "where")]
     pub where_: Option<Vec<DeriveWhere>>,
     /// Columns to group by.

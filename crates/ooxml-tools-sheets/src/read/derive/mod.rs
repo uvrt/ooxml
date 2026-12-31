@@ -463,6 +463,7 @@ fn derive<'r, R: Rows + Columns>(
     let mut plan = Plan::new(rows, given, (reading.date1904, reading.dataset))?;
     let coercing = Coercing::new(&given.coerce, &reading.settings);
     let (types, issues) = type_pass(rows, &plan.typed, reading.local.as_ref(), &coercing)?;
+    plan.settle(rows, &types)?;
     plan.check_types(rows.names(), types, &issues)?;
     let state = second_pass(&plan, rows, &coercing)?;
     let sourcing = sourcing(state.used > 0)?;
@@ -732,6 +733,7 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
             warnings.push(unmatched_warning(c.count, first, Some(column)));
         }
     }
+    derived.filters.report(&mut data, &mut warnings);
     if derived.hidden.count > 0 {
         data.insert("hidden".into(), derived.hidden.json());
     }

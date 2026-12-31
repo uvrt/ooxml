@@ -131,10 +131,13 @@ pub(crate) fn query_dataset(args: &XlsxQuery, asked: Asked<'_>, access: &dyn Dat
             data.insert(name.into(), Value::Object(out));
         }
     }
-    data.insert("rows".into(), Value::Array(Vec::new()));
     let mut warnings = found.notes.clone();
     if found.rows.is_empty() {
         warnings.extend(loosely(&rows, &where_));
+    }
+    found.filters.report(&mut data, &mut warnings);
+    data.insert("rows".into(), Value::Array(Vec::new()));
+    if found.rows.is_empty() {
         let mut done = Done::new(summary(&query.label, 1, 0, 0, query.count, false));
         done.data = Some(Value::Object(data).into());
         done.total = Some(0);
