@@ -215,7 +215,7 @@ pub(super) fn said(out: &mut Value, done: &mut Done, of_theme: bool) {
     let Some(style) = out.get_mut(KEY).and_then(Value::as_object_mut) else {
         return;
     };
-    let mut on = |key: &str| style.remove(key) == Some(Value::Bool(true));
+    let mut on = |key: &str| style.shift_remove(key) == Some(Value::Bool(true));
     let (made, changed) = (on(MADE), on(CHANGED));
     let slides = style.shift_remove(SLIDES);
     let name = repr_str(style.get("name").and_then(Value::as_str).unwrap_or_default());
