@@ -1,9 +1,11 @@
 //! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, with `default_text`: decision
-//! default-text-2026-12-27; and with `table_style`: table-style-made-2026-12-31).
+//! default-text-2026-12-27; with `table_style`: table-style-made-2026-12-31; and with
+//! `looks`: shape-looks-2026-12-31).
 //!
 //! Must not: hold a handler.
 
-use ooxml_tools::{ArgEnum, ToolArgs};
+use ooxml_tools::{ArgEnum, NameOr, ToolArgs};
+use serde_json::{Map, Value};
 
 #[allow(missing_docs)]
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +120,16 @@ pub struct SetThemeTableStyle {
     pub regions: Option<Vec<SetThemeRegionLook>>,
 }
 
+/// Part of `ppt_set_theme`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetThemeLook {
+    /// E.g. card.
+    pub name: String,
+    /// E.g. fill bg1; line #DDE5DF 0.75; corner 6; shadow 000000 alpha=16% blur 10 distance 3 angle 90; text tx1 32 bold; icon bg1 20. A gradient: fill accent1 > accent2 90. none: not there; inherit: not said.
+    // (an object is taken to be refused in this look's own words)
+    pub look: NameOr<Map<String, Value>>,
+}
+
 /// `ppt_set_theme`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(
@@ -137,4 +149,7 @@ pub struct SetTheme {
     pub default_text: Option<SetThemeDefaultText>,
     /// Make a table style, or change one: its tables follow, what you leave out stays.
     pub table_style: Option<SetThemeTableStyle>,
+    /// Named looks for shapes, made or changed: what you leave out stays.
+    #[arg(map_as_pairs)]
+    pub looks: Option<Vec<SetThemeLook>>,
 }

@@ -776,6 +776,7 @@ pub use edit_master::edit_master;
 pub(crate) mod empty_placeholders;
 pub mod follow_sample;
 mod import;
+mod looks;
 mod news;
 mod set_layout;
 mod set_theme;

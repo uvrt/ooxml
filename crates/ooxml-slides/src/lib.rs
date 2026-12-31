@@ -28,6 +28,7 @@
 //! placeholder filled), and a shape copied within its deck ([`copies`]:
 //! fresh ids, the parts it uses carried), and a slide of another deck copied in ([`importing`]);
 //! and what ties an icon to a cell of a table ([`cell_bond`]);
+//! and the named looks a deck keeps for its shapes ([`looks`]);
 //! and which shapes of like slides correspond ([`matching`]) and which slides are copies of a
 //! sample ([`copies_of`]);
 //! and the records it keeps of
@@ -61,6 +62,7 @@ pub mod importing;
 pub mod layout_change;
 pub mod layout_list;
 mod ledger;
+pub mod looks;
 pub mod matching;
 pub mod model;
 mod models;
