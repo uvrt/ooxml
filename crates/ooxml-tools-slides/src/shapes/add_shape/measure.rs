@@ -9,11 +9,12 @@
 //! (ooxml-slides-layout's).
 
 use super::path::{box_of, form_of, sized};
-use super::write_item_text;
+use super::{look_of, write_item_text};
 use crate::args::{AddShape, AddShapeItem};
 use crate::call::DeckCall;
 use crate::checks::broken_json;
 use crate::edit::Working;
+use crate::looks::wear::{DeckLook, Wearer};
 use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
 use crate::shapes::emu;
@@ -23,6 +24,7 @@ use crate::text::{one_text, resolve_at, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_drawingml::shape_props::Transform;
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{copy_as, default_name, with_shape_added, with_shape_beside, NewShape};
 use ooxml_slides::{LedgerKey, SeenIds, Sheet};
@@ -113,7 +115,7 @@ fn measure_item(
     );
     let (found, inherited) = match item.like.as_deref() {
         Some(like) => like_copy(&mut working, like, width, field)?,
-        None => preset_shape(&mut working, host, item, width, language)?,
+        None => preset_shape(&mut working, host, (item, field), width, language)?,
     };
     let Sheet::Slide(slide) = found.sheet else {
         return Err(not_a_slide(&found.sheet));
@@ -178,7 +180,7 @@ fn measured_box(item: &AddShapeItem, field: &str, warnings: &mut Vec<String>) ->
 fn preset_shape(
     working: &mut Working,
     host: &Host,
-    item: &AddShapeItem,
+    (item, field): (&AddShapeItem, &str),
     width: i64,
     language: &str,
 ) -> Result<(Found, Transform), ToolError> {
@@ -212,7 +214,9 @@ fn preset_shape(
         frame,
         language,
     };
-    let element = form.element(working, host, &[], &shape)?;
+    let worn = look_of(working, item, field)?;
+    let of_runs = worn.as_ref().map(DeckLook::of_runs).unwrap_or_default();
+    let element = form.element(working, host, (&[], &of_runs), &shape)?;
     let tree = working.tree(&host.part)?;
     let root = with_shape_added(tree.root(), element)
         .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
@@ -222,6 +226,15 @@ fn preset_shape(
         sheet: host.sheet.clone(),
         local: id.to_string(),
     };
+    if let Some(look) = worn {
+        let wearer = Wearer {
+            found: &found,
+            size: (frame.cx, frame.cy),
+            line: form.made() == Made::Line,
+            own: &[],
+        };
+        look.worn(working, &wearer, ("", &mut Vec::new()))?;
+    }
     Ok((found, frame))
 }
 

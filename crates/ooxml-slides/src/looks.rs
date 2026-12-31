@@ -4,6 +4,8 @@
 //! pasted with its source's formatting brings its deck's theme, and the looks in it, as another
 //! master's: not this deck's.) A deck without looks has no such extension.
 //!
+//! Also which look a shape has ([`Worn`]).
+//!
 //! PowerPoint keeps it when it saves (measured), but declares an empty default namespace on it: read
 //! by namespace, never compared as text. What a later version says beyond this is passed over.
 //!
@@ -106,6 +108,10 @@ pub fn with_looks(theme: &Element, looks: &[KeptLook]) -> Element {
         .push(a("ext").with_attr("uri", LOOKS_URI).with(list));
     root.close()
 }
+
+mod worn;
+
+pub use worn::{with_worn, Worn};
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,8 @@
 //! its id the lowest free one the ledger gives, its name PowerPoint's, its stamp in place),
 //! then its text written as `ppt_set_text` writes it (plain text, or a text spec and a frame;
 //! the values written by reference kept on it), its fill and its outline; each named by its
-//! `ref`; one given a `path` a freeform, in its own place ([`path`]); with `fit_height`, grown
+//! `ref`; one given a `look` in that look of the deck's ([`crate::looks::wear`]), over the template's default and under
+//! what the item states; one given a `path` a freeform, in its own place ([`path`]); with `fit_height`, grown
 //! or shrunk to the least height its text fits at ([`super::fit`]). The measuring form
 //! ([`measure`]) builds the same shapes on a scratch edit and says what their text needs.
 //!
@@ -15,6 +16,8 @@ use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
+use crate::looks::wear::{DeckLook, Wearer};
+use crate::looks::words::Piece;
 use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
@@ -165,6 +168,26 @@ enum Sized {
     Path(Transform),
 }
 
+/// The fill, outline and effects `item` states, given to its new shape.
+fn painted(
+    working: &mut Working,
+    found: &Found,
+    item: &AddShapeItem,
+    (field, address): (&str, &str),
+    warnings: &mut Vec<String>,
+) -> Result<(), ToolError> {
+    let look = new_look(item, field, warnings)?;
+    looked(working, found, "spPr", &look)?;
+    if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
+        let outline = outline_of(line)?;
+        change_properties(working, &found.part, &found.local, |properties, a| {
+            outlined(properties, a, &outline);
+        })?;
+    }
+    effects_said(working, found, address, &look.effects, warnings)?;
+    Ok(())
+}
+
 impl AddShapeEdit<'_> {
     /// One item made: its address, and its size where the item did not state it.
     fn add(
@@ -184,6 +207,7 @@ impl AddShapeEdit<'_> {
         )?;
         let (form, frame) = form_of(item, field, warnings)?;
         let adjustments = adjusted(&form, (item, field), &frame, warnings)?;
+        let worn = look_of(working, item, field)?;
         // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
@@ -201,8 +225,9 @@ impl AddShapeEdit<'_> {
             frame,
             language: self.language,
         };
-        let element = form.element(working, host, &adjustments, &shape)?;
-        if form.made() == Made::Line && unfilled(item) {
+        let of_runs = worn.as_ref().map(DeckLook::of_runs).unwrap_or_default();
+        let element = form.element(working, host, (&adjustments, &of_runs), &shape)?;
+        if form.made() == Made::Line && unfilled(item) && worn.is_none() {
             warnings.extend(undrawn_said(
                 &element,
                 item.line.as_ref(),
@@ -219,20 +244,21 @@ impl AddShapeEdit<'_> {
             sheet: host.sheet.clone(),
             local: local.clone(),
         };
+        if let Some(look) = &worn {
+            let wearer = Wearer {
+                found: &found,
+                size: (frame.cx, frame.cy),
+                line: form.made() == Made::Line,
+                own: &stated(item),
+            };
+            look.worn(working, &wearer, (&host.address(&local), warnings))?;
+        }
         if text.is_some() || paragraphs.is_some() || item.frame.is_some() {
             self.write_new_text(working, &found, item, text, paragraphs.as_deref(), field)?;
         }
         describe_shape(working, &host.part, &local, item.alt_text.as_deref())?;
-        let look = new_look(item, field, warnings)?;
-        looked(working, &found, "spPr", &look)?;
-        if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
-            let outline = outline_of(line)?;
-            change_properties(working, &host.part, &local, |properties, a| {
-                outlined(properties, a, &outline);
-            })?;
-        }
         let address = host.address(&local);
-        effects_said(working, &found, &address, &look.effects, warnings)?;
+        painted(working, &found, item, (field, &address), warnings)?;
         form.warn_unseen(item, &address, warnings);
         if item.fit_height != Some(true) {
             return Ok((address, matches!(form, Form::Path(_)).then_some(Sized::Path(frame))));
@@ -266,6 +292,28 @@ impl AddShapeEdit<'_> {
         let placed = placed(self.written, field, paragraphs);
         Spot::of(found, None).written(working, Some(""), &placed).map(drop)
     }
+}
+
+/// The deck's look `item` asks for.
+///
+/// # Errors
+/// As [`DeckLook::named`].
+fn look_of(working: &mut Working, item: &AddShapeItem, field: &str) -> Result<Option<DeckLook>, ToolError> {
+    match item.look.as_deref().filter(|name| !name.trim().is_empty()) {
+        Some(name) => DeckLook::named(working, name, &format!("{field}.look")),
+        None => Ok(None),
+    }
+}
+
+/// The pieces of a look `item` states itself.
+fn stated(item: &AddShapeItem) -> Vec<Piece> {
+    let said = [
+        (Piece::Fill, item.fill.is_some() || item.gradient.is_some()),
+        (Piece::Line, item.line.as_ref().is_some_and(|line| !says_nothing(line))),
+        (Piece::Corner, item.adjustments.as_ref().is_some_and(|a| !a.is_empty())),
+        (Piece::Shadow, item.shadow.is_some()),
+    ];
+    said.into_iter().filter_map(|(piece, on)| on.then_some(piece)).collect()
 }
 
 /// How a new item's shape looks: its fill or gradient, its shadow and soft edge.
