@@ -327,8 +327,8 @@ pub(super) fn element(node: &Node, shape: &Shape, language: &str) -> Result<Elem
             connector(node.id, &node.name, &frame, None, None)
         }
         Form::Path(path) => {
-            let look = if path.closed() { Look::Area } else { Look::Line(None) };
-            drawn_by(&new(path.frame()), |a| path.geometry(a), &look)
+            let look = if path.closed() { Look::Area } else { Look::Line };
+            drawn_by(&new(path.frame()), |a| path.geometry(a), look)
         }
         Form::Preset {
             name,
@@ -341,8 +341,8 @@ pub(super) fn element(node: &Node, shape: &Shape, language: &str) -> Result<Elem
             let ends = ["adj1", "adj2"].into_iter().zip(sweep.iter().flatten());
             let named = corner.iter().map(|c| ("adj", c)).chain(ends);
             let adjustments: Vec<(String, i64)> = named.map(|(name, v)| (name.to_owned(), *v)).collect();
-            let look = if sweep.is_some() { Look::Line(None) } else { Look::Area };
-            drawn_by(&new(frame), |a| preset_geometry(a, name, &adjustments), &look)
+            let look = if sweep.is_some() { Look::Line } else { Look::Area };
+            drawn_by(&new(frame), |a| preset_geometry(a, name, &adjustments), look)
         }
     };
     let line = matches!(shape.form, Form::Line(..));

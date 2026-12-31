@@ -282,9 +282,12 @@ fn a_line_without_a_fill_that_hides_its_line_is_said() {
     filled["fill"] = json!("accent1");
     let reply = add(&s, filled);
     assert!(!warnings(&reply).contains("neither a line nor a fill"), "{reply:#}");
-    // a fill stated: the area's style, as before
+    // a fill stated goes over the theme's look for lines (new-looks-2026-12-31)
     let shape = xml(&s, reply["created"][0].as_str().unwrap());
-    assert!(shape.contains("<a:fillRef idx=\"1\">"), "{shape}");
+    assert!(
+        shape.contains("<a:fillRef idx=\"0\">") && shape.contains("<a:solidFill><a:schemeClr val=\"accent1\"/>"),
+        "{shape}"
+    );
     assert!(warnings(&add(&s, json!({"path": ROAD, "line": {"color": "none"}}))).contains("neither a line nor a fill"));
     let road = xml(
         &s,

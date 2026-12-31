@@ -1,0 +1,430 @@
+{
+ "_about": "The look PowerPoint for Windows gives new shapes in a deck whose theme defines one (a:objectDefaults; decision new-looks-2026-12-31): made by its object model in made-up decks, saved, and read from the slide. `none`: in a theme without definitions; `cases`: a theme's definitions, and of each kind what differs from `none` (spPr without place and geometry; the format of the one paragraph and of its runs or end). shape: a rectangle, ellipse, rounded rectangle, star and closed freeform, alike; textBox; arc: an arc, a brace and an open freeform, alike; connector: AddLine and the three connectors, alike. Each with and without text of two paragraphs, alike. Seen beside it: a definition's picture fill is copied with a relationship of the slide's; a fill set afterwards leaves line, style and text as they are. part-text and part-body also held an a:lnDef behind the a:txDef, out of the schema's order, which PowerPoint did not follow: left out here. Not measured: a shape drawn by hand (a script cannot).",
+ "decision": "new-looks-2026-12-31",
+ "powerpoint": "2612 (16.0.20625)",
+ "platform": "Windows 11",
+ "date": "2026-12-31",
+ "none": {
+  "shape": {
+   "spPr": "",
+   "style": "<a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef>",
+   "bodyPr": "<a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/>",
+   "pPr": "<a:pPr algn=\"ctr\"/>",
+   "run": "<a:rPr/>"
+  },
+  "textBox": {
+   "spPr": "<a:noFill/>",
+   "style": "",
+   "bodyPr": "<a:bodyPr vert=\"horz\" rtlCol=\"0\"><a:spAutoFit/></a:bodyPr>",
+   "pPr": "",
+   "run": "<a:rPr/>"
+  },
+  "arc": {
+   "spPr": "",
+   "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>",
+   "bodyPr": "<a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/>",
+   "pPr": "<a:pPr algn=\"ctr\"/>",
+   "run": "<a:rPr/>"
+  },
+  "connector": {
+   "spPr": "",
+   "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+  }
+ },
+ "cases": [
+  {
+   "name": "fill",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle/></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "style": ""
+    }
+   }
+  },
+  {
+   "name": "line",
+   "objectDefaults": "<a:spDef><a:spPr><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr/><a:lstStyle/></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>",
+     "style": ""
+    }
+   }
+  },
+  {
+   "name": "both",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr/><a:lstStyle/></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>",
+     "style": ""
+    }
+   }
+  },
+  {
+   "name": "both-style",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>"
+    }
+   }
+  },
+  {
+   "name": "style",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "style-other",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"3\"><a:schemeClr val=\"accent2\"/></a:lnRef><a:fillRef idx=\"2\"><a:schemeClr val=\"accent2\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"dk1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "style": "<a:lnRef idx=\"3\"><a:schemeClr val=\"accent2\"/></a:lnRef><a:fillRef idx=\"2\"><a:schemeClr val=\"accent2\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"dk1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "style-nofont",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"/></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"/>"
+    }
+   }
+  },
+  {
+   "name": "effects",
+   "objectDefaults": "<a:spDef><a:spPr><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst>"
+    }
+   }
+  },
+  {
+   "name": "effects-alone",
+   "objectDefaults": "<a:spDef><a:spPr><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:spPr><a:bodyPr/><a:lstStyle/></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+     "style": ""
+    }
+   }
+  },
+  {
+   "name": "depth",
+   "objectDefaults": "<a:spDef><a:spPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"accent5\"/></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"accent6\"/></a:gs></a:gsLst><a:lin ang=\"5400000\" scaled=\"0\"/></a:gradFill><a:ln><a:noFill/></a:ln><a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d><a:sp3d><a:bevelT w=\"63500\" h=\"25400\"/></a:sp3d></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"accent5\"/></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"accent6\"/></a:gs></a:gsLst><a:lin ang=\"5400000\" scaled=\"0\"/></a:gradFill><a:ln><a:noFill/></a:ln><a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d><a:sp3d><a:bevelT w=\"63500\" h=\"25400\"/></a:sp3d>"
+    }
+   }
+  },
+  {
+   "name": "nofill",
+   "objectDefaults": "<a:spDef><a:spPr><a:noFill/><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:noFill/><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>",
+     "style": "<a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "geometry",
+   "objectDefaults": "<a:spDef><a:spPr><a:xfrm rot=\"600000\"><a:off x=\"100\" y=\"100\"/><a:ext cx=\"900000\" cy=\"500000\"/></a:xfrm><a:prstGeom prst=\"hexagon\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>"
+    }
+   }
+  },
+  {
+   "name": "body",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "bodyPr": "<a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr>"
+    }
+   }
+  },
+  {
+   "name": "defppr",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    }
+   }
+  },
+  {
+   "name": "defppr-nostyle",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle></a:spDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "style": "",
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    }
+   }
+  },
+  {
+   "name": "levels",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle><a:lvl1pPr algn=\"r\"><a:defRPr sz=\"2100\" b=\"1\"><a:solidFill><a:schemeClr val=\"accent4\"/></a:solidFill></a:defRPr></a:lvl1pPr><a:lvl2pPr marL=\"228600\"><a:defRPr sz=\"900\"/></a:lvl2pPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {}
+  },
+  {
+   "name": "defppr-levels",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr><a:lvl1pPr algn=\"r\"><a:defRPr sz=\"2100\" b=\"1\"><a:solidFill><a:schemeClr val=\"accent4\"/></a:solidFill></a:defRPr></a:lvl1pPr><a:lvl2pPr marL=\"228600\"><a:defRPr sz=\"900\"/></a:lvl2pPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef>",
+   "made": {
+    "shape": {
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    }
+   }
+  },
+  {
+   "name": "own",
+   "objectDefaults": "<a:spDef><a:spPr></a:spPr><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle><a:defPPr algn=\"ctr\"><a:defRPr/></a:defPPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:noFill/></a:spPr><a:bodyPr vert=\"horz\" rtlCol=\"0\"><a:spAutoFit/></a:bodyPr><a:lstStyle><a:defPPr algn=\"l\"><a:defRPr/></a:defPPr></a:lstStyle></a:txDef>",
+   "made": {
+    "textBox": {
+     "pPr": "<a:pPr algn=\"l\"/>"
+    }
+   }
+  },
+  {
+   "name": "tx",
+   "objectDefaults": "<a:txDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:spPr><a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle></a:txDef>",
+   "made": {
+    "textBox": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+     "bodyPr": "<a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr>",
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    }
+   }
+  },
+  {
+   "name": "tx-style",
+   "objectDefaults": "<a:txDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:txDef>",
+   "made": {
+    "textBox": {
+     "spPr": "",
+     "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "tx-fill-style",
+   "objectDefaults": "<a:txDef><a:spPr><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle><a:lvl1pPr algn=\"r\"><a:defRPr sz=\"2100\" b=\"1\"><a:solidFill><a:schemeClr val=\"accent4\"/></a:solidFill></a:defRPr></a:lvl1pPr><a:lvl2pPr marL=\"228600\"><a:defRPr sz=\"900\"/></a:lvl2pPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:txDef>",
+   "made": {
+    "textBox": {
+     "spPr": "<a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill>",
+     "style": "<a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "tx-bare",
+   "objectDefaults": "<a:txDef><a:spPr></a:spPr><a:bodyPr wrap=\"none\"/><a:lstStyle/></a:txDef>",
+   "made": {
+    "textBox": {
+     "spPr": "",
+     "bodyPr": "<a:bodyPr vert=\"horz\" wrap=\"none\" rtlCol=\"0\"><a:spAutoFit/></a:bodyPr>"
+    }
+   }
+  },
+  {
+   "name": "ln",
+   "objectDefaults": "<a:lnDef><a:spPr><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "arc": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+     "style": "<a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+    },
+    "connector": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln><a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\"><a:srgbClr val=\"112233\"><a:alpha val=\"40000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+     "style": "<a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "ln-nostyle",
+   "objectDefaults": "<a:lnDef><a:spPr><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln></a:spPr><a:bodyPr/><a:lstStyle/></a:lnDef>",
+   "made": {
+    "arc": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>",
+     "style": ""
+    },
+    "connector": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>",
+     "style": ""
+    }
+   }
+  },
+  {
+   "name": "ln-style",
+   "objectDefaults": "<a:lnDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"3\"><a:schemeClr val=\"accent2\"/></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent2\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"dk1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "arc": {
+     "style": "<a:lnRef idx=\"3\"><a:schemeClr val=\"accent2\"/></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent2\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"dk1\"/></a:fontRef>"
+    },
+    "connector": {
+     "style": "<a:lnRef idx=\"3\"><a:schemeClr val=\"accent2\"/></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent2\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"dk1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "ln-zero",
+   "objectDefaults": "<a:lnDef><a:spPr></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "arc": {
+     "style": "<a:lnRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+    },
+    "connector": {
+     "style": "<a:lnRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef>"
+    }
+   }
+  },
+  {
+   "name": "ln-fill",
+   "objectDefaults": "<a:lnDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln></a:spPr><a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "arc": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>",
+     "bodyPr": "<a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr>",
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    },
+    "connector": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>"
+    }
+   }
+  },
+  {
+   "name": "ln-wide",
+   "objectDefaults": "<a:lnDef><a:spPr><a:ln w=\"50800\"/></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "arc": {
+     "spPr": "<a:ln w=\"50800\"/>"
+    },
+    "connector": {
+     "spPr": "<a:ln w=\"50800\"/>"
+    }
+   }
+  },
+  {
+   "name": "part-text",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr><a:defRPr sz=\"1300\"/></a:defPPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:noFill/></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr><a:defRPr b=\"1\"/></a:defPPr></a:lstStyle></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "run": "<a:rPr sz=\"1300\"/>"
+    },
+    "textBox": {
+     "run": "<a:rPr b=\"1\"/>"
+    }
+   }
+  },
+  {
+   "name": "part-body",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr lIns=\"12700\"/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:noFill/></a:spPr><a:bodyPr lIns=\"12700\"/><a:lstStyle/></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "bodyPr": "<a:bodyPr lIns=\"12700\" rtlCol=\"0\" anchor=\"ctr\"/>"
+    },
+    "textBox": {
+     "bodyPr": "<a:bodyPr vert=\"horz\" lIns=\"12700\" rtlCol=\"0\"><a:spAutoFit/></a:bodyPr>"
+    }
+   }
+  },
+  {
+   "name": "part-fit",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr anchor=\"b\"><a:spAutoFit/></a:bodyPr><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:noFill/></a:spPr><a:bodyPr anchor=\"b\"><a:noAutofit/></a:bodyPr><a:lstStyle/></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "bodyPr": "<a:bodyPr rtlCol=\"0\" anchor=\"b\"><a:spAutoFit/></a:bodyPr>"
+    },
+    "textBox": {
+     "bodyPr": "<a:bodyPr vert=\"horz\" rtlCol=\"0\" anchor=\"b\"><a:noAutofit/></a:bodyPr>"
+    }
+   }
+  },
+  {
+   "name": "part-end",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr algn=\"l\"/></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:noFill/></a:spPr><a:bodyPr/><a:lstStyle><a:defPPr algn=\"ctr\"/></a:lstStyle></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>",
+     "pPr": "<a:pPr algn=\"l\"/>"
+    },
+    "textBox": {
+     "pPr": "<a:pPr algn=\"ctr\"/>"
+    }
+   }
+  },
+  {
+   "name": "all",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:lnDef><a:spPr><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef><a:txDef><a:spPr><a:solidFill><a:schemeClr val=\"accent4\"/></a:solidFill></a:spPr><a:bodyPr wrap=\"none\" lIns=\"0\"><a:spAutoFit/></a:bodyPr><a:lstStyle><a:defPPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"&#8226;\"/><a:defRPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:defRPr></a:defPPr></a:lstStyle></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>",
+     "bodyPr": "<a:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"12700\" tIns=\"25400\" rIns=\"38100\" bIns=\"50800\" numCol=\"2\" spcCol=\"127000\" rtlCol=\"0\" anchor=\"b\" anchorCtr=\"1\"><a:normAutofit/></a:bodyPr>",
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    },
+    "textBox": {
+     "spPr": "<a:solidFill><a:schemeClr val=\"accent4\"/></a:solidFill>",
+     "bodyPr": "<a:bodyPr vert=\"horz\" wrap=\"none\" lIns=\"0\" rtlCol=\"0\"><a:spAutoFit/></a:bodyPr>",
+     "pPr": "<a:pPr marL=\"114300\" indent=\"-57150\" algn=\"r\"><a:lnSpc><a:spcPct val=\"90000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>",
+     "run": "<a:rPr sz=\"1300\" b=\"1\" i=\"1\" cap=\"all\" spc=\"50\"><a:solidFill><a:schemeClr val=\"accent3\"/></a:solidFill><a:latin typeface=\"Georgia\"/><a:cs typeface=\"Arial\"/></a:rPr>"
+    },
+    "arc": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>"
+    },
+    "connector": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>"
+    }
+   }
+  },
+  {
+   "name": "two masters, first",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:lnDef><a:spPr><a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"accent1\"/></a:solidFill></a:ln>"
+    },
+    "arc": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>"
+    },
+    "connector": {
+     "spPr": "<a:ln w=\"38100\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\" w=\"lg\"/></a:ln>"
+    }
+   }
+  },
+  {
+   "name": "two masters, second",
+   "objectDefaults": "<a:spDef><a:spPr><a:solidFill><a:schemeClr val=\"accent6\"/></a:solidFill></a:spPr><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:txDef><a:spPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"accent5\"/></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"accent6\"/></a:gs></a:gsLst><a:lin ang=\"5400000\" scaled=\"0\"/></a:gradFill></a:spPr><a:bodyPr/><a:lstStyle/></a:txDef>",
+   "made": {
+    "shape": {
+     "spPr": "<a:solidFill><a:schemeClr val=\"accent6\"/></a:solidFill>",
+     "style": "<a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef>"
+    },
+    "textBox": {
+     "spPr": "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"accent5\"/></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"accent6\"/></a:gs></a:gsLst><a:lin ang=\"5400000\" scaled=\"0\"/></a:gradFill>"
+    }
+   }
+  }
+ ]
+}

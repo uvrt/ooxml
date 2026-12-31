@@ -1,15 +1,14 @@
 //! Owns: a theme's default text for new text boxes and shapes, what PowerPoint's "Set as
 //! Default" writes: the size and the Latin face in `a:objectDefaults`' `a:txDef` and `a:spDef`
 //! (`a:lstStyle/a:defPPr/a:defRPr`), read ([`DefaultText::of`]), changed ([`with_default_text`])
-//! and given to a new shape as PowerPoint gives it, on its text and not in its list style
-//! ([`DefaultText::given_to`]). Measured in PowerPoint for Mac: only `a:defPPr` counts, and a
+//! and given to a new shape with the rest of its definition by [`crate::new_look`]. Measured in PowerPoint for Mac: only `a:defPPr` counts, and a
 //! definition stands for a new shape's whole look, so a theme without one is given PowerPoint's
 //! own whole, and one there loses nothing but the size and face changed.
 //!
-//! Must not: follow anything else a definition states (a fill, insets, bold: `line_default` in
-//! `new_shapes` reads a line's), or find a slide's theme (the deck's).
+//! Must not: give a definition to a shape, or find a slide's theme (the deck's).
 
 use crate::new_parts::a;
+use crate::new_shapes::{style_of, Look};
 use ooxml_schema::orders::local::{PARAGRAPH_PROPERTIES, RUN_PROPERTIES};
 use ooxml_xml::owned::{Order, Owned};
 use ooxml_xml::view::{attr, child};
@@ -37,23 +36,33 @@ pub enum Made {
     TextBox,
     /// Any other shape (`a:spDef`).
     Shape,
+    /// A line, a connector, or a shape PowerPoint inserts as a line (`a:lnDef`).
+    Line,
 }
 
 impl Made {
-    /// Both kinds.
+    /// The kinds a default size and face are for.
     pub const ALL: [Made; 2] = [Made::TextBox, Made::Shape];
 
-    fn tag(self) -> &'static str {
+    pub(crate) fn tag(self) -> &'static str {
         match self {
             Made::TextBox => "txDef",
             Made::Shape => "spDef",
+            Made::Line => "lnDef",
         }
     }
 
     /// The definition PowerPoint writes for one, its text's default empty: what a new one is
     /// made as without any.
-    fn definition(self) -> Owned {
+    pub(crate) fn definition(self) -> Owned {
         let (properties, frame, align) = match self {
+            Made::Line => {
+                return a(self.tag())
+                    .with(a("spPr"))
+                    .with(a("bodyPr"))
+                    .with(a("lstStyle"))
+                    .with(style_of(Look::Line, a("style")))
+            }
             Made::TextBox => (
                 a("spPr").with(a("noFill")),
                 a("bodyPr")
@@ -74,8 +83,8 @@ impl Made {
             .with(frame)
             .with(a("lstStyle").with(text));
         match self {
-            Made::TextBox => definition,
-            Made::Shape => definition.with(crate::new_shapes::shape_style(a("style"))),
+            Made::TextBox | Made::Line => definition,
+            Made::Shape => definition.with(style_of(Look::Area, a("style"))),
         }
     }
 }
@@ -112,29 +121,6 @@ impl DefaultText {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.size.is_none() && self.face.is_none()
-    }
-
-    /// The new shape `shape` with this default on its empty paragraph's end, where the text
-    /// put in it takes its format from.
-    #[must_use]
-    pub fn given_to(&self, shape: &Element) -> Element {
-        if self.is_empty() {
-            return shape.clone();
-        }
-        let mut shape = Owned::open(shape);
-        let end = shape
-            .child("txBody")
-            .and_then(|body| body.child("p"))
-            .and_then(|paragraph| paragraph.child("endParaRPr"));
-        if let Some(end) = end {
-            if let Some(size) = self.size {
-                end.set_attr("sz", &size.to_string());
-            }
-            if let Some(face) = &self.face {
-                set_face(end, face);
-            }
-        }
-        shape.close()
     }
 }
 

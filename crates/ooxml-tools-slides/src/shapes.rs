@@ -26,6 +26,7 @@ pub(crate) mod glued;
 pub(crate) mod icon;
 pub(crate) mod look;
 pub(crate) mod moving;
+pub(crate) mod new_look;
 pub(crate) mod picture_fill;
 pub mod set_shape;
 pub mod tiles;
