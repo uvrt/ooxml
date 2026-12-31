@@ -402,6 +402,17 @@ pub use across::{Across, Widths};
 pub use broken::Broken;
 pub use smaller::Less;
 
+/// `laid` with a body of its own.
+fn owned(laid: TextLayout<'_>) -> TextLayout<'static> {
+    TextLayout {
+        body: std::borrow::Cow::Owned(laid.body.into_owned()),
+        typed: laid.typed,
+        frame: laid.frame,
+        columns: laid.columns,
+        stacked: laid.stacked,
+    }
+}
+
 struct Walk<'a, 'f> {
     fitting: &'f Fitting<'a>,
     /// Whether a body without text is kept too (laid out with no columns: its frame only).
@@ -497,16 +508,7 @@ impl Walk<'_, '_> {
             text = other(text, (frame.extent_width, frame.extent_height));
         }
         let (rules, measure) = (self.rules.layout(), self.fitting.measure);
-        let lay = |text: &TextBody| {
-            let laid = lay_out(text, &frame, rules, measure);
-            TextLayout {
-                body: std::borrow::Cow::Owned(laid.body.into_owned()),
-                typed: laid.typed,
-                frame: laid.frame,
-                columns: laid.columns,
-                stacked: laid.stacked,
-            }
-        };
+        let lay = |text: &TextBody| owned(lay_out(text, &frame, rules, measure));
         let layout = match self.fitting.kept.filter(|_| other.is_none()) {
             Some(kept) => {
                 let at = (self.fitting.parts.sheet(), element.layer, element.path.as_slice());
@@ -647,17 +649,53 @@ impl OneTable<'_> {
         self.table.cell_width(column, span) * self.scale.0
     }
 
+    /// What the cell's text is laid out in, its rows `height` EMU tall together (in the table's own
+    /// space).
+    fn frame_of(&self, at: (usize, usize), height: f64) -> Transform {
+        Transform {
+            extent_width: self.width_of(at),
+            extent_height: height * self.scale.1,
+            ..Transform::default()
+        }
+    }
+
+    /// Where the cell stands in the table, its rows as drawn and with all it covers, EMU in the table's
+    /// own space.
+    #[must_use]
+    pub fn place_of(&self, at: (usize, usize)) -> Rect {
+        let rows = |to: usize| self.fit.row_heights.iter().take(to).sum::<f64>();
+        let left: f64 = self.table.columns.iter().take(at.1).sum();
+        let span = self.cell(at).map_or(1, |c| c.grid_span);
+        let spanned = self.rows_of(at);
+        let right = left + self.table.cell_width(at.1, span);
+        (left, rows(spanned.start), right, rows(spanned.end))
+    }
+
+    /// The cell's text laid out where it stands in the table, whose frame is `own` EMU wide and high; `None`
+    /// where a merged cell covers it or it has no text.
+    pub(crate) fn cell_fit(&self, at: (usize, usize), own: (f64, f64)) -> Option<TextFit> {
+        let text = self.text(at)?;
+        let (left, top, _, bottom) = self.place_of(at);
+        let frame = self.frame_of(at, bottom - top);
+        let (sx, sy) = self.scale;
+        Some(TextFit {
+            layer: self.fit.layer,
+            path: self.fit.path.clone(),
+            outer: (own.0 * sx, own.1 * sy),
+            area_offset: (left * sx, top * sy),
+            layout: owned(lay_out(text, &frame, POWERPOINT.layout(), self.measure)),
+            broken: Vec::new(),
+            frame,
+        })
+    }
+
     /// Where the visible lines of the cell's text are, its rows `height` EMU tall together (in the table's
     /// own space): left, top, right and bottom from the cell's corner, EMU; `None` where it has none, or
     /// they are turned or in columns.
     #[must_use]
     pub fn ink(&self, at: (usize, usize), height: f64) -> Option<Rect> {
         let text = self.text(at)?;
-        let frame = Transform {
-            extent_width: self.width_of(at),
-            extent_height: height * self.scale.1,
-            ..Transform::default()
-        };
+        let frame = self.frame_of(at, height);
         let level = text.properties.vert == "horz" && text.properties.columns <= 1;
         let layout = level.then(|| lay_out(text, &frame, POWERPOINT.layout(), self.measure))?;
         let [_, seen] = ink(&layout)?;
@@ -670,11 +708,7 @@ impl OneTable<'_> {
     /// How much of `text` in the cell keeps it no taller than `height` EMU (in the table's own
     /// space), and how many of its characters a line holds.
     pub fn room(&self, at: (usize, usize), text: &TextBody, height: f64) -> (Result<Room, NoRoom>, usize) {
-        let frame = Transform {
-            extent_width: self.width_of(at),
-            extent_height: height * self.scale.1,
-            ..Transform::default()
-        };
+        let frame = self.frame_of(at, height);
         let layout = lay_out(text, &frame, POWERPOINT.layout(), self.measure);
         let room = if text.properties.vert == "horz" {
             let height = Height {
