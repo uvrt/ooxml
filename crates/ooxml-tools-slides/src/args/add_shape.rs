@@ -92,6 +92,7 @@ pub struct AddShapeItem {
     #[arg(refs)]
     pub like: Option<String>,
     pub name: Option<String>,
+    #[arg(facts)]
     pub alt_text: Option<String>,
     /// Ref name (a-z, 0-9, _): later arguments write $name.
     #[arg(rename = "ref")]

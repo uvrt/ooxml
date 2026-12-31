@@ -3,7 +3,8 @@
 //! it needs and has, its lines per paragraph, the allowance of the last line box, how close
 //! a line comes to wrapping, the words cut in two), and the slide's problems ([`Problem`]): text taller than its
 //! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
-//! text, a line, a drawn outline or a filled form's edge through text), shapes drawn past the slide's edge (a table's rows past its
+//! text, a line, a drawn outline or a filled form's edge through text, anything over the text of a
+//! table's cells), shapes drawn past the slide's edge (a table's rows past its
 //! bottom, with how many fit); the shapes over a text its layout or master draws ([`OnTemplate`]);
 //! and the placeholders that hold nothing ([`empty_placeholders`]).
 //!
@@ -18,7 +19,7 @@ use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
 use crate::room::{text_room, Height, NoRoom, Room};
 use forms::Forms;
-pub use forms::OnTemplate;
+pub use forms::{OnTemplate, OverCells};
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::px_to_emu;
@@ -169,6 +170,8 @@ pub enum Problem {
         /// The area (EMU²) or length (EMU), rounded.
         amount: i64,
     },
+    /// A shape over the text of a table's cells, or a line through it.
+    OverCells(OverCells),
     /// The shape, or the text in it, is drawn past the slide's edge.
     OffSlide {
         /// The shape.
@@ -393,7 +396,8 @@ pub fn slide_report_with(
         })
         .collect();
     let forms = Forms::new(slide, sheet, &items, &texts);
-    problems.extend(collisions(&items, boxes, Some((&forms, size))));
+    let over_cells = forms.over_cells(fitting);
+    problems.extend(collisions(&items, boxes, Some((&forms, size, over_cells))));
     let on_template = forms.over_template(fitting, size);
     for item in &items {
         let (_, y0, _, y1) = item.bounds;
@@ -478,6 +482,11 @@ struct Collisions {
 }
 
 impl Collisions {
+    fn add_cells(&mut self, over: OverCells) {
+        self.pairs.push((over.shape.clone(), over.table.clone()));
+        self.found.push(Problem::OverCells(over));
+    }
+
     fn add(&mut self, detail: Overlap, shape: &Item, other: &Item, amount: f64) {
         let (a, b) = (&shape.path, &other.path);
         if self.pairs.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a)) {
@@ -495,17 +504,28 @@ impl Collisions {
 
 /// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
 /// boxes whose boxes overlap though their text does not too. With the slide's `drawn` forms and its
-/// size, what is turned or no box is judged where it is drawn.
-fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64))>) -> Vec<Problem> {
-    let forms = drawn.map(|(forms, _)| forms);
+/// size, what is turned or no box is judged where it is drawn, and what lies over a table by the letters
+/// in its cells (the third of `drawn`), else a text only where it runs out of the table.
+fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64), Vec<OverCells>)>) -> Vec<Problem> {
     let mut found = Collisions::default();
+    let drawn = drawn.map(|(forms, size, over_cells)| {
+        over_cells.into_iter().for_each(|over| found.add_cells(over));
+        (forms, size)
+    });
+    let forms = drawn.map(|(forms, _)| forms);
+    // (whether what `over` does in front of `table` is told by its cells alone: a text that runs out of
+    // the table is half on it and half off, whatever the cells there hold)
+    let runs_out = |table: &Item, over: &Item| over.region.is_some_and(|text| !inside(text, table.bounds));
+    let by_cells = |table: &Item, over: &Item| {
+        forms.is_some() && table.has_cells() && table.order < over.order && !runs_out(table, over)
+    };
     // A shape over a title or another placeholder holding something.
     for anchor in items.iter().filter(|i| i.placeholder && holds_something(i)) {
         for item in items {
             if std::ptr::eq(item, anchor) || item.kind == ItemKind::Connector || item.route.is_some() {
                 continue;
             }
-            if item.placeholder && !holds_something(item) {
+            if item.placeholder && !holds_something(item) || by_cells(anchor, item) {
                 continue;
             }
             let held = anchor.region.unwrap_or(anchor.bounds);
@@ -532,6 +552,9 @@ fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64)
             let (Some(a), Some(b)) = (first.region, second.region) else {
                 continue;
             };
+            if by_cells(first, second) || by_cells(second, first) {
+                continue;
+            }
             let (dx, dy) = intersection(a, b);
             if dx > CROSSING && dy > CROSSING && !layered(first, second) {
                 let area = forms.map_or(dx * dy, |f| f.texts_meet(first, second, dx * dy));
@@ -573,7 +596,8 @@ fn lines_through(items: &[Item], texts: &[&Item], forms: Option<&Forms<'_>>, fou
             continue;
         };
         for item in texts {
-            if std::ptr::eq(*item, line) {
+            let by_cells = forms.is_some() && item.has_cells() && item.order < line.order;
+            if std::ptr::eq(*item, line) || by_cells {
                 continue;
             }
             let region = if item.opaque { item.area } else { item.region };

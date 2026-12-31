@@ -5,7 +5,8 @@
 //! ([`text`]), an `image` a picture ([`picture`]), a `g` with an id a group; with the fill, outline
 //! and shadow each has ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
 //! ([`Alt`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
-//! attribute or property nothing reads too ([`unread`]).
+//! attribute or property nothing reads too ([`unread`]). A text's references to values are put in
+//! as it is read ([`Values`]).
 //!
 //! The SVG is untrusted: limits on elements, depth and shapes, `use` counted as often as it is
 //! drawn; nothing outside the SVG is read.
@@ -22,6 +23,7 @@ mod picture;
 mod style;
 mod text;
 mod unread;
+mod values;
 
 use crate::freeform::{Freeform, Point};
 use crate::shape_props::Dash;
@@ -40,6 +42,7 @@ use std::str::FromStr;
 use style::Document;
 use svgtypes::{Length, LengthUnit, ViewBox};
 use unread::foreign;
+pub use values::{Filled, Span, Values};
 
 /// The most elements read, one drawn by `use` counted each time.
 pub const MAX_ELEMENTS: usize = 2_000;
@@ -288,6 +291,8 @@ pub struct Run {
     pub spacing: Option<f64>,
     /// Its colour.
     pub colour: Colour,
+    /// The values put in it.
+    pub values: Vec<Span>,
 }
 
 /// What of an element was not made, or not exactly.
@@ -382,6 +387,7 @@ struct Reader<'a, 't> {
     document: Document<'a>,
     theme: Theme<'t>,
     images: Images<'t>,
+    values: Values<'t>,
     notes: Vec<Note>,
     /// What was noted, by element.
     noted: HashSet<(String, Cow<'static, str>)>,
@@ -410,21 +416,24 @@ pub fn read(
     theme: Theme<'_>,
     measure: Measure<'_>,
     images: Images<'_>,
+    values: Values<'_>,
 ) -> Result<Design, SvgError> {
     let document = Document::read(root, MAX_ELEMENTS)?;
+    values::in_attributes(&document, values)?;
+    let given = (theme, images, values);
     if !flow::any(&document) {
-        return Ok(read_once(root, area, (theme, images), document, Groups::default())?.0);
+        return Ok(read_once(root, area, given, document, Groups::default())?.0);
     }
-    let (_, document, groups) = read_once(root, area, (theme, images), document, Groups::default())?;
+    let (_, document, groups) = read_once(root, area, given, document, Groups::default())?;
     let groups = groups.solved(measure);
     let groups = groups.ok_or_else(|| SvgError("the text of the SVG cannot be laid out".to_owned()))?;
-    Ok(read_once(root, area, (theme, images), document, groups)?.0)
+    Ok(read_once(root, area, given, document, groups)?.0)
 }
 
 fn read_once<'a>(
     root: &'a Element,
     area: (f64, f64, f64, f64),
-    (theme, images): (Theme<'_>, Images<'_>),
+    (theme, images, values): (Theme<'_>, Images<'_>, Values<'_>),
     document: Document<'a>,
     groups: Groups,
 ) -> Result<(Design, Document<'a>, Groups), SvgError> {
@@ -440,6 +449,7 @@ fn read_once<'a>(
         document,
         theme,
         images,
+        values,
         notes: Vec::new(),
         noted: HashSet::new(),
         unread: HashMap::new(),
@@ -518,34 +528,6 @@ impl<'a> Reader<'a, '_> {
         for what in self.document.unmatched.clone() {
             self.note("style", what, false);
         }
-    }
-
-    /// What the `title` and `desc` in `at` say, white space as one space.
-    fn alt(&mut self, at: usize) -> Alt {
-        let mut alt = Alt::default();
-        let children = self
-            .document
-            .node(at)
-            .map(|n| n.children.as_slice())
-            .unwrap_or_default();
-        for child in children.iter().filter_map(|c| self.document.node(*c)) {
-            let own = match child.tag() {
-                "title" => &mut alt.title,
-                "desc" => &mut alt.desc,
-                _ => continue,
-            };
-            let text = child.element.text_content();
-            self.letters += text.len();
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if own.is_none() && !text.is_empty() {
-                *own = Some(text);
-            }
-        }
-        if alt == Alt::default() {
-            alt.title = self.document.node(at).and_then(picture::words);
-            self.letters += alt.title.as_ref().map_or(0, String::len);
-        }
-        alt
     }
 
     /// Element `at` counted, and how a person finds it.

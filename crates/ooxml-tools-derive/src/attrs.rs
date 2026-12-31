@@ -182,7 +182,7 @@ fn field_attr(meta: &ParseNestedMeta, out: &mut FieldAttrs) -> syn::Result<()> {
             return Ok(());
         }
         "single_as_list" | "map_as_pairs" | "empty_is_absent" | "sent_required" | "not_sent" | "refs" | "datasets"
-        | "sources" | "rows_or_one" | "facts" | "numeric_text" => Modifier::Flag(key),
+        | "sources" | "rows_or_one" | "facts" | "facts_in_markup" | "numeric_text" => Modifier::Flag(key),
         "minimum" | "maximum" => {
             let value: Expr = meta.value()?.parse()?;
             let Some(float) = number_kind(&value) else {

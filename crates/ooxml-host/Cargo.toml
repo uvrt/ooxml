@@ -20,6 +20,7 @@ ooxml-fonts.workspace = true
 ooxml-raster.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-data.workspace = true
+ooxml-xml.workspace = true
 ooxml-tools-data.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

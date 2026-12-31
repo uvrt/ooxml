@@ -771,6 +771,7 @@ impl FormatDoc for SlidesDoc {
             date: run.date,
             batch: run.txn.is_some(),
             written: &run.context.values.written,
+            markup: &run.context.values.markup,
             styled: run.context.values.styled.as_ref(),
             blobs: run.context.blobs.as_deref(),
             pictures: ooxml_tools_pictures::PictureInputs {

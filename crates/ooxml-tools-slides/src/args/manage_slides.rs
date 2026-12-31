@@ -37,6 +37,7 @@ pub struct ManageSlides {
     #[arg(minimum = 1, maximum = 10000, alias = "at")]
     pub to: Option<i64>,
     /// duplicate, import: the copy's notes.
+    #[arg(facts)]
     pub notes: Option<String>,
     /// find_by_title: the title.
     pub title: Option<String>,
