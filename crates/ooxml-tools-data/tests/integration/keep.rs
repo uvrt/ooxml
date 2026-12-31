@@ -40,10 +40,10 @@ const DEPTS: &str = "dept,floor\nsales,2\nops,5\n";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A scratch directory with the exports registered, removed when dropped.
-struct Scratch(PathBuf, DataSession);
+pub(super) struct Scratch(PathBuf, DataSession);
 
 impl Scratch {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("ooxml-tools-data-keep-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -66,20 +66,20 @@ impl Drop for Scratch {
 }
 
 /// A session's datasets as a host hands them to a call: what it defines, kept here.
-struct Kept {
+pub(super) struct Kept {
     max_cells: usize,
     defined: Mutex<Vec<Definition>>,
 }
 
 impl Kept {
-    fn new(max_cells: usize) -> Self {
+    pub(super) fn new(max_cells: usize) -> Self {
         Self {
             max_cells,
             defined: Mutex::new(Vec::new()),
         }
     }
 
-    fn only(&self) -> Definition {
+    pub(super) fn only(&self) -> Definition {
         let defined = self.defined.lock().unwrap();
         assert_eq!(defined.len(), 1, "{defined:?}");
         defined[0].clone()
@@ -116,7 +116,7 @@ impl DatasetAccess for Kept {
     }
 }
 
-fn keeping(s: &Scratch, kept: &Kept, tool: &str, args: Value) -> Value {
+pub(super) fn keeping(s: &Scratch, kept: &Kept, tool: &str, args: Value) -> Value {
     Value::Object(
         s.1.run_keeping(tool, args, &Limits::DEFAULT, None, Some(kept), None)
             .to_json(),

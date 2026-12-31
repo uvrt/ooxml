@@ -24,6 +24,7 @@ mod frozen;
 mod held_writes;
 mod made;
 mod new_book;
+mod nothing_found;
 mod one_value;
 mod outdated;
 mod past_values;

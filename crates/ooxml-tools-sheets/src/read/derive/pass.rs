@@ -11,6 +11,7 @@
 //! Must not: shape a result or name a cell's value in an error.
 
 use super::super::query::filter::{iso_key, key, Key, LOOSENED};
+use super::super::query::watch::Watch;
 use super::super::query::{Count, Seen, FIRST, TYPES};
 use super::bins::Bins;
 use super::pivot::{Pivot, PivotKey, PivotValue, MAX_PIVOT_VALUES};
@@ -461,6 +462,8 @@ pub(super) struct State {
     /// Per share measure's column: its total's partials, rows and count.
     pub(super) totals: Vec<(usize, (Partials, Runs, usize))>,
     pub(super) cache: Vec<(&'static str, i64)>,
+    /// Per filter, what tells one that finds no rows: fed until a row matches.
+    pub(super) watches: Vec<Watch>,
 }
 
 impl State {
@@ -669,7 +672,10 @@ impl RowCells for [Read] {
 impl<'p> Pass<'p> {
     /// A pass of `plan`, its text read as `coercing` opts in to.
     pub(super) fn new(plan: &'p Plan, coercing: &'p Coercing<'p>) -> Pass<'p> {
-        let mut state = State::default();
+        let mut state = State {
+            watches: Watch::each(&plan.tests),
+            ..State::default()
+        };
         let shares: Vec<usize> = plan
             .measures
             .iter()
@@ -790,16 +796,21 @@ impl<'p> Pass<'p> {
     /// passes, and is counted as not compared.
     fn passes<C: RowCells + ?Sized>(&mut self, cells: &C) -> bool {
         let mut passed = true;
-        for test in &self.plan.tests {
+        let (date1904, watching) = (self.plan.date1904, self.state.matched == 0);
+        for (i, test) in self.plan.tests.iter().enumerate() {
             let Some(value) = cells.at(test.offset) else {
                 continue;
             };
             let t = self.plan.type_of(test.offset);
+            let met = (watching || passed) && test.passes(&value.seen(), date1904);
+            if let Some(watch) = self.state.watches.get_mut(i).filter(|_| watching) {
+                watch.see(&value.seen(), met, date1904);
+            }
             if test.compares && value.t() != "blank" && value.t() != t {
                 counted(entry(&mut self.state.not_compared, &test.column, new_count), value.a());
                 passed = false;
-            } else if passed && !test.passes(&value.seen(), self.plan.date1904) {
-                passed = false;
+            } else {
+                passed &= met;
             }
         }
         passed

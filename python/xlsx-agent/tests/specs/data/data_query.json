@@ -58,7 +58,7 @@
     "type": "integer"
    },
    "where": {
-    "description": "All met; blanks meet only blank. value as JSON (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.",
+    "description": "All met; blanks meet only blank. value: unquoted text, 12.5, 2026-01-05. gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.",
     "items": {
      "additionalProperties": false,
      "properties": {

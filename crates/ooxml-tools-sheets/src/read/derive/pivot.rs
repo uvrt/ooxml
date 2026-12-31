@@ -8,11 +8,13 @@
 //!
 //! Must not: read a cell (the passes hand each row's value in), or name a value in an error.
 
-use super::super::query::filter::{operand, Key};
+use super::super::query::filter::{operand, test_of, Given, Key};
+use super::super::query::watch::Quoted;
 use super::bins::{edge_text, Bins};
 use super::pass::{number_bits, value_part, Part, Used};
 use super::plan::{fold, Columns, DeriveError, Measure, Stop};
 use ooxml_base::pyfmt::number_text;
+use ooxml_tools::filters::unquoted;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -123,6 +125,42 @@ impl Pivot {
             raw: values.map(<[String]>::to_vec),
             listed: None,
         }))
+    }
+
+    /// The values of `pivot_values` written in quotes, those left out whose text is listed
+    /// without them too.
+    pub(super) fn quoted(&self) -> Vec<Quoted> {
+        let raw = self.raw.as_deref().unwrap_or_default();
+        let given = Given {
+            name: self.column.clone(),
+            offset: self.offset,
+            op: "eq",
+            value: Some(&Value::Null),
+            values: None,
+            loose: false,
+        };
+        let Ok(test) = test_of(&given) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Quoted> = Vec::new();
+        for (i, text) in raw.iter().enumerate() {
+            if let Some(inner) = unquoted(text) {
+                if !raw.iter().any(|r| r == inner) && !out.iter().any(|q| q.inner == inner) {
+                    let at = (None, format!("/pivot_values/{i}"));
+                    out.push(Quoted::new(at, &test, text.clone(), inner.to_owned()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Reads each of `quoted` without its quotes.
+    pub(super) fn read(&mut self, quoted: &[Quoted]) {
+        for q in quoted {
+            for text in self.raw.iter_mut().flatten().filter(|r| **r == q.text) {
+                text.clone_from(&q.inner);
+            }
+        }
     }
 
     /// `pivot_values` read as keys of the column's type `t` (0.1's `_listed`), each with the

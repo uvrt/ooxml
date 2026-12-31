@@ -8,6 +8,7 @@
 
 mod combine;
 mod explore;
+mod filters;
 mod keep;
 mod names;
 mod open;
