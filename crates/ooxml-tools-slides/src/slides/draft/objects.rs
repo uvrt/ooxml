@@ -100,24 +100,21 @@ impl Build<'_> {
             style.as_deref().unwrap_or(DEFAULT_TABLE_STYLE),
         );
         let mut owned = Owned::open(&element);
-        let mut writer = Writer {
-            working: &mut *self.working,
-            part: self.part.clone(),
-            chain: Vec::new(),
-            language: self.language.clone(),
-        };
+        let mut writer = Writer::new(&mut *self.working, &self.part, Vec::new(), &self.language, self.values);
+        let local = id.to_string();
         let tbl = owned
             .child("graphic")
             .and_then(|g| g.child("graphicData"))
             .and_then(|d| d.child("tbl"))
             .ok_or_else(|| internal("a new table without its a:tbl"))?;
-        for (row, place) in grid.iter().zip(tbl.places("tr")) {
+        for ((r, row), place) in grid.iter().enumerate().zip(tbl.places("tr")) {
             let Some(tr) = tbl.at(place) else { continue };
-            for (inline, place) in row.iter().zip(tr.places("tc")) {
+            for ((c, inline), place) in row.iter().enumerate().zip(tr.places("tc")) {
                 if inline.is_empty() {
                     continue;
                 }
                 let paragraph = writer.paragraph(ListKind::Plain, 0, 1, inline, false)?;
+                self.kept.add(&local, Some((r, c)), writer.placed())?;
                 if let Some(body) = tr.at(place).and_then(|tc| tc.child("txBody")) {
                     fill_body(body, vec![paragraph], &self.language);
                 }

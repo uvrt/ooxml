@@ -40,6 +40,7 @@ cfg_select! {
         mod slides_contrast_told;
         mod slides_diagrams;
         mod slides_drawn_text;
+        mod slides_draft_references;
         mod slides_effects;
         mod slides_dates;
         mod slides_eighths;
