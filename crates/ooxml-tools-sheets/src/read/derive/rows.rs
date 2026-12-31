@@ -16,7 +16,7 @@
 
 use super::super::found::table_value;
 use super::super::query::{Count, PLAIN};
-use super::finish::{notes, sorted, Built, Derived, Order};
+use super::finish::{filters, notes, sorted, Built, Derived, Order};
 use super::of_dataset::measured;
 use super::pass::{counted, group_part, type_pass, typed_key, Coercing, Numeral, Pass, Read, Rows, SortKey, State};
 use super::plan::{fold, Arguments, Columns, DeriveError, Plan, Stop};
@@ -307,6 +307,7 @@ pub(super) fn filtered<C: Columns>(
     let coercing = Coercing::new(&given.coerce, &reading.settings);
     let every: Vec<usize> = (0..table.columns.len()).collect();
     let (types, issues) = type_pass(&over, &every, reading.local.as_ref(), &coercing)?;
+    plan.settle(&over, &types)?;
     plan.check_types(&table.columns, types, &issues)?;
     let (built, state, hidden) = passed(&plan, &coercing, table);
     let groups = built.len();
@@ -352,6 +353,7 @@ pub(super) fn filtered<C: Columns>(
         not_compared: state.not_compared.clone(),
         loosened: state.loosened.clone(),
         notes: notes(&plan),
+        filters: filters(&plan, &state),
         hidden,
         totals: Vec::new(),
         pivot_columns: Vec::new(),

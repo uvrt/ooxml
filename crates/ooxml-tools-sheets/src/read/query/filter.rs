@@ -5,6 +5,8 @@
 //!
 //! Must not: read a cell (the pass hands each value in) or decide a column's type.
 
+mod quoted;
+
 use super::{QueryError, Seen, MOMENTS};
 use ooxml_base::pystr::{casefold, decimal_value, is_decimal};
 use serde_json::Value;

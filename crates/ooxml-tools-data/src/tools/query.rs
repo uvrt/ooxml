@@ -6,6 +6,7 @@
 //!
 //! Must not: cut silently.
 
+use super::filters::{settled, tell};
 use super::{done, Call};
 use crate::args::{DataOp, DataProfile, DataQuery, DataValue, DataWhere};
 use crate::reply::{budget, cell, from, size, Cursor};
@@ -208,9 +209,10 @@ pub(super) fn data_query(args: &DataQuery, call: &Call<'_>, notes: &mut Vec<Stri
         Some(at) => at,
         None => u64::try_from(args.offset.unwrap_or(0)).unwrap_or(0),
     };
+    let (given, told) = settled(args.where_.as_ref(), call, (&opened, table), notes);
     let query = Query {
         columns: args.columns.clone().unwrap_or_default(),
-        filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
+        filter: given.conditions(),
         sort: args
             .sort
             .iter()
@@ -239,6 +241,8 @@ pub(super) fn data_query(args: &DataQuery, call: &Call<'_>, notes: &mut Vec<Stri
         "types".into(),
         found.columns.iter().map(|c| Value::from(c.kind.label())).collect(),
     );
+    let read = (&*opened, table, found.source.rows);
+    let told = tell(&given, call, read, (found.total, told), (&mut data, notes))?;
     // Room for `rows`, `at`, `cut` and their punctuation.
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let (mut rows, mut at, mut used, mut texts, mut long) = (Vec::new(), Vec::new(), 0, 0, Vec::new());
@@ -275,7 +279,7 @@ pub(super) fn data_query(args: &DataQuery, call: &Call<'_>, notes: &mut Vec<Stri
         done_.next_cursor = Some(cursor.at(next));
     }
     done_.data = Some(Value::Object(data).into());
-    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref(), &told)? {
         keep.selection(&mut done_, (&opened, table), &query, (found, args.limit))?;
     }
     done(done_)

@@ -5,11 +5,14 @@
 //!
 //! Must not: cut silently.
 
-use super::query::{condition, page_limit, paged, start_of, Page};
+use super::filters::{settled, tell};
+use super::query::{page_limit, paged, start_of, Page};
 use super::{done, Call};
 use crate::args::{DataDistinct, DataSearch};
 use crate::reply::{budget, cell, export_from, fit_rows, from, size, Cursor};
-use ooxml_data::query::{distinct, search, Distinct, Matcher, QueryError};
+use crate::session::Opened;
+use ooxml_data::query::{distinct, search, Distinct, Matcher, QueryError, Search};
+use ooxml_tools::filters::{unquoted, Filters};
 use ooxml_tools::{Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 
@@ -35,7 +38,8 @@ pub(super) fn data_distinct(
     let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
-    let filter: Vec<_> = args.where_.iter().flatten().map(|w| condition(w, notes)).collect();
+    let (given, told) = settled(args.where_.as_ref(), call, (&opened, table), notes);
+    let filter = given.conditions();
     let wanted = usize::try_from(start)
         .unwrap_or(usize::MAX)
         .saturating_add(page_limit(args.limit, notes));
@@ -62,6 +66,8 @@ pub(super) fn data_distinct(
     }
     data.insert("matched".into(), Value::from(found.rows));
     data.insert("blanks".into(), Value::from(found.blanks));
+    let read = (&*opened, table, found.source.rows);
+    let told = tell(&given, call, read, (found.rows, told), (&mut data, notes))?;
     data.insert("columns".into(), Value::from(vec!["value", "count"]));
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let values = found
@@ -89,7 +95,7 @@ pub(super) fn data_distinct(
         page.shown, found.distinct, found.column.name, opened.export
     );
     let mut done_ = paged(data, &page, summary);
-    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref(), &told)? {
         let values = keep.rows(2, found.distinct, args.limit)?;
         let mut all = if found.values.len() >= values {
             found
@@ -149,6 +155,31 @@ fn matcher(args: &DataSearch, call: &Call<'_>) -> Result<Matcher, ToolError> {
     })
 }
 
+/// The first `wanted` hits of `matcher`; where a text in quotes has none, those of the text
+/// without them, said so.
+///
+/// # Errors
+/// The store cannot be read; cancelled.
+fn searched(
+    args: &DataSearch,
+    call: &Call<'_>,
+    opened: &Opened,
+    (matcher, wanted): (&Matcher, usize),
+) -> Result<(Search, Filters), ToolError> {
+    let look = |matcher: &Matcher| {
+        search(&opened.store, matcher, wanted, call.scan()).map_err(|e| call.query_error(&opened.export, e))
+    };
+    let (found, mut told) = (look(matcher)?, Filters::default());
+    if let Some(inner) = unquoted(&args.text).filter(|_| found.total == 0 && !args.regex.unwrap_or(false)) {
+        let bare = look(&Matcher::contains(&[inner.to_owned()], false))?;
+        if bare.total > 0 {
+            told.unquoted.push(("/text".into(), None, inner.to_owned()));
+            return Ok((bare, told));
+        }
+    }
+    Ok((found, told))
+}
+
 /// `data_search`'s handler.
 pub(super) fn data_search(
     args: &DataSearch,
@@ -161,8 +192,7 @@ pub(super) fn data_search(
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let from_ = usize::try_from(start).unwrap_or(usize::MAX).min(MAX_SEARCH_HITS);
     let wanted = from_.saturating_add(page_limit(args.limit, notes)).min(MAX_SEARCH_HITS);
-    let found =
-        search(&opened.store, &matcher, wanted, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
+    let (found, told) = searched(args, call, &opened, (&matcher, wanted))?;
 
     let hits = found.hits.get(from_..).unwrap_or_default();
     let rows = hits.iter().map(|h| {
@@ -183,6 +213,7 @@ pub(super) fn data_search(
         .map(|(t, n)| (t.clone(), Value::from(*n)))
         .collect();
     data.insert("by_table".into(), Value::Object(by_table));
+    told.report(&mut data, notes);
     data.insert("columns".into(), Value::from(vec!["table", "row", "column", "value"]));
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 400);
     let (rows, by_chars, texts) = fit_rows(rows, room);

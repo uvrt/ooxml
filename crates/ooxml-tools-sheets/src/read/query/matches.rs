@@ -8,8 +8,10 @@
 //! Must not: read a cell (the rows hand each value in) or page a result.
 
 use super::filter::{key, test_of, Given, Key, Test, LOOSENED};
+use super::watch::{settle, unmatched, Quoted, Watch};
 use super::{Refused, Seen, FIRST, TYPES};
 use ooxml_base::pystr::casefold;
+use ooxml_tools::filters::Filters;
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
@@ -94,6 +96,9 @@ pub(crate) struct Matches {
     pub(crate) not_compared: Vec<(String, Count)>,
     pub(crate) loosened: Vec<(String, Count)>,
     pub(crate) notes: Vec<String>,
+    /// The values read without their quotes, and, where no row is found, the filters that
+    /// find none.
+    pub(crate) filters: Filters,
 }
 
 /// A value's sort key, were its type its column's.
@@ -225,7 +230,7 @@ fn keys_of(rows: &dyn Rows, sort: &[SortBy<'_>]) -> Result<Vec<SortKey>, Refused
 /// A filter or sort key of the wrong form, a column there is not, a test its column's type
 /// does not take; a value that cannot be read.
 pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_>]) -> Result<Matches, Refused> {
-    let tests = tests_of(rows, filters)?;
+    let mut tests = tests_of(rows, filters)?;
     let keys = keys_of(rows, sort)?;
     let count = rows.count();
     if count == 0 && rows.none_unchecked() {
@@ -238,6 +243,13 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
         });
     }
     let date1904 = rows.date1904();
+    let mut quoted: Vec<Quoted> = Quoted::of(&tests);
+    settle(&mut quoted, count, date1904, |position, offset| {
+        rows.value(position, offset).map(|v| v.json)
+    })
+    .map_err(Refused::Tool)?;
+    let unquoted = Quoted::read(quoted, &mut tests);
+    let mut watches: Vec<Watch> = tests.iter().map(|_| Watch::default()).collect();
     let mut offsets: Vec<usize> = tests
         .iter()
         .map(|t| t.offset)
@@ -257,9 +269,15 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
             count_type(tally, cell);
         }
         let cell = |offset: usize| cells.get(slot(offset));
-        let passes = tests
-            .iter()
-            .all(|t| cell(t.offset).is_some_and(|c| t.passes(&c.seen(), date1904)));
+        let mut passes = true;
+        for (test, watch) in tests.iter().zip(&mut watches) {
+            let seen = cell(test.offset).map(Typed::seen);
+            let passed = seen.is_some_and(|c| test.passes(&c, date1904));
+            if let Some(seen) = seen {
+                watch.see(&seen, passed, date1904);
+            }
+            passes &= passed;
+        }
         if !passes {
             continue;
         }
@@ -281,7 +299,15 @@ pub(crate) fn matches(rows: &dyn Rows, filters: &[Filter<'_>], sort: &[SortBy<'_
                 .collect(),
         });
     }
-    settled(rows, &tests, &keys, &offsets, &counted, found, date1904)
+    let mut found = settled(rows, &tests, &keys, &offsets, &counted, found, date1904)?;
+    found.filters.unquoted = unquoted;
+    if found.rows.is_empty() {
+        let types = &found.types;
+        let type_of = |t: &Test| types.iter().find(|(c, _)| *c == t.column).map_or("blank", |(_, t)| *t);
+        let of = tests.iter().map(|t| (t, type_of(t))).zip(&watches);
+        (found.filters.unmatched, found.filters.together) = unmatched(of);
+    }
+    Ok(found)
 }
 
 /// The pass's end (0.1's `_settled`; see the module's notes).
@@ -338,6 +364,7 @@ fn settled(
         not_compared,
         loosened,
         notes,
+        filters: Filters::default(),
     })
 }
 

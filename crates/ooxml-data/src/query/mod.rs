@@ -25,6 +25,7 @@ mod distinct;
 mod filter;
 mod group;
 mod join;
+mod look;
 mod rank;
 mod search;
 mod select;
@@ -35,6 +36,7 @@ pub use distinct::{distinct, profile, ColumnProfile, Count, Distinct, Profile};
 pub use filter::{Condition, Matcher, Op, MAX_PATTERN_CHARS};
 pub use group::{group, Aggregate, Group, Grouping, Groups, Measure, MAX_GROUPS};
 pub use join::{join, join_group, Join, JoinColumn, JoinKind, Joined, JoinedGroups, Side, MAX_JOIN_ROWS};
+pub use look::{holds, some_values, Values};
 pub use search::{search, Hit, Search};
 pub use select::{select, Query, Selection, SortKey};
 
