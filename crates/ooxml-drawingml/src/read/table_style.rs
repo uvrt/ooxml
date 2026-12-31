@@ -1,7 +1,8 @@
 //! Owns: reading a table style (`a:tblStyle`) and a deck's list of them (`a:tblStyleLst`,
 //! `ppt/tableStyles.xml`) into [`crate::table_styles`]' model, as pptx2svg 0.3.10 reads them
 //! (`parse/parts.py`'s `parse_table_style`): a region that states nothing, a text style that
-//! states nothing and a background that states nothing are none.
+//! states nothing and a background that states nothing are none. The first and last row and column
+//! are kept when empty: PowerPoint's bands leave them out where the style has them at all.
 //!
 //! Must not: resolve a colour or a reference (`crate::resolve`), or know a built-in style
 //! (`crate::table_styles`).
@@ -50,7 +51,9 @@ pub fn table_style(node: &Element) -> Option<TableStyle> {
             Region::NeCell => style.ne_cell(),
         };
         if let Some(slot) = regions.get_mut(region.rank()) {
-            *slot = element.and_then(region_style);
+            *slot = element
+                .and_then(region_style)
+                .or_else(|| (element.is_some() && bounds_bands(region)).then(RegionStyle::default));
         }
     }
     Some(TableStyle {
@@ -59,6 +62,14 @@ pub fn table_style(node: &Element) -> Option<TableStyle> {
         background: style.background().and_then(background),
         regions,
     })
+}
+
+/// Whether the bands stop at a region where the style has it, though it states nothing.
+fn bounds_bands(region: Region) -> bool {
+    matches!(
+        region,
+        Region::FirstRow | Region::LastRow | Region::FirstCol | Region::LastCol
+    )
 }
 
 fn region_style(region: a::TableRegion<'_>) -> Option<RegionStyle> {

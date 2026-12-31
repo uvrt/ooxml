@@ -51,5 +51,8 @@ pub use manage_slides::{ManageSlides, ManageSlidesAction};
 pub use read_slides::{ReadSlides, ReadSlidesDetail};
 pub use set_shape::{SetShape, SetShapeItem};
 pub use set_text::{SetText, SetTextItem};
-pub use set_theme::{SetTheme, SetThemeColors, SetThemeDefaultText, SetThemeFonts, SetThemeSlot};
+pub use set_theme::{
+    SetTheme, SetThemeBorder, SetThemeColors, SetThemeDefaultText, SetThemeFonts, SetThemeRegion, SetThemeRegionLook,
+    SetThemeSide, SetThemeSlot, SetThemeTableStyle,
+};
 pub use tiles::{Tiles, TilesGrid};

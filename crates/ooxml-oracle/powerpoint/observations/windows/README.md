@@ -16,4 +16,6 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 
 `faces.json`: where PowerPoint for Windows 2612 (16.0.20625) stands lines under 196 names of faces, read from the PDFs it saved of made-up decks (30 December 2026); `faces.pptx` holds its boxes. Its `_about` says how. The PDFs and the font files are not committed.
 
+`table-styles.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a deck's own table styles, which rows and columns its bands count, what a new table gets and what a saved copy keeps (31 December 2026); `table-styles.pptx` and `table-bands.pptx` are its made-up decks. Its `_about` says how. The PDFs and saved copies are not committed.
+
 `new-looks.json`: the look PowerPoint for Windows 2612 (16.0.20625) gives new shapes in decks whose theme defines one (`a:objectDefaults`), made by its object model in made-up decks and read from what it saved (31 December 2026). Its `_about` says how. The decks are not committed: each is a deck with the definition in `cases`.

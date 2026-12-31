@@ -86,6 +86,7 @@ cfg_select! {
         mod slides_over_cells;
         mod slides_template_text;
         mod slides_text;
+        mod slides_table_styles;
         mod slides_tiles;
         mod slides_word_runs;
     }

@@ -1,5 +1,5 @@
 {
- "description": "Set the theme's colours and fonts, which every theme reference in the deck follows, and the default text of new shapes. Returns the theme and its colour roles.",
+ "description": "Set the theme's colours and fonts, which every theme reference in the deck follows, the default text of new shapes, and table styles. Returns the theme and its colour roles.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -74,6 +74,94 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "table_style": {
+    "additionalProperties": false,
+    "description": "Make a table style, or change one: its tables follow, what you leave out stays.",
+    "properties": {
+     "default": {
+      "description": "true: new tables get it. Without regions any style, PowerPoint's too.",
+      "type": "boolean"
+     },
+     "name": {
+      "description": "New, or the name or id of one of the deck's own.",
+      "type": "string"
+     },
+     "regions": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "bold": {
+         "type": "boolean"
+        },
+        "borders": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "color": {
+            "type": "string"
+           },
+           "side": {
+            "enum": [
+             "top",
+             "bottom",
+             "left",
+             "right",
+             "inside_h",
+             "inside_v",
+             "all"
+            ],
+            "type": "string"
+           },
+           "width": {
+            "description": "Points; 0 none.",
+            "type": "number"
+           }
+          },
+          "required": [
+           "side",
+           "width"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "fill": {
+         "description": "Colour, none (see-through) or inherit (whole's).",
+         "type": "string"
+        },
+        "italic": {
+         "type": "boolean"
+        },
+        "region": {
+         "enum": [
+          "whole",
+          "header",
+          "total",
+          "first_column",
+          "last_column",
+          "band",
+          "band_columns"
+         ],
+         "type": "string"
+        },
+        "text": {
+         "description": "Colour or inherit.",
+         "type": "string"
+        }
+       },
+       "required": [
+        "region"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "name"
+    ],
     "type": "object"
    }
   },

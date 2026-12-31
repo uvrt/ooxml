@@ -1,5 +1,5 @@
 //! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, with `default_text`: decision
-//! default-text-2026-12-27).
+//! default-text-2026-12-27; and with `table_style`: table-style-made-2026-12-31).
 //!
 //! Must not: hold a handler.
 
@@ -56,6 +56,68 @@ pub struct SetThemeDefaultText {
     pub size: Option<f64>,
 }
 
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetThemeRegion {
+    Whole,
+    Header,
+    Total,
+    FirstColumn,
+    LastColumn,
+    Band,
+    BandColumns,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetThemeSide {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    InsideH,
+    InsideV,
+    All,
+}
+
+/// Part of `ppt_set_theme`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetThemeBorder {
+    pub side: SetThemeSide,
+    /// Points; 0 none.
+    #[arg(minimum = 0, maximum = 100)]
+    pub width: f64,
+    pub color: Option<String>,
+}
+
+/// Part of `ppt_set_theme`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetThemeRegionLook {
+    pub region: SetThemeRegion,
+    /// Colour, none (see-through) or inherit (whole's).
+    #[arg(empty_is_absent)]
+    pub fill: Option<String>,
+    /// Colour or inherit.
+    #[arg(empty_is_absent)]
+    pub text: Option<String>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub borders: Option<Vec<SetThemeBorder>>,
+}
+
+/// Make a table style, or change one: its tables follow, what you leave out stays.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetThemeTableStyle {
+    /// New, or the name or id of one of the deck's own.
+    pub name: String,
+    /// true: new tables get it. Without regions any style, PowerPoint's too.
+    pub default: Option<bool>,
+    #[allow(missing_docs)]
+    pub regions: Option<Vec<SetThemeRegionLook>>,
+}
+
 /// `ppt_set_theme`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(
@@ -73,4 +135,6 @@ pub struct SetTheme {
     pub fonts: Option<SetThemeFonts>,
     /// New text boxes and shapes get it where a call or a person states none; those there keep theirs.
     pub default_text: Option<SetThemeDefaultText>,
+    /// Make a table style, or change one: its tables follow, what you leave out stays.
+    pub table_style: Option<SetThemeTableStyle>,
 }

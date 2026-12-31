@@ -3,13 +3,14 @@
 //! for one (`tx2`, `bg1`...), to `#RRGGBB` -- and new major and minor fonts, in one step; the
 //! reply is the theme after, with its colour roles; and the default size and font of new
 //! text boxes and shapes (`default_text`), in every master's theme, with how many masters
-//! have it now.
+//! have it now; and a table style made, changed or made the default (`table_style`).
 //!
 //! Must not: write the theme's XML (`ooxml_slides::theme_change`, `default_text`), or read the
-//! roles but as `Deck::design` reads them.
+//! roles but as `Deck::design` reads them, or know a table style (`super::table_style`).
 
-use super::edit_master::refused;
-use crate::args::{SetTheme, SetThemeDefaultText};
+use super::edit_master::{refused, Again};
+use super::table_style;
+use crate::args::{SetTheme, SetThemeColors, SetThemeDefaultText};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::number;
@@ -50,26 +51,28 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         .transpose()?
         .flatten();
     let themed = !colours.is_empty() || major.is_some() || minor.is_some();
-    if !themed && default_text.is_none() {
+    let style = args
+        .table_style
+        .as_ref()
+        .map(|given| {
+            let again = Again {
+                tool: call.tool,
+                arguments: call.arguments,
+            };
+            table_style::Given::read(given, again)
+        })
+        .transpose()?;
+    if !themed && default_text.is_none() && style.is_none() {
         let example = json!([{"slot": "accent1", "hex": "#1F4E79"}]);
         return Err(refused(
             call,
-            "give colors, fonts or default_text".to_owned(),
+            "give colors, fonts, default_text or table_style".to_owned(),
             Some("colors"),
             "colors",
             example,
         ));
     }
-    let mut slots = Vec::new();
-    for entry in colours {
-        let name = entry.slot.as_str();
-        let Some(rgb) = rgb(&entry.hex) else {
-            let message = format!("{name}: a theme colour is RGB, '#RRGGBB', not {}", repr_str(&entry.hex));
-            let example = json!([{"slot": name, "hex": "#1F4E79"}]);
-            return Err(refused(call, message, None, "colors", example));
-        };
-        slots.push((name.to_owned(), rgb));
-    }
+    let slots = slots(colours, call)?;
     let face = |f: Option<&str>| -> Result<Option<String>, ToolError> {
         match f.map(str::trim) {
             Some("") => Err(refused(
@@ -88,6 +91,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         major: major.as_deref(),
         minor: minor.as_deref(),
         default_text: default_text.as_ref(),
+        style: style.as_ref(),
     };
     let mut out = call.editor()?.run(&edit)?.out;
     if let (Some(given), Some(reply)) = (&args.default_text, out.as_object_mut()) {
@@ -95,15 +99,38 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
             reply.insert("default_text".to_owned(), default_said(given, masters));
         }
     }
+    let of_theme = themed || default_text.is_some();
     let mut done = Done::new("Set the theme");
-    done.changed.push("theme".to_owned());
+    if of_theme {
+        done.changed.push("theme".to_owned());
+    }
     if themed {
         // 0.1's `call.touch` of every slide: its checks measure them all (a default for new
         // text changes nothing on them)
         done.checked = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
     }
+    if style.is_some() {
+        table_style::said(&mut out, &mut done, of_theme);
+    }
     done.data = Some(out.into());
     Ok(done)
+}
+
+/// Each colour given: its slot, or the colour map's name for one, and its `RRGGBB`.
+///
+/// # Errors
+/// A colour that is not RGB.
+fn slots(colours: &[SetThemeColors], call: &DeckCall<'_>) -> Result<Vec<(String, String)>, ToolError> {
+    let read = |entry: &SetThemeColors| {
+        let name = entry.slot.as_str();
+        let Some(rgb) = rgb(&entry.hex) else {
+            let message = format!("{name}: a theme colour is RGB, '#RRGGBB', not {}", repr_str(&entry.hex));
+            let example = json!([{"slot": name, "hex": "#1F4E79"}]);
+            return Err(refused(call, message, None, "colors", example));
+        };
+        Ok((name.to_owned(), rgb))
+    };
+    colours.iter().map(read).collect()
 }
 
 /// What `given` changes of the default; `None` where it says nothing.
@@ -173,7 +200,7 @@ fn theme_reply(deck: &Deck) -> Result<Value, ToolError> {
 /// Where the edit says how many masters its default text is in.
 const MASTERS: &str = "default_text_masters";
 
-/// The edit: the theme part's colours and fonts, and every master's default text.
+/// The edit: the theme part's colours and fonts, every master's default text, and a table style.
 struct ThemeEdit<'a> {
     /// Each colour as the call names it -- a slot, or the colour map's name for one --
     /// with its hex: the theme, and the slot a name maps to, found by each prepare on the
@@ -182,10 +209,27 @@ struct ThemeEdit<'a> {
     major: Option<&'a str>,
     minor: Option<&'a str>,
     default_text: Option<&'a DefaultTextChange>,
+    style: Option<&'a table_style::Given<'a>>,
 }
 
 impl DeckEdit for ThemeEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        // a table style alone leaves the theme's part as it is
+        let of_theme = !self.colours.is_empty() || self.major.is_some() || self.minor.is_some();
+        let mut reply = match of_theme || self.default_text.is_some() {
+            true => self.theme(working)?,
+            false => json!({}),
+        };
+        if let (Some(style), Some(reply)) = (self.style, reply.as_object_mut()) {
+            reply.insert(table_style::KEY.to_owned(), style.write(working)?);
+        }
+        Ok(reply)
+    }
+}
+
+impl ThemeEdit<'_> {
+    /// The colours, fonts and default text set; the theme after.
+    fn theme(&self, working: &mut Working) -> Result<Value, ToolError> {
         let deck = working.deck();
         let master = deck.masters().map_err(|e| internal(&e))?.into_iter().next();
         let theme = master

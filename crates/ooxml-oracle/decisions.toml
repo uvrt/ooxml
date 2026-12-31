@@ -711,6 +711,10 @@ id = "symbol-write-2026-12-15"
 reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol \"<font> <hex code>\" (one string: a run's object would nest past the schema's six levels), written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
 
 [[decision]]
+id = "table-bands-2026-12-31"
+reason = "A table's bands leave out the header row, the total row, the first and the last column where the table shows them and its style has a look for them, also an empty one; where the style has none, the bands go over them and start at the first row or column. Measured in PowerPoint for Windows (observations/windows/table-styles.json; an empty total row or last column is inferred). 0.1 left them out by the table's flags alone. Every style built into PowerPoint that has bands has all four; round 89, lane tablestyles"
+
+[[decision]]
 id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
@@ -745,6 +749,10 @@ reason = "a cell merged over rows whose text needs more than they give makes the
 [[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
+
+[[decision]]
+id = "table-style-made-2026-12-31"
+reason = "ppt_set_theme takes table_style: a style of the deck's own (a:tblStyle) made, changed so that every table in it follows, or made the default (def), also one built into PowerPoint. A change goes region by region and edge by edge, and what it leaves out stays, as with colors and fonts. A new style writes no line on every edge of the whole table it is not given, since PowerPoint draws an edge a deck's own style leaves unstated black; a style that is there keeps its unstated edges. Its GUID is a uuid5 of its name and first look, so two decks' styles of one name do not take each other's place when a table is copied; it stays when the style changes. A style of PowerPoint's own GUID is never changed, a deck's copy of one neither: people expect it to look as it does. A new table keeps the flags PowerPoint gives one (header row, banded rows); where the style has a look for another part the reply gives the call that shows it. The refusal of a call that gives nothing names table_style. 0.1 had none of it; round 89, lane tablestyles, main's ruling"
 
 [[decision]]
 id = "table-text-covered-2026-12-31"
