@@ -3,6 +3,8 @@
 //! batch, of typed cells, of a dataset's rows and of a drafted slide; two styles made in one batch;
 //! one undo step.
 
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
 use crate::slides_tiles::{host, ok, DECK};
 use ooxml_host::HostSession;
 use ooxml_opc::{Limits, Package};
