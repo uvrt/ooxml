@@ -1,1 +1,0 @@
-- `ppt_set_theme` takes `table_style`: a table style of the deck's own, made, changed or made the default for new tables.

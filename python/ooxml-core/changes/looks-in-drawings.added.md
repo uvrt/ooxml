@@ -1,1 +1,0 @@
-- `ppt_add_svg` takes `look` on its elements and groups, `ppt_tiles` as an argument: one of the deck's named looks.

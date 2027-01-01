@@ -1,1 +1,0 @@
-- Shapes follow a changed look of `ppt_set_theme`'s `looks`, but for what they have of their own; `remove` drops a look.
