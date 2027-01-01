@@ -451,6 +451,13 @@ calls need not repeat them:
   What the item states itself goes over the look, piece by piece, and the look over the template's default for new shapes. Only a
   rectangle takes the corner, as many points on any size; a line takes the look's line and shadow alone.
   A shape resized by a tool, or a member of a resized group, keeps the corner's points.
+- **Giving it to shapes that are there**: `look` in an item of `ppt_set_shape`, `{"targets": ["256.5", "256.7"], "look": "card"}`, for
+  shapes a person drew or a deck older than its looks. The look takes the place of what the shape has, the item's own fields go over it, and
+  the shape follows the look from then on. What the look does not say stays. A format that the whole text has gives way to the look's, one
+  bold word or coloured number stays. The same look again undoes what was changed since. `"look": "none"` leaves the formatting and ends the
+  following. An SVG icon takes the icon's colour and size, with the tile behind it where the group is just those two; no tile is made.
+  A placeholder takes the corner only where it has a place of its own. A group is refused with the call that names its shapes. `looks` in
+  the reply counts the shapes that changed.
 - **A shape from another deck**, imported or following a sample there, takes this deck's look of the same name, but for what
   is its own; the reply counts them in `looks`. Without one here, or on a slide that keeps its own master, the formatting stays.
 - **In a drawing**: `look="card"` on an element of `ppt_add_svg` or on a `g`. With `display:flex` or `grid` the `g` draws its box in the look and

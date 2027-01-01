@@ -151,13 +151,10 @@ fn a_shape_is_told_by_the_look_it_is_like_and_what_it_has_instead() {
     assert_eq!(first["but"], "fill #123456");
     assert_eq!(first["not"], "fill bg1");
     assert_eq!((&first["count"], &first["slides"]), (&json!(3), &json!([1, 2])));
-    let fix = json!({"tool": "ppt_set_shape", "items": [{"targets": first["at"], "fill": "bg1"}]});
+    let fix = json!({"tool": "ppt_set_shape", "items": [{"targets": first["at"], "look": "card"}]});
     assert_eq!(first["fix"], fix);
     assert_eq!(shapes[1]["but"], "line none");
-    assert_eq!(
-        shapes[1]["fix"]["items"][0]["line"],
-        json!({"color": "#DDE5DF", "width": 0.75})
-    );
+    assert_eq!(shapes[1]["fix"]["items"][0]["look"], "card");
     assert!(said(&found).starts_with(", off the template most on slides 1, 2: 4 shape(s)"));
 }
 
@@ -182,8 +179,11 @@ fn a_line_or_shadow_the_look_does_not_say_is_told_and_a_corner_of_another_size()
         (&shapes[1]["but"], &shapes[1]["not"]),
         (&json!("corner 22"), &json!("corner 6"))
     );
-    // an adjustment is each shape's own: no one call; above half the side it rounds no more
-    assert_eq!(shapes[1].get("fix"), None);
+    // the look gives each its own adjustment; above half the side it rounds no more
+    assert_eq!(
+        shapes[1]["fix"]["items"][0],
+        json!({"targets": shapes[1]["at"], "look": "card"})
+    );
     let round = r#"<a:gd name="adj" fmla="val 90000"/>"#;
     let slide = [shape_of(2, "", round, &format!("{WHITE}{GREY_LINE}"))];
     let found = told(&[("pill", "fill bg1; line #DDE5DF 0.75; corner 36")], &slide);
@@ -194,10 +194,25 @@ fn a_line_or_shadow_the_look_does_not_say_is_told_and_a_corner_of_another_size()
 fn a_shape_with_a_record_is_held_against_its_own_look() {
     let looks = format!("{}{NO_LINE}", hex("123456"));
     let found = told(&[CARD, BANNER], &[shape_of(2, &of_card("fill line"), SIX, &looks)]);
-    let shape = &entries(&found, "shapes")[0];
-    assert_eq!(shape["like"], "card");
-    assert_eq!(shape["but"], "fill #123456; line none");
-    assert_eq!(shape.get("fix"), None);
+    let told_of = &entries(&found, "shapes")[0];
+    assert_eq!(told_of["like"], "card");
+    assert_eq!(told_of["but"], "fill #123456; line none");
+    assert_eq!(
+        told_of["fix"]["items"][0],
+        json!({"targets": told_of["at"], "look": "card"})
+    );
+    // one piece of shapes that all have the record is that piece; with one that has none, the look
+    let odd = format!("{}{GREY_LINE}", hex("123456"));
+    let recorded = |id: u32| shape_of(id, &of_card(""), SIX, &odd);
+    let fix = |shapes: [String; 2]| {
+        let found = told(&[CARD, BANNER], &[shapes.concat()]);
+        entries(&found, "shapes")[0]["fix"]["items"][0].clone()
+    };
+    assert_eq!(fix([recorded(2), recorded(3)])["fill"], "bg1");
+    for shapes in [[recorded(2), shape(3, &odd)], [shape(2, &odd), recorded(3)]] {
+        let fix = fix(shapes);
+        assert_eq!((&fix["look"], fix.get("fill")), (&json!("card"), None));
+    }
 }
 
 #[test]
@@ -219,7 +234,7 @@ fn a_shape_like_no_look_is_told_by_its_first_piece_in_none_and_a_fixed_theme_col
         (&shape["like"], &shape["not"]),
         (&json!("panel"), &json!("fill accent2"))
     );
-    assert_eq!(shape["fix"]["items"][0]["fill"], "accent2");
+    assert_eq!(shape["fix"]["items"][0]["look"], "panel");
 }
 
 #[test]

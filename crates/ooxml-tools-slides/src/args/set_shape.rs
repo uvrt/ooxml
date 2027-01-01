@@ -3,13 +3,24 @@
 //! slide-background-tool-2026-12-15; `targets`, decision one-change-many-shapes-2026-12-23; a
 //! shadow, a soft edge and gradients from the middle, decision shape-effects-2026-12-24: the
 //! definition then shows `targets` as required and `target` not at all, and has the 24 optional
-//! fields a strict one may have, with no room for one more).
+//! fields a strict one may have, with no room for one more; `look`, decision look-set-2027-01-01, has the
+//! room of `flip_h` and `flip_v`, which `flip` says as one and which are taken still).
 //!
 //! Must not: hold a handler.
 
 use super::common::{Adjustment, Line};
 use super::look::{Gradient, Shadow};
-use ooxml_tools::ToolArgs;
+use ooxml_tools::{ArgEnum, ToolArgs};
+
+/// How a shape is mirrored.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flip {
+    Horizontal,
+    Vertical,
+    Both,
+    None,
+}
 
 /// Part of `ppt_set_shape`'s arguments.
 #[allow(missing_docs)]
@@ -32,8 +43,16 @@ pub struct SetShapeItem {
     /// Degrees clockwise.
     #[arg(minimum = -360, maximum = 360)]
     pub rotation: Option<f64>,
+    /// Mirrored so, whatever it was.
+    pub flip: Option<Flip>,
+    /// As calls before `flip` gave it: the other direction stays.
+    #[arg(not_sent)]
     pub flip_h: Option<bool>,
+    /// As `flip_h`.
+    #[arg(not_sent)]
     pub flip_v: Option<bool>,
+    /// One of the deck's looks (describe), with its text format: replaces the shape's own and is followed when it changes. What you state goes over it. none: formatting stays, no longer followed.
+    pub look: Option<String>,
     /// Colour, none, inherit, or image blob (b2): picture fill. A background: inherit follows the layout or master.
     pub fill: Option<String>,
     pub gradient: Option<Gradient>,

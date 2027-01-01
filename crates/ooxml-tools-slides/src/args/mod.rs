@@ -49,7 +49,7 @@ pub use follow_sample::{FollowSample, FollowSampleRemove, FollowSampleReport};
 pub use format_text::{FormatText, FormatTextItem};
 pub use manage_slides::{ManageSlides, ManageSlidesAction};
 pub use read_slides::{ReadSlides, ReadSlidesDetail};
-pub use set_shape::{SetShape, SetShapeItem};
+pub use set_shape::{Flip, SetShape, SetShapeItem};
 pub use set_text::{SetText, SetTextItem};
 pub use set_theme::{
     SetTheme, SetThemeBorder, SetThemeColors, SetThemeDefaultText, SetThemeFonts, SetThemeLook, SetThemeRegion,

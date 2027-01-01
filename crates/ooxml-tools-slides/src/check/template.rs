@@ -287,8 +287,20 @@ impl<'d> Found<'d> {
             }
             says
         });
-        if let (Some(look), [piece]) = (look, pieces.as_slice()) {
-            group.mend = looks.mend(look, *piece);
+        if let Some(look) = look {
+            let piece = match pieces.as_slice() {
+                [piece] => looks.mend(look, *piece),
+                _ => None,
+            };
+            // (one piece of a shape that has the look; else the look, which one without a record gets by it)
+            let whole = || looks.gives(look, &pieces).then(|| ("look", json!(looks.name(look))));
+            let mend = match has.has_record() {
+                true => piece.or_else(whole),
+                false => whole().or(piece),
+            };
+            if group.count == 0 || mend.as_ref().is_some_and(|(name, _)| *name == "look") {
+                group.mend = mend;
+            }
         }
         group.add(slide, 1, address());
     }
