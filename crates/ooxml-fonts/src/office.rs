@@ -667,6 +667,46 @@ mod tests {
         assert_eq!(crate::covers("微软雅黑", '漢'), Some(true));
     }
 
+    /// `data/windows-advances.tsv`: each row is of a face and cut the tables have, in its units,
+    /// and what it says is what the tables hold.
+    #[test]
+    fn the_advances_measured_on_windows_are_the_tables() {
+        let mut held = 0;
+        for line in include_str!("../data/windows-advances.tsv").lines() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let cells: Vec<&str> = line.split('\t').collect();
+            let [name, cut, em, advances] = cells.try_into().expect(line);
+            let (cut, style) = match cut {
+                "regular" => (Cut::Upright, Style::REGULAR),
+                "bold" => (Cut::Bold, Style::BOLD),
+                "italic" => (Cut::Italic, Style::ITALIC),
+                "bold_italic" => (Cut::BoldItalic, Style::BOLD_ITALIC),
+                _ => panic!("{line}"),
+            };
+            let face = office_face(name).expect(name);
+            assert!(!face.rows(cut).widths.is_empty(), "{name} {cut:?}");
+            assert_eq!(em.parse(), Ok(face.units_per_em), "{name}");
+            for pair in advances.split(' ') {
+                let (point, advance) = pair.split_once(':').expect(pair);
+                let ch = u32::from_str_radix(point, 16)
+                    .ok()
+                    .and_then(char::from_u32)
+                    .expect(pair);
+                let advance: u32 = advance.parse().expect(pair);
+                // (one only the fallback's rows have is theirs to hold)
+                if let Some(ours) = face.rows(cut).widths.get(&ch) {
+                    assert_eq!((name, ch, *ours), (name, ch, advance));
+                    held += 1;
+                }
+                let signs = crate::covers(name, ch) == Some(true);
+                assert!(signs || face.advance(ch, style).is_some(), "{name} {cut:?} {ch}");
+            }
+        }
+        assert!(held > 300, "{held}");
+    }
+
     #[test]
     fn tables_are_read() {
         let carlito = office_face("Carlito").unwrap();

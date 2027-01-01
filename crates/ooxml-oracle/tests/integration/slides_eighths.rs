@@ -7,8 +7,9 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
+use ooxml_fonts::office::KerningSource;
 use ooxml_fonts::testing::repo_office_tables;
-use ooxml_render::{TableMeasurer, POWERPOINT};
+use ooxml_render::{DrawingRules, TableMeasurer, POWERPOINT};
 use ooxml_text::{Advances, Faces, Setting, Style};
 use serde_json::Value;
 
@@ -108,6 +109,47 @@ fn drawn_size(case: &str) -> Option<f64> {
     let (size, percent) = case.strip_prefix("scaled-")?.split_once('@')?;
     let (size, percent): (f64, f64) = (size.parse().ok()?, percent.parse().ok()?);
     Some((size * percent / 100.0 + 0.5).floor())
+}
+
+/// Every letter of a line in each cut of the faces a collection holds several of, on Windows: each
+/// cut's own advances (decision text-cut-widths-2027-01-01). Another cut's are up to 30 pt off over
+/// a line. Kerned by the `kern` feature, as Windows kerns these faces; PowerPoint for Mac, which the
+/// drawing follows, takes a static face's `kern` table.
+#[test]
+fn letters_of_each_cut_stand_where_powerpoint_for_windows_sets_them() {
+    let rules = DrawingRules {
+        kerning: KerningSource::FEATURE,
+        ..POWERPOINT
+    };
+    let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
+    let seen = observed(include_str!("../../powerpoint/observations/windows/cut-widths.json"));
+    let (mut checked, mut wrong) = (0, Vec::new());
+    for line in seen["cases"].as_array().unwrap() {
+        let [face, cut, text] = ["face", "cut", "text"].map(|key| line[key].as_str().unwrap());
+        if (face, cut) == ("PT Serif Caption", "bold italic") {
+            continue; // a family with an italic and no bold: Windows' is the italic, ours the upright
+        }
+        let style = Style::new(cut.starts_with("bold"), cut.ends_with("italic"));
+        let set = set(face, number(&seen["size"]), style, true);
+        let places = line["places"].as_array().unwrap();
+        // (Windows' PT Serif kerns a few pairs the Mac's does not: XY, yz, a full stop and comma)
+        let near = if face.starts_with("PT Serif") { 0.85 } else { 0.45 };
+        let (mut before, mut off) = (0.0, 0.0);
+        for (i, (at, _)) in text.char_indices().enumerate().skip(1) {
+            let through = width(&text[..=at], &set, &measure) - width(&text[at..=at], &set, &measure);
+            off = through - number(&places[i]);
+            if f64::abs(off - before) > near {
+                wrong.push(format!("{face} {cut} {}: {:.2}", &text[at - 1..=at], off - before));
+            }
+            before = off;
+            checked += 1;
+        }
+        if f64::abs(off) > 1.5 {
+            wrong.push(format!("{face} {cut} {text}: {off:.2}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(checked > 2_000, "{checked}");
 }
 
 /// Superscript (two thirds) and small capitals (four fifths) from 1 to 60 pt: what is rounded is

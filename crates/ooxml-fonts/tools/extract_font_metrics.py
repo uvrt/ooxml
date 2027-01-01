@@ -991,14 +991,17 @@ def build_script_faces() -> dict[str, list[str]]:
         # every face: its own advances over what it covers (a run's face measured in its own
         # glyphs, a fallback face in its)
         lines.append(f"upem\t{regular['head'].unitsPerEm}")
-        hmtx = regular["hmtx"].metrics
-        lines.append("widths\t" + _advance_runs([(c, hmtx[cmap[c]][0]) for c in covered]))
+        advances = {chr(c): regular["hmtx"].metrics[cmap[c]][0] for c in covered}
+        advances = windows_widths(family, "regular", advances, regular["head"].unitsPerEm)
+        lines.append("widths\t" + _advance_runs([(c, advances[chr(c)]) for c in covered]))
         if "bold" in styles:
             bold = font(*styles["bold"][:2])
-            bold_cmap, bold_hmtx = bold.getBestCmap() or {}, bold["hmtx"].metrics
+            bold_cmap = bold.getBestCmap() or {}
+            advances = {chr(c): bold["hmtx"].metrics[bold_cmap[c]][0] for c in covered if c in bold_cmap}
+            advances = windows_widths(family, "bold", advances, bold["head"].unitsPerEm)
             lines.append(f"# bold: {styles['bold'][0].name} {styles['bold'][2]}")
             lines.append("bold-widths\t" + _advance_runs(
-                [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
+                [(c, advances[chr(c)]) for c in covered if c in bold_cmap]))
         lines.append("signs\t" + _ranges([c for a, b in SIGN_BLOCKS for c in range(a, b + 1) if c in cmap]))
         out[family] = lines
     missing = [f for f in FALLBACK_FACES if f not in out]
@@ -1073,6 +1076,45 @@ WINDOWS_REACHES: dict[str, tuple[int, int, int]] = {
         "Condensed", "Light", "Light Condensed", "Light SemiCondensed", "Rounded", "SemiBold",
         "SemiBold Condensed", "SemiCondensed", "SemiLight", "SemiLight Condensed"))), (1626, 422, 2048)),
 }
+
+
+#: Advances that a face's own file on Windows gives otherwise than the file read here, by face and
+#: cut (:data:`GDI_STYLES`): integers read there, never a file (the table's header says when and
+#: from which versions). They go before what the file here says; a character without one keeps the
+#: Mac's advance.
+WINDOWS_ADVANCES = ROOT / "crates/ooxml-fonts/data/windows-advances.tsv"
+#: The faces whose file on Windows kerns nothing where the Mac's does.
+UNKERNED_ON_WINDOWS = frozenset({"Papyrus"})
+
+
+@functools.cache
+def _windows_advances() -> dict[tuple[str, str], tuple[int, dict[str, int]]]:
+    """:data:`WINDOWS_ADVANCES`: (face, cut) -> its units per em and its advances by character."""
+    out = {}
+    for line in WINDOWS_ADVANCES.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            face, cut, units_per_em, advances = line.split("\t")
+            pairs = (pair.split(":") for pair in advances.split())
+            out[face, cut] = (int(units_per_em), {chr(int(point, 16)): int(advance) for point, advance in pairs})
+    return out
+
+
+def windows_widths(key: str, cut: str, widths: dict[str, int], units_per_em: int) -> dict[str, int]:
+    """``widths`` of ``key``'s ``cut`` with Windows' advances for those of its characters that have one."""
+    stated_per_em, stated = _windows_advances().get((key, cut), (units_per_em, {}))
+    if stated_per_em != units_per_em:
+        raise SystemExit(f"{key} {cut}: {stated_per_em} units per em on Windows, {units_per_em} here")
+    return {char: stated.get(char, width) for char, width in widths.items()}
+
+
+def _with_windows_widths(key: str, bold_cut: str, face: dict) -> dict:
+    """:func:`read_face`'s answer for ``key`` by Windows' advances; its bold is the cut ``bold_cut``
+    (``regular`` where the face has no bold of its own)."""
+    units_per_em = face["units_per_em"]
+    widths = windows_widths(key, "regular", face["widths"], units_per_em)
+    bold = windows_widths(key, bold_cut, face["bold_widths"], units_per_em)
+    return {**face, "widths": widths, "default_width": _default_width(widths, units_per_em),
+            "bold_widths": bold, "bold_default_width": _default_width(bold, units_per_em)}
 
 
 def _cap_height(os2) -> tuple[int, ...] | None:
@@ -1920,6 +1962,9 @@ def with_italics(key: str, base: list[str], checked: list[str] | None, measured:
         legacy_rows = kept_legacy
     else:
         cuts = _read(measured, "italic", key, (files,)) if files else {}
+        for cut, found in cuts.items():
+            found["widths"] = windows_widths(key, cut, found["widths"], found["units_per_em"])
+            found["default_width"] = _default_width(found["widths"], found["units_per_em"])
         legacy = None
         if legacy_files is not None:
             legacy = _read(measured, "italic-legacy", key, (legacy_files,)) if legacy_files else {}
@@ -1990,10 +2035,12 @@ def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
             if key in checked:
                 faces[key] = checked[key]
             continue
-        face = _read(measured, "face", key, entry)
+        regular, bold, _, index, bold_index = entry
+        bold_cut = "regular" if (regular, index) == (bold, bold_index) else "bold"
+        face = _with_windows_widths(key, bold_cut, _read(measured, "face", key, entry))
         legacy = _legacy(measured, key)
         face["variable"] = bool(legacy and legacy["variable"])
-        kern = _read(measured, "kern", key, entry)
+        kern = {} if key in UNKERNED_ON_WINDOWS else _read(measured, "kern", key, entry)
         source = "METRICS = {\n" + render_entry(key, face, "MEASURED ONLY") + "\n}\n"
         namespace: dict = {"FontMetrics": FontMetrics, "KernTable": KernTable}
         for name, table in (("_KERN", kern), ("_LEGACY_KERN", legacy if legacy and (legacy["pairs"] or legacy["bold_pairs"]) else None)):

@@ -18,6 +18,8 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 
 `cuts.json`: where it stands the bold, italic and bold italic cuts of 44 families, alone and beside other cuts on one line, read the same way (1 January 2027); `cuts.pptx` holds its boxes.
 
+`cut-widths.json`: where each letter begins on a line in every cut of eight faces that a font collection holds several cuts of, read the same way (1 January 2027); `cut-widths.pptx` holds its lines.
+
 `table-styles.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a deck's own table styles, which rows and columns its bands count, what a new table gets and what a saved copy keeps (31 December 2026); `table-styles.pptx` and `table-bands.pptx` are its made-up decks. Its `_about` says how. The PDFs and saved copies are not committed.
 
 `default-shape.json`: one of the deck's looks written as the default for new shapes, as PowerPoint for Windows 2612 (16.0.20625) gives it to shapes, saves it, and writes another over it with Set as Default Shape (1 January 2027). Its `_about` says how. The decks are not committed.
