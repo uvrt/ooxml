@@ -128,9 +128,9 @@ fn one_style_of_each_family_keeps_its_measured_values() {
         (
             "{9D7B26C5-4107-4FEC-AEDC-1716B250A1EF}",
             &[
-                (Region::WholeTable, "- dk1 0 top=1:dk1,bottom=1:dk1"),
-                (Region::Band1H, "dk1/alpha20 - 0 -"),
-                (Region::FirstRow, "- - 1 bottom=1:dk1"),
+                (Region::WholeTable, "- tx1 0 top=1:tx1,bottom=1:tx1"),
+                (Region::Band1H, "tx1/alpha20 - 0 -"),
+                (Region::FirstRow, "- - 1 bottom=1:tx1"),
             ],
         ),
         (
@@ -138,11 +138,11 @@ fn one_style_of_each_family_keeps_its_measured_values() {
             &[
                 (
                     Region::WholeTable,
-                    "- dk1 0 left=1:dk1,right=1:dk1,top=1:dk1,bottom=1:dk1",
+                    "- tx1 0 left=1:tx1,right=1:tx1,top=1:tx1,bottom=1:tx1",
                 ),
-                (Region::Band1H, "- - 0 top=1:dk1,bottom=1:dk1"),
-                (Region::LastRow, "- - 1 top=3:dk1"),
-                (Region::FirstRow, "dk1 lt1 1 -"),
+                (Region::Band1H, "- - 0 top=1:tx1,bottom=1:tx1"),
+                (Region::LastRow, "- - 1 top=3:tx1"),
+                (Region::FirstRow, "tx1 bg1 1 -"),
             ],
         ),
         (

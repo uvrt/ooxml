@@ -21,7 +21,9 @@
 //! how wrong candidates were dropped. The borders that sweep did not read -- every "Light
 //! Style 2" style's 1 pt lines round the table, along each odd banded row and down each odd
 //! banded column -- were measured apart in PowerPoint 16 (production feedback round 3) and
-//! are in the file. "Themed Style 1" and "Themed Style 2" draw on the theme's format scheme,
+//! are in the file. "No Style" and "Light Style" are in the master's text and background colours
+//! (`tx1`, `bg1`), the others in the theme's `dk1` and `lt1`: PowerPoint for Windows,
+//! `observations/windows/table-builtins.json`. "Themed Style 1" and "Themed Style 2" draw on the theme's format scheme,
 //! so the file keeps them as `a:tblStyle` definitions written from their own measurement
 //! (`crates/ooxml-drawingml/tools/derive_themed_table_styles.py`: five themes built to tell the indices and `phClr`
 //! apart), read like a deck's style. With 0.3.10 gone the file is the source of truth: a

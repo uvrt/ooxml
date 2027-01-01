@@ -3,19 +3,19 @@
 # style GUID; region name fill text bold borders (a colour is slot or slot/transform, - none; bold 1 or 0;
 # borders side=points:colour, comma separated, - none); themed GUID family accent; family name a:tblStyle's children.
 style	{2D5ABB26-0587-4C30-8999-92F81FD0307C}
-region	wholeTbl	-	dk1	0	-
+region	wholeTbl	-	tx1	0	-
 style	{5940675A-B579-460E-94D1-54222C63F5DA}
 region	wholeTbl	-	tx1	0	left=1.0:tx1,right=1.0:tx1,top=1.0:tx1,bottom=1.0:tx1,insideH=1.0:tx1,insideV=1.0:tx1
 style	{9D7B26C5-4107-4FEC-AEDC-1716B250A1EF}
-region	wholeTbl	-	dk1	0	top=1.0:dk1,bottom=1.0:dk1
-region	band1V	dk1/alpha20	-	0	-
-region	band1H	dk1/alpha20	-	0	-
+region	wholeTbl	-	tx1	0	top=1.0:tx1,bottom=1.0:tx1
+region	band1V	tx1/alpha20	-	0	-
+region	band1H	tx1/alpha20	-	0	-
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
-region	lastRow	-	-	1	top=1.0:dk1
-region	firstRow	-	-	1	bottom=1.0:dk1
+region	lastRow	-	-	1	top=1.0:tx1
+region	firstRow	-	-	1	bottom=1.0:tx1
 style	{3B4B98B0-60AC-42C2-AFA5-B58CD77FA1E5}
-region	wholeTbl	-	dk1	0	top=1.0:accent1,bottom=1.0:accent1
+region	wholeTbl	-	tx1	0	top=1.0:accent1,bottom=1.0:accent1
 region	band1V	accent1/alpha20	-	0	-
 region	band1H	accent1/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -23,7 +23,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent1
 region	firstRow	-	-	1	bottom=1.0:accent1
 style	{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}
-region	wholeTbl	-	dk1	0	top=1.0:accent2,bottom=1.0:accent2
+region	wholeTbl	-	tx1	0	top=1.0:accent2,bottom=1.0:accent2
 region	band1V	accent2/alpha20	-	0	-
 region	band1H	accent2/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -31,7 +31,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent2
 region	firstRow	-	-	1	bottom=1.0:accent2
 style	{C083E6E3-FA7D-4D7B-A595-EF9225AFEA82}
-region	wholeTbl	-	dk1	0	top=1.0:accent3,bottom=1.0:accent3
+region	wholeTbl	-	tx1	0	top=1.0:accent3,bottom=1.0:accent3
 region	band1V	accent3/alpha20	-	0	-
 region	band1H	accent3/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -39,7 +39,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent3
 region	firstRow	-	-	1	bottom=1.0:accent3
 style	{D27102A9-8310-4765-A935-A1911B00CA55}
-region	wholeTbl	-	dk1	0	top=1.0:accent4,bottom=1.0:accent4
+region	wholeTbl	-	tx1	0	top=1.0:accent4,bottom=1.0:accent4
 region	band1V	accent4/alpha20	-	0	-
 region	band1H	accent4/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -47,7 +47,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent4
 region	firstRow	-	-	1	bottom=1.0:accent4
 style	{5FD0F851-EC5A-4D38-B0AD-8093EC10F338}
-region	wholeTbl	-	dk1	0	top=1.0:accent5,bottom=1.0:accent5
+region	wholeTbl	-	tx1	0	top=1.0:accent5,bottom=1.0:accent5
 region	band1V	accent5/alpha20	-	0	-
 region	band1H	accent5/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -55,7 +55,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent5
 region	firstRow	-	-	1	bottom=1.0:accent5
 style	{68D230F3-CF80-4859-8CE7-A43EE81993B5}
-region	wholeTbl	-	dk1	0	top=1.0:accent6,bottom=1.0:accent6
+region	wholeTbl	-	tx1	0	top=1.0:accent6,bottom=1.0:accent6
 region	band1V	accent6/alpha20	-	0	-
 region	band1H	accent6/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -63,71 +63,71 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=1.0:accent6
 region	firstRow	-	-	1	bottom=1.0:accent6
 style	{7E9639D4-E3E2-4D34-9284-5A2195B3D0D7}
-region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1
-region	band1V	-	-	0	left=1.0:dk1,right=1.0:dk1
-region	band1H	-	-	0	top=1.0:dk1,bottom=1.0:dk1
+region	wholeTbl	-	tx1	0	left=1.0:tx1,right=1.0:tx1,top=1.0:tx1,bottom=1.0:tx1
+region	band1V	-	-	0	left=1.0:tx1,right=1.0:tx1
+region	band1H	-	-	0	top=1.0:tx1,bottom=1.0:tx1
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
-region	lastRow	-	-	1	top=3.0:dk1
-region	firstRow	dk1	lt1	1	-
+region	lastRow	-	-	1	top=3.0:tx1
+region	firstRow	tx1	bg1	1	-
 style	{69012ECD-51FC-41F1-AA8D-1B2483CD663E}
-region	wholeTbl	-	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1
+region	wholeTbl	-	tx1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1
 region	band1V	-	-	0	left=1.0:accent1,right=1.0:accent1
 region	band1H	-	-	0	top=1.0:accent1,bottom=1.0:accent1
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent1
-region	firstRow	accent1	lt1	1	-
+region	firstRow	accent1	bg1	1	-
 style	{72833802-FEF1-4C79-8D5D-14CF1EAF98D9}
-region	wholeTbl	-	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2
+region	wholeTbl	-	tx1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2
 region	band1V	-	-	0	left=1.0:accent2,right=1.0:accent2
 region	band1H	-	-	0	top=1.0:accent2,bottom=1.0:accent2
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent2
-region	firstRow	accent2	lt1	1	-
+region	firstRow	accent2	bg1	1	-
 style	{F2DE63D5-997A-4646-A377-4702673A728D}
-region	wholeTbl	-	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3
+region	wholeTbl	-	tx1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3
 region	band1V	-	-	0	left=1.0:accent3,right=1.0:accent3
 region	band1H	-	-	0	top=1.0:accent3,bottom=1.0:accent3
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent3
-region	firstRow	accent3	lt1	1	-
+region	firstRow	accent3	bg1	1	-
 style	{17292A2E-F333-43FB-9621-5CBBE7FDCDCB}
-region	wholeTbl	-	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4
+region	wholeTbl	-	tx1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4
 region	band1V	-	-	0	left=1.0:accent4,right=1.0:accent4
 region	band1H	-	-	0	top=1.0:accent4,bottom=1.0:accent4
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent4
-region	firstRow	accent4	lt1	1	-
+region	firstRow	accent4	bg1	1	-
 style	{5A111915-BE36-4E01-A7E5-04B1672EAD32}
-region	wholeTbl	-	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5
+region	wholeTbl	-	tx1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5
 region	band1V	-	-	0	left=1.0:accent5,right=1.0:accent5
 region	band1H	-	-	0	top=1.0:accent5,bottom=1.0:accent5
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent5
-region	firstRow	accent5	lt1	1	-
+region	firstRow	accent5	bg1	1	-
 style	{912C8C85-51F0-491E-9774-3900AFEF0FD7}
-region	wholeTbl	-	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6
+region	wholeTbl	-	tx1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6
 region	band1V	-	-	0	left=1.0:accent6,right=1.0:accent6
 region	band1H	-	-	0	top=1.0:accent6,bottom=1.0:accent6
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent6
-region	firstRow	accent6	lt1	1	-
+region	firstRow	accent6	bg1	1	-
 style	{616DA210-FB5B-4158-B5E0-FEB733F419BA}
-region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1,insideV=1.0:dk1
-region	band1V	dk1/alpha20	-	0	-
-region	band1H	dk1/alpha20	-	0	-
+region	wholeTbl	-	tx1	0	left=1.0:tx1,right=1.0:tx1,top=1.0:tx1,bottom=1.0:tx1,insideH=1.0:tx1,insideV=1.0:tx1
+region	band1V	tx1/alpha20	-	0	-
+region	band1H	tx1/alpha20	-	0	-
 region	lastCol	-	-	1	-
 region	firstCol	-	-	1	-
-region	lastRow	-	-	1	top=3.0:dk1
-region	firstRow	-	-	1	bottom=2.0:dk1
+region	lastRow	-	-	1	top=3.0:tx1
+region	firstRow	-	-	1	bottom=2.0:tx1
 style	{BC89EF96-8CEA-46FF-86C4-4CE0E7609802}
-region	wholeTbl	-	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1,insideH=1.0:accent1,insideV=1.0:accent1
+region	wholeTbl	-	tx1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1,insideH=1.0:accent1,insideV=1.0:accent1
 region	band1V	accent1/alpha20	-	0	-
 region	band1H	accent1/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -135,7 +135,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent1
 region	firstRow	-	-	1	bottom=2.0:accent1
 style	{5DA37D80-6434-44D0-A028-1B22A696006F}
-region	wholeTbl	-	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2,insideH=1.0:accent2,insideV=1.0:accent2
+region	wholeTbl	-	tx1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2,insideH=1.0:accent2,insideV=1.0:accent2
 region	band1V	accent2/alpha20	-	0	-
 region	band1H	accent2/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -143,7 +143,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent2
 region	firstRow	-	-	1	bottom=2.0:accent2
 style	{8799B23B-EC83-4686-B30A-512413B5E67A}
-region	wholeTbl	-	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3,insideH=1.0:accent3,insideV=1.0:accent3
+region	wholeTbl	-	tx1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3,insideH=1.0:accent3,insideV=1.0:accent3
 region	band1V	accent3/alpha20	-	0	-
 region	band1H	accent3/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -151,7 +151,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent3
 region	firstRow	-	-	1	bottom=2.0:accent3
 style	{ED083AE6-46FA-4A59-8FB0-9F97EB10719F}
-region	wholeTbl	-	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4,insideH=1.0:accent4,insideV=1.0:accent4
+region	wholeTbl	-	tx1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4,insideH=1.0:accent4,insideV=1.0:accent4
 region	band1V	accent4/alpha20	-	0	-
 region	band1H	accent4/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -159,7 +159,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent4
 region	firstRow	-	-	1	bottom=2.0:accent4
 style	{BDBED569-4797-4DF1-A0F4-6AAB3CD982D8}
-region	wholeTbl	-	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5,insideH=1.0:accent5,insideV=1.0:accent5
+region	wholeTbl	-	tx1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5,insideH=1.0:accent5,insideV=1.0:accent5
 region	band1V	accent5/alpha20	-	0	-
 region	band1H	accent5/alpha20	-	0	-
 region	lastCol	-	-	1	-
@@ -167,7 +167,7 @@ region	firstCol	-	-	1	-
 region	lastRow	-	-	1	top=3.0:accent5
 region	firstRow	-	-	1	bottom=2.0:accent5
 style	{E8B1032C-EA38-4F05-BA0D-38AFFFC7BED3}
-region	wholeTbl	-	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6,insideH=1.0:accent6,insideV=1.0:accent6
+region	wholeTbl	-	tx1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6,insideH=1.0:accent6,insideV=1.0:accent6
 region	band1V	accent6/alpha20	-	0	-
 region	band1H	accent6/alpha20	-	0	-
 region	lastCol	-	-	1	-
