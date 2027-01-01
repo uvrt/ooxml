@@ -3,6 +3,10 @@
 # PT Sans, PT Sans Narrow and PT Sans Caption 2.003W (Caption's regular 2.004W), PT Serif and PT Serif Caption 1.000W. What that PowerPoint draws
 # agrees (powerpoint/observations/windows/cut-widths.json). Decision text-cut-widths-2027-01-01. Put before what the Mac's file says by
 # tools/extract_font_metrics.py (WINDOWS_ADVANCES), which does not write this file: it cannot read Windows' fonts.
+# A row `added`: characters the regular cut has on Windows and not in the Mac's file. Cambria Math 6.99: of the symbols PowerPoint takes from it only
+# (crates/ooxml-fonts/src/fallback.rs, decision fallback-symbols-2027-01-01).
+Cambria Math	added	2048	25b7:1711 25b8:1711 25bd:1711 25be:1711 25c1:1711 25c6:1711 25c7:1711 25c8:1711 25c9:1711 25ce:1711 25ef:2229
+Cambria Math	regular	2048	25b3:1711
 PT Sans	bold	1000	29:327 2c:252 424:802 459:762 48c:651 48d:539 49c:716 4b5:647
 PT Sans	bold_italic	1000	2c:226 5d:314 60:274 7d:356 a1:279 a8:472 af:421 b0:437 b4:267 b8:284 2c6:398 45a:738 48c:626 527:544 2019:215 2039:293 221a:505
 PT Sans	italic	1000	2c:195 5d:291 7b:331 48c:591 49c:648 49d:531 2019:186 2039:282 203a:282 2215:480

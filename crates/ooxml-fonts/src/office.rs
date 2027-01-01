@@ -694,7 +694,8 @@ mod tests {
     fn the_advances_measured_on_windows_are_the_tables() {
         let rows = include_str!("../data/windows-advances.tsv").lines();
         let mut held = 0;
-        for (face, cut, advances) in rows.filter(|line| !line.starts_with('#')).map(stated) {
+        let added = |line: &&str| line.split('\t').nth(1) == Some("added");
+        for (face, cut, advances) in rows.filter(|line| !line.starts_with('#') && !added(line)).map(stated) {
             let widths = &face.rows(cut).widths;
             assert!(!widths.is_empty(), "{} {cut:?}", face.name);
             for (ch, advance) in advances {
@@ -706,6 +707,27 @@ mod tests {
             }
         }
         assert!(held > 300, "{held}");
+    }
+
+    /// Its `added` rows: characters a face has on Windows and not on the Mac, which the fallback's
+    /// rows have at that advance.
+    #[test]
+    fn the_characters_windows_adds_are_the_fallbacks() {
+        let rows = include_str!("../data/windows-advances.tsv").lines();
+        let mut added = 0;
+        for cells in rows.map(|line| line.split('\t').collect::<Vec<_>>()) {
+            let [name, "added", em, advances] = cells[..] else {
+                continue;
+            };
+            for (point, advance) in advances.split(' ').map(|pair| pair.split_once(':').unwrap()) {
+                let ch = char::from_u32(u32::from_str_radix(point, 16).unwrap()).unwrap();
+                let held = crate::script_advance(name, ch, false).unwrap();
+                let held = (held.advance.to_string(), held.units_per_em.to_string());
+                assert_eq!(held, (advance.to_owned(), em.to_owned()), "{name} {ch}");
+                added += 1;
+            }
+        }
+        assert!(added >= 3, "{added}");
     }
 
     #[test]

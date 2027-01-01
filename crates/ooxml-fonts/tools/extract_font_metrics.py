@@ -907,6 +907,7 @@ FALLBACK_BLOCKS = (
     (0x2190, 0x23FF), (0x2460, 0x27BF), (0x2900, 0x2BFF), (0x2E80, 0x2FDF), (0x3000, 0x303F),
     (0x3040, 0x30FF), (0x31F0, 0x31FF), (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF),
     (0xFF00, 0xFFEF), (0x1F300, 0x1FAFF), (0x20000, 0x2FA1F),
+    (0x2103, 0x2103), (0x2109, 0x2109), (0x27F5, 0x27F6),
 )
 #: The characters ``ooxml_fonts::fallback::has_sign`` answers for: the soft hyphen, general
 #: punctuation (spaces, dashes, joiners), the minus sign and the zero width no-break space. Apart
@@ -915,7 +916,7 @@ SIGN_BLOCKS = ((0x00AD, 0x00AD), (0x2000, 0x206F), (0x2212, 0x2212), (0xFEFF, 0x
 #: The faces ``ooxml_fonts::fallback``'s tables name (``glyph-fallback.json``, PowerPoint's and
 #: Word's), whose advances the pack holds.
 FALLBACK_FACES = ("MS Gothic", "MS Mincho", "Malgun Gothic", "Arial", "Times New Roman", "Angsana New",
-                  "Browallia New", "Mangal", "Cambria", "Segoe UI Symbol")
+                  "Browallia New", "Mangal", "Cambria", "Segoe UI Symbol", "Cambria Math")
 CLOUD = Path.home() / "Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts"
 DFONTS = Path("/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts")
 INSTALLED_FOLDERS = {"powerpoint": DFONTS, "system": Path("/System/Library/Fonts"),
@@ -984,15 +985,17 @@ def build_script_faces() -> dict[str, list[str]]:
         path, index, version = styles["regular"]
         regular = font(path, index)
         cmap = regular.getBestCmap() or {}
-        covered = [c for c in wanted if c in cmap]
+        units_per_em = regular["head"].unitsPerEm
+        added = windows_added(family, set(map(chr, cmap)), units_per_em)
+        covered = [c for c in wanted if c in cmap or chr(c) in added]
         if not covered:
             continue
         lines = [f"# {path.name} {version} ({path.parent.name})", f"covers\t{_ranges(covered)}"]
         # every face: its own advances over what it covers (a run's face measured in its own
         # glyphs, a fallback face in its)
-        lines.append(f"upem\t{regular['head'].unitsPerEm}")
-        advances = {chr(c): regular["hmtx"].metrics[cmap[c]][0] for c in covered}
-        advances = windows_widths(family, "regular", advances, regular["head"].unitsPerEm)
+        lines.append(f"upem\t{units_per_em}")
+        advances = {chr(c): regular["hmtx"].metrics[cmap[c]][0] for c in covered if c in cmap}
+        advances = windows_widths(family, "regular", advances, units_per_em) | added
         lines.append("widths\t" + _advance_runs([(c, advances[chr(c)]) for c in covered]))
         if "bold" in styles:
             bold = font(*styles["bold"][:2])
@@ -1105,6 +1108,17 @@ def windows_widths(key: str, cut: str, widths: dict[str, int], units_per_em: int
     if stated_per_em != units_per_em:
         raise SystemExit(f"{key} {cut}: {stated_per_em} units per em on Windows, {units_per_em} here")
     return {char: stated.get(char, width) for char, width in widths.items()}
+
+
+def windows_added(key: str, has: set[str], units_per_em: int) -> dict[str, int]:
+    """The characters ``key``'s upright has on Windows and the file read here, which ``has`` the others,
+    lacks, with their advances: the rows of :data:`WINDOWS_ADVANCES` that say ``added`` for a cut."""
+    stated_per_em, added = _windows_advances().get((key, "added"), (units_per_em, {}))
+    if stated_per_em != units_per_em:
+        raise SystemExit(f"{key}: {stated_per_em} units per em on Windows, {units_per_em} here")
+    if known := has & added.keys():
+        raise SystemExit(f"{key} has {' '.join(sorted(known))} here too: a row of its cut, not of added characters")
+    return added
 
 
 def _with_windows_widths(key: str, bold_cut: str, face: dict) -> dict:

@@ -1,0 +1,5 @@
+# Where PowerPoint draws a symbol a text's face lacks, in the face it falls back to: face, then hexadecimal code point or range:left,bottom,right,top,
+# thousandths of an em from the symbol's start and the baseline, upright. Read from the slides PowerPoint for Windows 2612 (16.0.20625) exports at
+# 40 pt, 4 px a point (0.006 em), 1 January 2027 (powerpoint/observations/windows/symbols.json). Of the circled numbers 1, 2, 5 and 10 and the black 1
+# and 2 were measured, one box for all of each row: the range takes it. Decision fallback-symbols-2027-01-01. Written by hand.
+Cambria Math	2103:43,-3,855,678 2109:36,3,843,678 21bb:36,1,718,645 21d2:55,33,805,539 21d4:49,33,974,539 2460-2473:49,-217,1155,889 25b3:36,3,793,678 25b8:261,172,574,509 25c6:74,3,749,678 25c7:80,3,755,678 2776-277f:43,-217,1149,889 27f6:49,89,1118,489
