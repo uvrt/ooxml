@@ -267,7 +267,7 @@ fn a_filled_tile_beside_an_empty_one_is_one_line_either_way() {
     let look = json!({"fill": "#1F4E79"});
     let words = |i: usize| json!({"text": format!("Room {i}")});
     // text of spaces only is none, as empty_placeholders counts it
-    let none = |i: usize| if i % 2 == 0 { json!({}) } else { json!({"text": "  "}) };
+    let none = |i: usize| if i.is_multiple_of(2) { json!({}) } else { json!({"text": "  "}) };
     let (filled, _) = slide(&s, "filled", &tiles(&look, &words));
     let (empty, _) = slide(&s, "empty", &tiles(&look, &none));
     for (here, there, said) in [
