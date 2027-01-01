@@ -3,7 +3,7 @@
 //!
 //! - A shape has a look when it has all the look says of them and nothing of its own beside that.
 //!   What it does not draw is nothing of its own, whether it says `none` or nothing; nor is what the
-//!   template gives a new shape (`a:spDef`) or its style. Its text is not compared.
+//!   template gives a new shape (`a:spDef`), or a tile behind an icon is made with, or its style. Its text is not compared.
 //! - A shape with a record of a look is held against that one; another against all: it is like the one
 //!   it differs from in one piece alone and shares most others with.
 //! - A corner is compared on a rectangle alone, in points as it is shown. What a look does not say of
@@ -13,7 +13,7 @@
 
 use super::facts::{shadow_of, shadow_says, Line, Paint, SOLID};
 use super::follow::pieces::ROUND;
-use super::follow::{bare, made_of};
+use super::follow::{bare, bare_of, made_of};
 use super::wear::{corner_of, fill, outline, shadow, shown_size, ROUNDED, ROUNDEST, SQUARE};
 use super::words::{colour_words, LookWords, Piece, Said};
 use crate::args::Dash;
@@ -96,7 +96,11 @@ impl<'a> Has<'a> {
     pub(crate) fn of(shape: &'a Element, defaults: &Defaults, scale: (f64, f64)) -> Option<Has<'a>> {
         let properties = child(shape, "spPr")?;
         let (made, worn) = (made_of(shape), Worn::of(shape));
-        let base = defaults.properties(made);
+        let own_kind = worn.as_ref().and_then(|worn| bare_of(&worn.of));
+        let base = match &own_kind {
+            Some(bare) => child(bare, "spPr"),
+            None => defaults.properties(made),
+        };
         let styled = |name: &str| {
             let reference = child(shape, "style").and_then(|style| child(style, name));
             reference.and_then(|r| attr(r, "idx")).is_some_and(|index| index != "0")

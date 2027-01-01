@@ -35,7 +35,8 @@ pub struct Worn {
     pub corner: Option<i64>,
     /// Whether it was made with rounded corners, which it has again without the look's.
     pub round: bool,
-    /// What of a drawing it is ([`Worn::TEXT`], [`Worn::DRAWN`]); empty for a shape made by itself.
+    /// What of a drawing it is ([`Worn::TEXT`], [`Worn::DRAWN`]), or of a picture ([`Worn::TILE`],
+    /// [`Worn::ICON`], [`Worn::PICTURE`]); empty for a shape made by itself.
     pub of: String,
 }
 
@@ -44,6 +45,12 @@ impl Worn {
     pub const TEXT: &str = "text";
     /// A shape drawn as SVG: what nothing says is not the template's default, but as SVG has it.
     pub const DRAWN: &str = "svg";
+    /// The tile behind an icon: what nothing says is a tile's own default, not the template's for a shape.
+    pub const TILE: &str = "tile";
+    /// An icon: it has the colour and the size the look gives one.
+    pub const ICON: &str = "icon";
+    /// A picture that is no icon: it has the look's line, corner and shadow.
+    pub const PICTURE: &str = "picture";
 
     /// The look `shape` has; `None` where it has none.
     #[must_use]

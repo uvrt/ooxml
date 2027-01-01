@@ -1,7 +1,7 @@
 //! Owns: the deck's looks in a drawing (`look="card"`): found as the SVG is read ([`Known::dress`]), an unknown
 //! one refused with the element that asks for it; given to a text that says nothing itself and stands
 //! on a shape with one ([`over`]); and put on what was made, each with the record a changed look finds
-//! it by ([`Known::put`]): a shape's whole, a text box's its text alone.
+//! it by ([`Known::put`]): a shape's whole, a text box's its text alone, an icon's its colour and size.
 //!
 //! Must not: say where a look goes in an SVG (`svg_design`), or write one (`crate::looks::wear`).
 
@@ -9,8 +9,9 @@ use super::super::emu;
 use super::words::{each_text, Words};
 use super::{bounds, every, Box4, Host, Kind, Node};
 use crate::edit::Working;
+use crate::looks::icons;
 use crate::looks::wear::{DeckLook, Wearer, Wears};
-use crate::looks::words::Piece;
+use crate::looks::words::{IconWords, Piece};
 use crate::text::Found;
 use ooxml_drawingml::svg_design::{Colour, Dress, DressText, Form, RunLook, Shape};
 use ooxml_drawingml::svg_picture::SvgError;
@@ -81,6 +82,20 @@ impl Known {
             every(nodes, &mut all);
         }
         for node in all {
+            if let Kind::Picture(picture, _) = &node.kind {
+                if let Some(look) = &picture.look {
+                    let icon = look.dress.icon.clone().unwrap_or_default();
+                    let words = looks.get(look.dress.name.as_str()).map(|known| known.icon());
+                    let gave = IconWords {
+                        colour: words.and_then(|words| words.colour).filter(|_| look.colour),
+                        size: icon.size.filter(|_| look.size),
+                        tile: None,
+                    };
+                    let name = (look.dress.name.as_str(), gave, look.filled);
+                    icons::given(working, (&host.part, &node.id.to_string()), name)?;
+                }
+                continue;
+            }
             let Some((dress, own, of)) = worn(node) else { continue };
             let Some(look) = looks.get(dress.name.as_str()) else {
                 continue;

@@ -43,6 +43,8 @@ fn a_look_said_is_read_as_the_same() {
         ),
         ("text 32 bold; icon 20", "text 32 bold; icon 20"),
         ("icon bg1 size 20", "icon bg1 20"),
+        ("icon bg1 20 Tile 30pt", "icon bg1 20 tile 30"),
+        ("icon tile 30 size 20", "icon 20 tile 30"),
         ("shadow blur 4", "shadow blur 4"),
         ("fill accent3 inv", "fill accent3 inv"),
     ] {
@@ -76,6 +78,10 @@ fn a_change_keeps_what_it_does_not_say() {
         (
             "fill inherit; text inherit; line none; shadow blur 3; corner 0",
             "line none; corner 0; shadow #000000 blur 3 angle 90; icon bg1 20",
+        ),
+        (
+            "fill inherit; line inherit; corner inherit; shadow inherit; text inherit; icon tile 32",
+            "icon bg1 20 tile 32",
         ),
         (
             "line accent1 > accent2; fill none; shadow inherit",
@@ -115,6 +121,10 @@ fn what_is_no_look_is_refused_with_what_would_do() {
         ("text tx1 not", "not 'not'"),
         ("text not 12", "not 'not'"),
         ("icon bg1 20 30", "not '30'"),
+        ("icon bg1 tile 30 tile 31", "not 'tile'"),
+        ("icon bg1 20 tile", "the tile's side is a number"),
+        ("icon tile 30 bg1", "not 'bg1'"),
+        ("icon 0.5", "the size is 1 to 4000"),
     ] {
         let said = message(given);
         assert!(said.contains(says), "{given}: {said}");
@@ -127,7 +137,7 @@ const WORDS: &str = "bg1 accent2 accent 1 #DDE5DF 112233 phClr lumMod=75% alpha=
     hueOff=5400000 satMod=110% inv gray lumMod= = > > ; ; : \
     90 360 0.75 0.1 1000 12pt pt . 75% 33.3% 101% % -3 1e3 NaN \
     dash LGDASHDOT solid circle radial blur distance angle bold not not_bold italic size none inherit picture \
-    \u{e9} \u{1F600} fill line corner shadow text icon";
+    \u{e9} \u{1F600} fill line corner shadow text icon tile";
 /// Looks of which a few words, or letters, are changed below.
 const LOOKS: [&str; 3] = [
     EXAMPLE,

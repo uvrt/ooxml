@@ -9,20 +9,25 @@
 //! - one whose look the deck does not have keeps its formatting, and its record goes;
 //! - on a sheet that keeps its own look a shape keeps its formatting, and its record only where both
 //!   decks' looks of the name say the same: a change of this deck's would reach it else;
+//! - an icon is another image in another colour, so it takes the look once it is in the deck
+//!   ([`Arrival::icons`]);
 //! - a record or a look not read here (a later version's) is left alone.
 //!
 //! Must not: find whose look a sheet has, or word a reply.
 
 use super::defined::by_default;
-use super::follow::{bare, followed, made_of, within, Under};
+use super::follow::{bare, bare_of, followed, made_of, within, Under};
+use super::icons::Icons;
 use super::words::LookWords;
 use crate::edit::Working;
 use crate::shapes::look::Style;
 use ooxml_slides::looks::{default_look, home, kept, with_worn, KeptLook, Worn};
 use ooxml_slides::new_look::NewLook;
+use ooxml_slides::reshape::shape_at;
 use ooxml_slides::table_style_import::Look;
 use ooxml_slides::{Deck, SlidesError};
 use ooxml_tools::ToolError;
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::local;
 use ooxml_xml::Element;
@@ -90,6 +95,42 @@ impl Arrival {
         self.each(&mut owned, (1.0, 1.0), told).then(|| owned.close())
     }
 
+    /// The icons of `part`, which its [`Arrival::dressed`] root is in, in the colour and size their looks give
+    /// here, and the tiles behind them as large as that takes, an icon's PNG drawn with `pictures`; each
+    /// coloured again where `anew`, as this deck's theme may have other colours under the same names. The names
+    /// of the looks of the icons that changed are added to `told`.
+    ///
+    /// # Errors
+    /// The part; an image that cannot be read or stored.
+    pub(crate) fn icons(
+        &self,
+        working: &mut Working,
+        part: &str,
+        (pictures, anew): (PictureInputs<'_>, bool),
+        told: &mut Vec<String>,
+    ) -> Result<(), ToolError> {
+        if self.whose == Look::Source {
+            return Ok(());
+        }
+        let looks: Vec<(&str, LookWords)> = self
+            .ours
+            .iter()
+            .filter_map(|look| Some((look.name.as_str(), LookWords::kept(&look.words)?)))
+            .collect();
+        let named = |worn: &Worn| looks.iter().find(|(name, _)| same_name(name, &worn.look));
+        let tree = working.tree(part)?;
+        let index = working.index(&tree);
+        let turn = |worn: &Worn| named(worn).map(|(_, look)| (None, look));
+        for (local, came) in Icons::new(pictures, anew).follow(working, part, turn)? {
+            let worn = index
+                .find(&local)
+                .and_then(|one| Worn::of(shape_at(tree.root(), &one.path)?));
+            let icon = worn.filter(|worn| came.followed && worn.of == Worn::ICON);
+            told.extend(icon.and_then(|worn| named(&worn)).map(|(name, _)| (*name).to_owned()));
+        }
+        Ok(())
+    }
+
     fn each(&self, element: &mut Owned, scale: (f64, f64), told: &mut Vec<String>) -> bool {
         let mut changed = false;
         for (at, name) in element.elements() {
@@ -131,7 +172,8 @@ impl Arrival {
         let gave = LookWords::kept(&worn.gave).unwrap_or_default();
         let made = made_of(shape);
         let default = |(theme, default): &Template| {
-            NewLook::of_template(theme.as_deref(), made, default.as_ref()).given_to(&bare(made))
+            bare_of(&worn.of)
+                .unwrap_or_else(|| NewLook::of_template(theme.as_deref(), made, default.as_ref()).given_to(&bare(made)))
         };
         let style = self.here.0.as_ref().and_then(|theme| Style::stated_by(shape, theme));
         let under = Under {

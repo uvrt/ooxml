@@ -2,8 +2,9 @@
 //! them, [`Looks`]), under what the element says itself and over what it has from those around it
 //! ([`Dressings`], [`Around::wears`]). A shape, and the box of a `g` that places its children, has all of it; a
 //! text its text; a `g` its text in every text inside that says nothing nearer, and where it
-//! places nothing itself the rest on its rearmost filled shape, as its shadow falls from that. What
-//! is made says which look it has and what of that is its own ([`Worn`], [`RunLook`]).
+//! places nothing itself the rest on its rearmost filled shape, as its shadow falls from that; an SVG
+//! `image` in it is an icon, and has the look's colour and size for one where it says none. What
+//! is made says which look it has and what of that is its own ([`Worn`], [`RunLook`], [`IconLook`]).
 //!
 //! Must not: know how a look is said or kept, or draw more of one than where texts go and what is
 //! behind them needs: its caller writes the rest (a gradient, a corner, a shadow).
@@ -37,6 +38,30 @@ pub struct Dress {
     pub dash: Option<&'static str>,
     /// What it says of text.
     pub text: Option<DressText>,
+    /// What it says of an icon.
+    pub icon: Option<DressIcon>,
+}
+
+/// What a look says of an icon.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DressIcon {
+    /// Its colour, as a colour argument says it.
+    pub colour: Option<String>,
+    /// Its longer side, points.
+    pub size: Option<f64>,
+}
+
+/// The look an icon has its colour and size from, and which of them it does not say itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IconLook {
+    /// It.
+    pub dress: Arc<Dress>,
+    /// Whether its colour is the look's.
+    pub colour: bool,
+    /// Whether its size is the look's.
+    pub size: bool,
+    /// Whether it says a colour itself.
+    pub filled: bool,
 }
 
 /// What a look says of text.
@@ -117,6 +142,7 @@ pub(super) struct Boxed {
 pub(super) struct Dressings {
     boxes: HashMap<usize, Boxed>,
     texts: HashMap<usize, RunLook>,
+    icons: HashMap<usize, Arc<Dress>>,
     notes: HashMap<usize, String>,
 }
 
@@ -214,6 +240,9 @@ impl Dressings {
                 }
             }
         }
+        if dress.icon.is_some() && tag != "text" {
+            self.icons.insert(at, Arc::clone(dress));
+        }
         if let Some(text) = &dress.text {
             let look = RunLook {
                 dress: Arc::clone(dress),
@@ -224,6 +253,20 @@ impl Dressings {
                 filled,
             };
             self.texts.insert(at, look);
+        }
+    }
+
+    /// The look whose icon the `image` `at` is: of the nearest around it that says one.
+    pub(super) fn icon(&self, document: &Document<'_>, at: usize) -> Option<&Arc<Dress>> {
+        if self.icons.is_empty() {
+            return None;
+        }
+        let mut at = document.node(at)?.parent?;
+        loop {
+            if let Some(dress) = self.icons.get(&at) {
+                return Some(dress);
+            }
+            at = document.node(at)?.parent?;
         }
     }
 
@@ -349,7 +392,7 @@ impl Boxed {
 }
 
 /// `colour` of a look as a property says it.
-fn paint(colour: &str) -> String {
+pub(super) fn paint(colour: &str) -> String {
     match colour {
         "none" => colour.to_owned(),
         _ => format!("{OF_LOOK}{colour}"),

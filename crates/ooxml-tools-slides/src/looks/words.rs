@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! fill bg1; line #DDE5DF 0.75 dash; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90;
-//! text tx1 32 bold; icon bg1 20; fill accent1 > accent2 75% > accent3 90
+//! text tx1 32 bold; icon bg1 20 tile 30; fill accent1 > accent2 75% > accent3 90
 //! ```
 //!
 //! - A colour is what every tool takes; several with `>` between them are a gradient, spread
@@ -99,11 +99,12 @@ pub(crate) struct TextWords {
     pub italic: Option<bool>,
 }
 
-/// An icon's: its colour, and its longer side in points.
+/// An icon's: its colour, its longer side and the side of the tile behind it in points.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct IconWords {
     pub colour: Option<ColourSpec>,
     pub size: Option<f64>,
+    pub tile: Option<f64>,
 }
 
 /// A look: each piece `None` where it says nothing of it.
@@ -289,6 +290,7 @@ impl LookWords {
             (Some(own), Some(new)) => Some(IconWords {
                 colour: new.colour.or(own.colour),
                 size: new.size.or(own.size),
+                tile: new.tile.or(own.tile),
             }),
             (own, new) => new.or(own),
         };
@@ -394,6 +396,7 @@ impl LookWords {
                 let icon = self.icon.as_ref()?;
                 put_colour(&mut out, icon.colour.as_ref());
                 put(&mut out, "", icon.size);
+                put(&mut out, "tile ", icon.tile);
             }
         }
         Some(out)
@@ -724,20 +727,36 @@ fn text(said: &str) -> Result<TextWords, ToolError> {
 }
 
 fn icon(said: &str) -> Result<IconWords, ToolError> {
+    let takes = "a colour, a size in points and tile with its side";
     let mut words = Words::of(Piece::Icon, said);
     let mut icon = IconWords {
-        colour: words.colour(&["size"])?,
-        size: None,
+        colour: words.colour(&["size", "tile"])?,
+        ..IconWords::default()
     };
-    words.left.next_if(|word| word.eq_ignore_ascii_case("size"));
-    if words.left.peek().is_some() {
-        icon.size = Some(words.number("the size", 4000.0)?);
+    while let Some(word) = words.left.peek().copied() {
+        let (slot, what) = match word.to_lowercase().as_str() {
+            "tile" => (&mut icon.tile, "the tile's side"),
+            _ => (&mut icon.size, "the size"),
+        };
+        if slot.is_some() {
+            return Err(words.unknown(word, takes));
+        }
+        // (`size 20`, as the arguments of other tools say it)
+        if ["tile", "size"].iter().any(|name| word.eq_ignore_ascii_case(name)) {
+            words.left.next();
+        } else if number(word).is_none() {
+            return Err(words.unknown(word, takes));
+        }
+        let side = words.number(what, 4000.0)?;
+        if side < 1.0 {
+            return Err(refused(format!("icon: {what} is 1 to 4000 points")));
+        }
+        *slot = Some(side);
     }
-    match words.left.next() {
-        Some(word) => Err(words.unknown(word, "a colour and a size in points")),
-        None if icon == IconWords::default() => Err(words.unknown(said, "a colour and a size in points")),
-        None => Ok(icon),
+    if icon == IconWords::default() {
+        return Err(words.unknown(said, takes));
     }
+    Ok(icon)
 }
 
 /// Refuses `word` where it is one of [`NOT_IN_A_LOOK`].

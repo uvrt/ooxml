@@ -15,6 +15,10 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Node};
 
+mod shows;
+
+pub use shows::{is_recoloured, shows};
+
 /// The theme slot PowerPoint names in a recoloured SVG's class, by scheme colour
 /// (oracle2/results.md §1 and E1): `tx1`/`bg1`/`tx2`/`bg2` name the Text/Background slots,
 /// `dk1`/`lt1`/`dk2`/`lt2` the MainDark/MainLight ones -- two classes for one colour, as in
@@ -692,16 +696,6 @@ fn style_texts(root: &Element, out: &mut Vec<String>) {
     }
 }
 
-/// Whether anything in `element` is painted (an SVG path, basic shape, text or `use` outside
-/// a clip path or mask).
-fn paints(element: &Element, hidden: bool) -> bool {
-    element.child_elements().any(|child| {
-        let svg = child.name().namespace() == Some(SVG_NS);
-        let local = child.name().local();
-        (svg && !hidden && PAINTED.contains(&local)) || paints(child, hidden || (svg && NOT_DRAWN.contains(&local)))
-    })
-}
-
 /// Whether `name` is one of PowerPoint's classes (`MsftOfcThm_<slot>_(Fill|Stroke)_v2`).
 fn ours(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("MsftOfcThm_") else {
@@ -753,7 +747,7 @@ pub fn recolour(data: &[u8], given: &Recolour) -> Result<Vec<u8>, SvgError> {
             }
         }
     }
-    if !paints(root, false) {
+    if !shows::paints(root) {
         return Err(SvgError(
             "the SVG has no shape to recolour (no path, basic shape, text or use element outside a clip path or mask)"
                 .to_owned(),
