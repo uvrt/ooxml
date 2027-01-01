@@ -49,6 +49,7 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
         images: &[],
         tool: "ppt_set_shape",
         arguments: &Map::new(),
+        readable: None,
     };
     let mut out = edit.prepare(&mut working)?;
     // (0.1 listed a shape it left as it was too)

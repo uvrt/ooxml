@@ -4,7 +4,8 @@
 //! that is there by [`given`], where what its runs say for the whole text gives way ([`runs`]),
 //! changes with it by [`follow`], and is held against them all by [`held`]; one from another deck
 //! has what it is there by [`arrive`]. The one new shapes get is a theme's default too ([`defined`]). An icon's
-//! colour and size, and its tile's side, follow by [`icons`].
+//! colour and size, and its tile's side, follow by [`icons`]. That its text reads poorly on a call's own fill
+//! is told by [`readable`].
 //!
 //! Must not: write DrawingML.
 
@@ -15,6 +16,7 @@ pub(crate) mod follow;
 pub(crate) mod given;
 pub(crate) mod held;
 pub(crate) mod icons;
+pub(crate) mod readable;
 mod runs;
 pub(crate) mod wear;
 pub(crate) mod words;

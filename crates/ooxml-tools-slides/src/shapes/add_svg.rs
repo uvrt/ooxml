@@ -24,6 +24,7 @@ use crate::args::{AddSvg, AddSvgText};
 use crate::call::DeckCall;
 use crate::checks::{Measuring, Told};
 use crate::edit::{DeckEdit, Working};
+use crate::looks::readable::Asked;
 use crate::place::{host_at, Host};
 use crate::shapes::add_picture::Related;
 use crate::shapes::new_look::theme_part;
@@ -94,6 +95,7 @@ fn added(args: &AddSvg, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         language: &language,
         measuring: call.measuring(),
         markup: call.markup,
+        readable: Asked::of(call),
     };
     let mut out = call.editor()?.run(&edit)?.out;
     let mut take = |key: &str| out.as_object_mut().and_then(|o| o.remove(key)).unwrap_or_default();
@@ -191,6 +193,8 @@ struct SvgEdit<'a> {
     measuring: Measuring<'a>,
     /// What the references in its text say.
     markup: &'a [InMarkup],
+    /// How a look's text on a fill of the drawing's own is weighed.
+    readable: Asked<'a>,
 }
 
 /// One thing of the drawing, as it is made.
@@ -283,8 +287,9 @@ impl DeckEdit for SvgEdit<'_> {
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
         self.put(working, &host, &before, (&nodes, true))?;
-        let untaken = looks.put(working, &host, &nodes)?;
+        let (mut untaken, filled) = looks.put(working, &host, &nodes)?;
         values.keep(working, &host.part, &nodes)?;
+        untaken.extend(self.readable.unread(working, &filled)?);
         let (mut out, told) = said(
             (&self.args.doc, &host),
             &nodes,

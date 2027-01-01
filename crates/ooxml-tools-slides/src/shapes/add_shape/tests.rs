@@ -38,6 +38,7 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
         written: &[],
         language: "en-US",
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
+        readable: None,
     };
     let out = edit.prepare(&mut working)?;
     let trees = working.finish(crate::recorder::still()).unwrap().trees();
@@ -206,6 +207,7 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
         written: &[],
         language: "en-US",
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
+        readable: None,
     };
     let out = edit.prepare(&mut working)?;
     let trees = working.finish(crate::recorder::still()).unwrap().trees();

@@ -294,6 +294,8 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)
   SmartArt without a stored drawing, is listed once under `contrast_unknown` by the call that
   changed it. `check` without a `contrast` of its own, the facts of `render` and
   `save_document` report against the setting as well; `check`'s `contrast` overrides it.
+  Without the setting one case is still told, as a warning: a fill a call gives a shape on
+  which its look's text is below 4.5:1 (large text 3:1).
 
 - Keep rules **checkable**: each names a fact (`ppt_design_facts`' groups and legends, empty
   regions, text sizes) and what to do about it. "Make it look professional" gives the model

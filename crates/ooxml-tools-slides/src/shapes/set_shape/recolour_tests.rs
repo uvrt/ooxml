@@ -60,6 +60,7 @@ fn run_on(arguments: Value, shared: bool) -> Result<(Value, Vec<(String, Content
         images: &[],
         tool: "ppt_set_shape",
         arguments: &serde_json::Map::new(),
+        readable: None,
     };
     let out = edit.prepare(&mut working)?;
     Ok((out, working.finish(crate::recorder::still()).unwrap().parts))
