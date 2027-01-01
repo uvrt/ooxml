@@ -45,6 +45,7 @@ cfg_select! {
         mod slides_dates;
         mod slides_eighths;
         mod slides_line_count;
+        mod slides_look_readable;
         mod slides_face_lines;
         mod slides_faces;
         mod slides_field_face;
@@ -131,6 +132,5 @@ mod host_read_batch;
 mod host_typed_fields;
 #[cfg(all(feature = "slides", feature = "sheets"))]
 mod slides_from_workbook;
-mod slides_look_readable;
 #[cfg(all(feature = "word", feature = "sheets"))]
 mod word_from_workbook;

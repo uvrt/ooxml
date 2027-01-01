@@ -49,6 +49,7 @@ mod charts;
 pub(crate) mod covers;
 mod diagrams;
 mod entry;
+mod listed;
 pub(crate) mod symbols;
 mod tables;
 mod templates;
@@ -60,6 +61,7 @@ use crate::checks::Measuring;
 use crate::minimum::MinContrast;
 use crate::read::compact::{drawn_runs, Drawn};
 use crate::read::sheet::{Shape, Sheet};
+use listed::Listed;
 use ooxml_base::pyfmt::round2;
 use ooxml_base::Cancel;
 use ooxml_colour::wcag::ratio;
@@ -173,35 +175,6 @@ pub(crate) fn contrast_json(
         labels.into(&mut out);
     }
     Ok(out)
-}
-
-/// Texts listed, and how many more there are.
-#[derive(Default)]
-struct Listed {
-    entries: Vec<Value>,
-    left_out: usize,
-}
-
-impl Listed {
-    /// The first `most` of a slide's `found`, the rest counted.
-    fn add(&mut self, found: &[Contrast], most: usize) {
-        self.left_out += found.len().saturating_sub(most);
-        self.entries
-            .extend(found.iter().take(most).map(|c| Value::Object(c.to_json())));
-    }
-
-    /// Into `out` under `name`, with how many are left out and `note`; nothing where none is
-    /// listed.
-    fn give(self, name: &str, note: String, out: &mut Map<String, Value>) {
-        if self.entries.is_empty() {
-            return;
-        }
-        out.insert(name.to_owned(), Value::from(self.entries));
-        if self.left_out > 0 {
-            out.insert(format!("{name}_left_out"), Value::from(self.left_out));
-        }
-        out.insert(format!("{name}_note"), Value::from(note));
-    }
 }
 
 /// What lies behind the text, as contrast weighs it: a fill, a shape or a background.
