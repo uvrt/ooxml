@@ -3,7 +3,7 @@
 //! its id the lowest free one the ledger gives, its name PowerPoint's, its stamp in place),
 //! then its text written as `ppt_set_text` writes it (plain text, or a text spec and a frame;
 //! the values written by reference kept on it), its fill and its outline; each named by its
-//! `ref`; one given a `look` in that look of the deck's ([`crate::looks::wear`]), over the template's default and under
+//! `ref`; one given a `look` in that look of the deck's ([`crate::looks::wear`]), else in the one new shapes get, over the template's default and under
 //! what the item states; one given a `path` a freeform, in its own place ([`path`]); with `fit_height`, grown
 //! or shrunk to the least height its text fits at ([`super::fit`]). The measuring form
 //! ([`measure`]) builds the same shapes on a scratch edit and says what their text needs.
@@ -16,12 +16,13 @@ use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
+use crate::looks::defined::default_for;
 use crate::looks::wear::{DeckLook, Wearer, Wears};
 use crate::looks::words::Piece;
 use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
-use crate::shapes::new_look::undrawn_said;
+use crate::shapes::new_look::{theme_part, undrawn_said};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
@@ -207,7 +208,7 @@ impl AddShapeEdit<'_> {
         )?;
         let (form, frame) = form_of(item, field, warnings)?;
         let adjustments = adjusted(&form, (item, field), &frame, warnings)?;
-        let worn = look_of(working, item, field)?;
+        let worn = look_of(working, host, (item, field), form.made())?;
         // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
@@ -295,14 +296,22 @@ impl AddShapeEdit<'_> {
     }
 }
 
-/// The deck's look `item` asks for.
+/// The deck's look `item`, made as `made` on `host`, asks for; the one new shapes get where it names none.
 ///
 /// # Errors
-/// As [`DeckLook::named`].
-fn look_of(working: &mut Working, item: &AddShapeItem, field: &str) -> Result<Option<DeckLook>, ToolError> {
+/// As [`DeckLook::named`] and [`default_for`].
+fn look_of(
+    working: &mut Working,
+    host: &Host,
+    (item, field): (&AddShapeItem, &str),
+    made: Made,
+) -> Result<Option<DeckLook>, ToolError> {
     match item.look.as_deref().filter(|name| !name.trim().is_empty()) {
         Some(name) => DeckLook::named(working, name, &format!("{field}.look")),
-        None => Ok(None),
+        None => {
+            let theme = theme_part(working, &host.part);
+            default_for(working, theme.as_deref(), made)
+        }
     }
 }
 

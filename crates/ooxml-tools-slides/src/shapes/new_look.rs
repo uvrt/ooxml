@@ -1,7 +1,8 @@
 //! Owns: the deck's own look for what a tool makes ([`begun`]): the look the theme of the slide,
 //! layout or master it goes on defines for its kind (`ooxml_slides::new_look`), a picture
 //! filling it related from there. The one place a tool gets a new shape's look; what the call
-//! states goes over it.
+//! states goes over it. Where one of the deck's looks is new shapes' default, this is what lies under
+//! it, and that look is given by name (`crate::looks::defined`).
 //!
 //! Not from here: a drawing (`ppt_add_svg` states all), the tile behind an icon, a copy.
 //!
@@ -9,6 +10,7 @@
 
 use crate::args::common::Line;
 use crate::edit::Working;
+use crate::looks::defined::by_default;
 use ooxml_slides::copies::{with_relationships_from, Origin};
 use ooxml_slides::default_text::Made;
 use ooxml_slides::new_look::{draws_no_line, NewLook};
@@ -43,7 +45,9 @@ pub(crate) fn begun_under(
     shape: &Element,
 ) -> Result<(Element, NewLook), ToolError> {
     let tree = theme.map(|theme| working.tree(theme)).transpose()?;
-    let look = NewLook::of(tree.as_ref().map(|tree| &**tree.root()), made).without_text(said);
+    let default = by_default(working, theme)?;
+    let look =
+        NewLook::of_template(tree.as_ref().map(|tree| &**tree.root()), made, default.as_ref()).without_text(said);
     let shape = look.given_to(shape);
     let Some(theme) = theme.filter(|_| look.is_related()) else {
         return Ok((shape, look));

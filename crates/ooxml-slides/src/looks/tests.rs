@@ -27,14 +27,14 @@ fn a_theme_keeps_looks_beside_the_extensions_of_others_and_is_as_it_was_without(
         parsed(&others),
     ] {
         assert_eq!(looks_in(&before), []);
-        assert_eq!(text(&with_looks(&before, &[])), text(&before));
+        assert_eq!(text(&with_looks(&before, &[], None)), text(&before));
         let looks = [look("card", "fill bg1"), look("Quiet \"tile\"", "corner 4")];
-        let with = with_looks(&before, &looks);
+        let with = with_looks(&before, &looks, None);
         // read again from what is written, and written over
         let with = parsed(&text(&with));
         assert_eq!(looks_in(&with), looks);
-        assert_eq!(looks_in(&with_looks(&with, &looks[1..])), looks[1..]);
-        assert_eq!(text(&with_looks(&with, &[])), text(&before));
+        assert_eq!(looks_in(&with_looks(&with, &looks[1..], None)), looks[1..]);
+        assert_eq!(text(&with_looks(&with, &[], None)), text(&before));
     }
 }
 

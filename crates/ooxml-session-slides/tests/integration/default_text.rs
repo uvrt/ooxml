@@ -262,11 +262,11 @@ fn what_a_call_states_wins_and_either_can_be_taken_away() {
     for (given, said) in [
         (
             json!({"doc": doc}),
-            "give colors, fonts, default_text, table_style or looks",
+            "give colors, fonts, default_text, table_style, looks or default_shape",
         ),
         (
             json!({"doc": doc, "default_text": {"font": ""}}),
-            "give colors, fonts, default_text, table_style or looks",
+            "give colors, fonts, default_text, table_style, looks or default_shape",
         ),
         (
             json!({"doc": doc, "default_text": {"size": 0.5}}),

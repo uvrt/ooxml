@@ -214,7 +214,7 @@ fn preset_shape(
         frame,
         language,
     };
-    let worn = look_of(working, item, field)?;
+    let worn = look_of(working, host, (item, field), form.made())?;
     let of_runs = worn.as_ref().map(DeckLook::of_runs).unwrap_or_default();
     let element = form.element(working, host, (&[], &of_runs), &shape)?;
     let tree = working.tree(&host.part)?;

@@ -15,7 +15,9 @@
 //! Must not: find a slide's theme or carry a picture fill's relationship (the tools'), or
 //! change a definition ([`crate::default_text`]).
 
+use crate::default_shape::in_force;
 use crate::default_text::Made;
+use crate::looks::KeptLook;
 use crate::new_parts::{a, p, A, R};
 use ooxml_drawingml::shape_props::line_fill;
 use ooxml_schema::orders::local::{BODY_PROPERTIES, PARAGRAPH_PROPERTIES, RUN_PROPERTIES, SHAPE_PROPERTIES};
@@ -62,6 +64,20 @@ impl NewLook {
             .and_then(|defaults| child(defaults, made.tag()))
             .cloned();
         NewLook { made, definition }
+    }
+
+    /// [`NewLook::of`] the template itself, where the deck's `default` look is written over what it
+    /// defines for shapes ([`crate::default_shape`]): that look is given by name, over this.
+    #[must_use]
+    pub fn of_template(theme: Option<&Element>, made: Made, default: Option<&KeptLook>) -> NewLook {
+        let written = default.filter(|_| made == Made::Shape);
+        match written.and_then(|default| in_force(theme?, default)) {
+            Some(written) => NewLook {
+                made,
+                definition: written.before,
+            },
+            None => NewLook::of(theme, made),
+        }
     }
 
     /// This look without the settings of a run that `said` names (`sz`, `b`, `solidFill`...): a
@@ -246,7 +262,7 @@ fn put(parent: &mut Owned, order: Order, element: &Element) {
 }
 
 /// `element` with the prefixes a slide declares, without extensions.
-fn copied(element: &Element) -> Owned {
+pub(crate) fn copied(element: &Element) -> Owned {
     let mut out = a(local(element));
     for attribute in element.attributes() {
         match attribute.name.namespace() {

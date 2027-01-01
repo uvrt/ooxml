@@ -18,6 +18,7 @@
 //!
 //! Must not: read or keep the deck's looks, or word a reply (`crate::slides::looks`).
 
+use super::defined::by_default;
 use super::wear::{ROUNDED, SQUARE};
 use super::words::{LookWords, Piece, TextWords};
 use crate::edit::Working;
@@ -158,7 +159,8 @@ impl Defaults {
             Some((.., base, related)) => (Arc::clone(base), *related),
             None => {
                 let tree = theme.map(|theme| working.tree(theme)).transpose()?;
-                let look = NewLook::of(tree.as_ref().map(|tree| &**tree.root()), made);
+                let default = by_default(working, theme)?;
+                let look = NewLook::of_template(tree.as_ref().map(|tree| &**tree.root()), made, default.as_ref());
                 let (base, related) = (Arc::new(look.given_to(&bare(made))), look.is_related());
                 self.made
                     .push((theme.map(str::to_owned), made, Arc::clone(&base), related));
