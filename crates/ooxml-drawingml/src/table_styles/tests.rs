@@ -122,7 +122,7 @@ fn one_style_of_each_family_keeps_its_measured_values() {
             "{5940675A-B579-460E-94D1-54222C63F5DA}",
             &[(
                 Region::WholeTable,
-                "- dk1 0 left=1:dk1,right=1:dk1,top=1:dk1,bottom=1:dk1,insideH=1:dk1,insideV=1:dk1",
+                "- tx1 0 left=1:tx1,right=1:tx1,top=1:tx1,bottom=1:tx1,insideH=1:tx1,insideV=1:tx1",
             )],
         ),
         (

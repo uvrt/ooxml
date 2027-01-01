@@ -144,7 +144,7 @@ impl<'a> Given<'a> {
         said.insert(MADE.to_owned(), Value::from(made));
         said.insert(CHANGED.to_owned(), Value::from(changed));
         if !made && !changes.is_empty() {
-            let use_ = Use::of(working.deck(), &id, default)?;
+            let use_ = Use::of(working.deck(), &id)?;
             said.insert("tables".to_owned(), Value::from(use_.tables));
             if use_.own > 0 {
                 said.insert("cells_with_own_fill_or_border".to_owned(), Value::from(use_.own));
@@ -261,14 +261,14 @@ struct Use {
 }
 
 impl Use {
-    /// Those on `deck`'s slides that name the style `id`, or none where it is the default.
-    fn of(deck: &Deck, id: &str, default: bool) -> Result<Use, ToolError> {
+    /// Those on `deck`'s slides that name the style `id`; one that names none has none, also where `id` is the default.
+    fn of(deck: &Deck, id: &str) -> Result<Use, ToolError> {
         let mut found = Use::default();
         for slide in deck.slides() {
             let tree: Option<Tree> = deck.package().tree(&slide.part).map_err(|e| internal(&e))?;
             let before = found.tables;
             if let Some(tree) = &tree {
-                found.count(tree.root(), id, default);
+                found.count(tree.root(), id);
             }
             if found.tables > before {
                 found.slides.push(format!("s:{}", slide.id));
@@ -277,12 +277,12 @@ impl Use {
         Ok(found)
     }
 
-    fn count(&mut self, element: &Element, id: &str, default: bool) {
+    fn count(&mut self, element: &Element, id: &str) {
         if local(element) != "tbl" {
-            elements(element).for_each(|e| self.count(e, id, default));
+            elements(element).for_each(|e| self.count(e, id));
             return;
         }
-        if model::style_id(element).map_or(default, |own| own.eq_ignore_ascii_case(id)) {
+        if model::style_id(element).is_some_and(|own| own.eq_ignore_ascii_case(id)) {
             self.tables += 1;
             let cells = model::rows(element).flat_map(|row| elements(row).filter(|c| local(c) == "tc"));
             let own = |p: &Element| fill_of(p).is_some() || Side::ALL.iter().any(|side| child(p, side.tag()).is_some());

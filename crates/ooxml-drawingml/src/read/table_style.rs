@@ -15,12 +15,11 @@ use ooxml_schema::a;
 use ooxml_xml::Element;
 use std::sync::Arc;
 
-/// `a:tblStyleLst`: its default style's id and its styles (one without a `styleId` left out).
+/// `a:tblStyleLst`: its styles (one without a `styleId` left out).
 #[must_use]
 pub fn style_list(root: &Element) -> TableStyles {
     let list = a::TableStyleList::new(root);
     TableStyles {
-        default_id: owned(list.default_id()),
         styles: list
             .styles()
             .filter_map(|s| table_style(s.element()).map(Arc::new))

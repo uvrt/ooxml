@@ -5,7 +5,7 @@
 style	{2D5ABB26-0587-4C30-8999-92F81FD0307C}
 region	wholeTbl	-	dk1	0	-
 style	{5940675A-B579-460E-94D1-54222C63F5DA}
-region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1,insideV=1.0:dk1
+region	wholeTbl	-	tx1	0	left=1.0:tx1,right=1.0:tx1,top=1.0:tx1,bottom=1.0:tx1,insideH=1.0:tx1,insideV=1.0:tx1
 style	{9D7B26C5-4107-4FEC-AEDC-1716B250A1EF}
 region	wholeTbl	-	dk1	0	top=1.0:dk1,bottom=1.0:dk1
 region	band1V	dk1/alpha20	-	0	-
