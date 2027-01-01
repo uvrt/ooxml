@@ -13,11 +13,12 @@
 //!
 //! Must not: find whose look a sheet has, or word a reply.
 
+use super::defined::by_default;
 use super::follow::{bare, followed, made_of, within, Under};
 use super::words::LookWords;
 use crate::edit::Working;
 use crate::shapes::look::Style;
-use ooxml_slides::looks::{home, kept, with_worn, KeptLook, Worn};
+use ooxml_slides::looks::{default_look, home, kept, with_worn, KeptLook, Worn};
 use ooxml_slides::new_look::NewLook;
 use ooxml_slides::table_style_import::Look;
 use ooxml_slides::{Deck, SlidesError};
@@ -37,9 +38,12 @@ pub(crate) struct Arrival {
     theirs: Vec<KeptLook>,
     ours: Vec<KeptLook>,
     /// The theme (`a:theme`) the shapes were made in, and the one they are drawn with here.
-    from: Option<Arc<Element>>,
-    here: Option<Arc<Element>>,
+    from: Template,
+    here: Template,
 }
+
+/// A theme, and the look its deck gives new shapes by default.
+type Template = (Option<Arc<Element>>, Option<KeptLook>);
 
 impl Arrival {
     /// For shapes of a sheet of `source` drawn with its theme `from`, that come onto one of
@@ -60,13 +64,22 @@ impl Arrival {
         }
         let from = from.map(|theme| source.package().tree(theme)).transpose();
         let from = from.map_err(|e| ToolError::internal(e.to_string(), WHERE))?.flatten();
+        let default = by_default(working, here)?;
         let here = here.map(|theme| working.tree(theme)).transpose()?;
+        let their_home = home(source).map_err(|e| internal(&e))?;
+        let their_home = their_home.map(|theme| source.package().tree(&theme)).transpose();
+        let their_home = their_home
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+            .flatten();
         Ok(Arrival {
             whose,
             theirs: kept(source).map_err(|e| internal(&e))?,
             ours: kept(&deck).map_err(|e| internal(&e))?,
-            from: from.map(|tree| Arc::clone(tree.root())),
-            here: here.map(|tree| Arc::clone(tree.root())),
+            from: (
+                from.map(|tree| Arc::clone(tree.root())),
+                their_home.and_then(|tree| default_look(tree.root())),
+            ),
+            here: (here.map(|tree| Arc::clone(tree.root())), default),
         })
     }
 
@@ -117,8 +130,10 @@ impl Arrival {
         let is = LookWords::kept(&ours.words)?;
         let gave = LookWords::kept(&worn.gave).unwrap_or_default();
         let made = made_of(shape);
-        let default = |theme: &Option<Arc<Element>>| NewLook::of(theme.as_deref(), made).given_to(&bare(made));
-        let style = self.here.as_ref().and_then(|theme| Style::stated_by(shape, theme));
+        let default = |(theme, default): &Template| {
+            NewLook::of_template(theme.as_deref(), made, default.as_ref()).given_to(&bare(made))
+        };
+        let style = self.here.0.as_ref().and_then(|theme| Style::stated_by(shape, theme));
         let under = Under {
             made,
             // (a picture there is the theme's: this sheet has no relationship to it)

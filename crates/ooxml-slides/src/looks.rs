@@ -4,7 +4,8 @@
 //! pasted with its source's formatting brings its deck's theme, and the looks in it, as another
 //! master's: not this deck's.) A deck without looks has no such extension.
 //!
-//! Also which look a shape has ([`Worn`]).
+//! Also which of them new shapes get ([`default_in`]; what that puts in each theme:
+//! [`crate::default_shape`]), and which look a shape has ([`Worn`]).
 //!
 //! PowerPoint keeps it when it saves (measured), but declares an empty default namespace on it: read
 //! by namespace, never compared as text. What a later version says beyond this is passed over.
@@ -22,10 +23,12 @@ use ooxml_xml::Element;
 /// The extension's `uri`, and the namespace of what it holds.
 pub const LOOKS_URI: &str = "urn:uvrt:pptx-agent:looks:v1";
 /// The prefix it is written with.
-const PREFIX: &str = "uvl";
+pub(crate) const PREFIX: &str = "uvl";
 /// What it holds, and each look in that.
 const LOOKS: &str = "looks";
 const LOOK: &str = "look";
+/// The name of the one new shapes get, on [`LOOKS`].
+const DEFAULT: &str = "default";
 
 /// A look as a deck keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +39,8 @@ pub struct KeptLook {
     pub words: String,
 }
 
-fn ours(name: &str) -> Owned {
+/// An element of ours.
+pub(crate) fn ours(name: &str) -> Owned {
     Owned::named(Some(PREFIX), name, Some(LOOKS_URI))
 }
 
@@ -102,18 +106,40 @@ pub fn looks_in(theme: &Element) -> Vec<KeptLook> {
     found
 }
 
-/// `theme` (an `a:theme`) keeping `looks` and no other; none: without the extension.
+/// The name of the look new shapes get, as `theme` keeps it with the looks; there may be none of
+/// that name any more.
 #[must_use]
-pub fn with_looks(theme: &Element, looks: &[KeptLook]) -> Element {
+pub fn default_in(theme: &Element) -> Option<&str> {
+    let mut lists = extensions(theme, LOOKS_URI).filter_map(|extension| held(extension, LOOKS));
+    lists
+        .find_map(|list| attr(list, DEFAULT))
+        .filter(|name| !name.is_empty())
+}
+
+/// The look new shapes get, of those `theme` keeps.
+#[must_use]
+pub fn default_look(theme: &Element) -> Option<KeptLook> {
+    let name = default_in(theme)?.to_lowercase();
+    looks_in(theme)
+        .into_iter()
+        .find(|look| look.name.to_lowercase() == name)
+}
+
+/// `theme` (an `a:theme`) keeping `looks` and no other, `default` the name of the one new shapes
+/// get; neither: without the extension.
+#[must_use]
+pub fn with_looks(theme: &Element, looks: &[KeptLook], default: Option<&str>) -> Element {
     let without = without_extensions(theme, &[LOOKS_URI]);
-    if looks.is_empty() {
+    if looks.is_empty() && default.is_none() {
         return without;
     }
-    let list = looks
-        .iter()
-        .fold(ours(LOOKS).declaring(PREFIX, LOOKS_URI), |list, look| {
-            list.with(ours(LOOK).with_attr("name", &look.name).with_attr("is", &look.words))
-        });
+    let mut list = ours(LOOKS).declaring(PREFIX, LOOKS_URI);
+    if let Some(default) = default {
+        list.set_attr(DEFAULT, default);
+    }
+    for look in looks {
+        list.push(ours(LOOK).with_attr("name", &look.name).with_attr("is", &look.words));
+    }
     let mut root = Owned::open(&without);
     // (`a:extLst` is the last a theme has)
     root.child_or_insert("extLst", None, || a("extLst"))

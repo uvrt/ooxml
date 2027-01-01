@@ -10,6 +10,7 @@ use super::pattern::Pattern;
 use super::{listed, Shape, TilesEdit, GROUPS_LISTED, WHERE};
 use crate::args::TilesGrid;
 use crate::edit::Working;
+use crate::looks::defined::default_for;
 use crate::looks::wear::DeckLook;
 use crate::place::host_at;
 use crate::read::describe::slide_content_area;
@@ -18,7 +19,9 @@ use crate::shapes::arrange::layout::{share, start};
 use crate::shapes::emu;
 use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::shapes::frames::whole;
+use crate::shapes::new_look::theme_part;
 use ooxml_drawingml::shape_props::Transform;
+use ooxml_slides::default_text::Made;
 use ooxml_slides::new_shapes::with_shapes_added;
 use ooxml_slides_layout::checks::FitFacts;
 use ooxml_tools::sources::first_rows;
@@ -42,10 +45,14 @@ pub(super) fn made(
     let slide = slide.ok_or_else(|| not_a_slide(&host.sheet))?;
     working.reads_design(&host.part);
     let look = edit.args.look.as_deref().filter(|name| !name.trim().is_empty());
-    let look = look
-        .map(|name| DeckLook::named(working, name, "look"))
-        .transpose()?
-        .flatten();
+    let look = match look {
+        Some(name) => DeckLook::named(working, name, "look")?,
+        None if like.is_none() => {
+            let theme = theme_part(working, &host.part);
+            default_for(working, theme.as_deref(), Made::Shape)?
+        }
+        None => None,
+    };
     let mut pattern = Pattern::of(working, &host, (like, look.as_ref()), &edit.language)?;
     let area = match &given.box_ {
         Some(b) => (emu(b.x), emu(b.y), emu(b.w), emu(b.h)),

@@ -17,14 +17,14 @@ use ooxml_xml::Element;
 /// The theme's own body font, as a face names it.
 pub const THEME_BODY: &str = "+mn-lt";
 
-const THEME: Order = &[
+pub(crate) const THEME: Order = &[
     &["themeElements"],
     &["objectDefaults"],
     &["extraClrSchemeLst"],
     &["custClrLst"],
     &["extLst"],
 ];
-const DEFAULTS: Order = &[&["spDef"], &["lnDef"], &["txDef"], &["extLst"]];
+pub(crate) const DEFAULTS: Order = &[&["spDef"], &["lnDef"], &["txDef"], &["extLst"]];
 const DEFINITION: Order = &[&["spPr"], &["bodyPr"], &["lstStyle"], &["style"], &["extLst"]];
 /// `a:lstStyle`'s first child.
 const LIST_STYLE: Order = &[&["defPPr"], &["lvl1pPr"]];
@@ -44,12 +44,20 @@ impl Made {
     /// The kinds a default size and face are for.
     pub const ALL: [Made; 2] = [Made::TextBox, Made::Shape];
 
-    pub(crate) fn tag(self) -> &'static str {
+    /// The definition's element.
+    #[must_use]
+    pub fn tag(self) -> &'static str {
         match self {
             Made::TextBox => "txDef",
             Made::Shape => "spDef",
             Made::Line => "lnDef",
         }
+    }
+
+    /// As [`Made::definition`].
+    #[must_use]
+    pub fn plain(self) -> Element {
+        self.definition().close()
     }
 
     /// The definition PowerPoint writes for one, its text's default empty: what a new one is

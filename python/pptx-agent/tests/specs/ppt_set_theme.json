@@ -42,6 +42,10 @@
     },
     "type": "array"
    },
+   "default_shape": {
+    "description": "The look new shapes get, a person's too; none removes it.",
+    "type": "string"
+   },
    "default_text": {
     "additionalProperties": false,
     "description": "New text boxes and shapes get it where a call or a person states none; those there keep theirs.",
