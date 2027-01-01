@@ -8,17 +8,19 @@
 //! across what is written). Not told: what a filled form between the two hides, a form too much
 //! like what is behind it to be seen ([`EDGE_SEEN`], [`LINE_SEEN`]), and a text wholly on a stroke as
 //! wide as a band. Where two texts meet and what turned shapes show is [`meet`]'s; a text past the
-//! panel it stands on [`past`]'s; what lies over the text of a table's cells [`cells`]'s; the slide's
+//! panel it stands on [`past`]'s; what hides the letters of a shape further back [`hides`]'s, those of a table's cells [`cells`]'s; the slide's
 //! shapes over the texts of its layout and master [`template`]'s. What is behind is the slide's own shapes and its background: over a picture or a
 //! pattern a form counts as seen, over a gradient where it stands out from one of its colours.
 //!
 //! Must not: lay text out, or say what a reply carries.
 
 use super::{Overlap, CROSSING};
-use crate::fit::TextFit;
+use crate::fit::{Fitting, TextFit};
 use crate::items::{shown, Item, ItemKind, Rect};
+use crate::opacity::Opacity;
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
+use hides::Shown;
 use ooxml_colour::{wcag, ResolvedColour};
 use ooxml_drawingml::drawable::{self, TextRun};
 use ooxml_drawingml::layout::metrics::line_font_size;
@@ -27,6 +29,7 @@ use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
 use ooxml_render::curves::painted;
 use ooxml_render::geometry::render_geometry;
+use ooxml_slides::timing::Staged;
 use std::cell::OnceCell;
 
 /// The least contrast (WCAG's ratio) a filled form's edge has with what is behind it to be told:
@@ -71,6 +74,12 @@ pub(super) struct Forms<'a> {
     items: &'a [Item],
     texts: &'a [TextFit],
     made: Vec<OnceCell<Option<Form>>>,
+    /// What each shows beside its fill, and what its picture hides ([`hides`]).
+    shown: Vec<OnceCell<Shown>>,
+    opacities: Vec<OnceCell<Option<Opacity>>>,
+    /// The shapes the slide's animations bring in or take away, by id.
+    staged: OnceCell<Staged>,
+    fitting: &'a Fitting<'a>,
     /// How many pieces of paths were held against lines of letters.
     #[cfg(test)]
     looked: std::cell::Cell<usize>,
@@ -142,10 +151,29 @@ impl Form {
         }
     }
 
+    /// Whether its fill hides what is behind it.
+    fn is_solid(&self) -> bool {
+        let solid = |all: &Vec<ResolvedColour>| !all.is_empty() && all.iter().all(|c| c.alpha >= HIDES);
+        self.fill.as_ref().is_none_or(solid)
+    }
+
     /// Whether its fill hides what is behind it at `p`.
     fn covers(&self, p: Point) -> bool {
-        let solid = |all: &Vec<ResolvedColour>| !all.is_empty() && all.iter().all(|c| c.alpha >= HIDES);
-        self.fill.as_ref().is_none_or(solid) && holds(&self.rings, p)
+        self.is_solid() && self.fills(p)
+    }
+
+    /// Whether its fill is all over `line`, or nowhere on it; `None` where its edge runs through.
+    fn all_over(&self, line: &Letters) -> Option<bool> {
+        let place = around(line.iter());
+        let mut edges = self.rings.iter().flat_map(|ring| sides(ring));
+        let cut = meets(self.around, place, 0.0)
+            && edges.any(|(a, b)| meets(around([a, b].iter()), place, 0.0) && inside(a, b, line, 0.0).is_some());
+        (!cut).then(|| self.fills(along(line[0], line[2], 0.5)))
+    }
+
+    /// Whether its fill is at `p`.
+    fn fills(&self, p: Point) -> bool {
+        meets(self.around, (p.0, p.1, p.0, p.1), 0.0) && holds(&self.rings, p)
     }
 }
 
@@ -362,6 +390,7 @@ fn letters_at(fit: &TextFit, placement: &Placement, (left, top, right, foot): Re
 
 impl<'a> Forms<'a> {
     pub fn new(
+        fitting: &'a Fitting<'a>,
         slide: &'a ResolvedSlide,
         sheet: &'a SheetContext<'a>,
         items: &'a [Item],
@@ -373,6 +402,10 @@ impl<'a> Forms<'a> {
             items,
             texts,
             made: items.iter().map(|_| OnceCell::new()).collect(),
+            shown: items.iter().map(|_| OnceCell::new()).collect(),
+            opacities: items.iter().map(|_| OnceCell::new()).collect(),
+            staged: OnceCell::new(),
+            fitting,
             #[cfg(test)]
             looked: std::cell::Cell::new(0),
         }
@@ -566,6 +599,9 @@ pub use template::OnTemplate;
 mod cells;
 #[cfg(test)]
 mod cells_tests;
+mod hides;
+#[cfg(test)]
+mod hides_tests;
 mod meet;
 mod past;
 mod template;

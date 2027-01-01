@@ -21,7 +21,7 @@ pub struct Told {
 impl Told {
     fn is(&self, detail: Overlap, a: &Value, b: &Value) -> bool {
         let kind = match detail {
-            Overlap::Text => self.over_text,
+            Overlap::Text | Overlap::Hidden => self.over_text,
             Overlap::Line | Overlap::Edge | Overlap::Past => !self.over_text,
             Overlap::Placeholder | Overlap::Box => false,
         };

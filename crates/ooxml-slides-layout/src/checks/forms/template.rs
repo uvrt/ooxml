@@ -17,6 +17,7 @@
 //!
 //! Must not: hold two of the template's shapes against each other, or two of the slide's.
 
+use super::hides::Shown;
 use super::meet::area_in;
 use super::past::GROUND;
 use super::{
@@ -48,7 +49,7 @@ const PART: f64 = 0.25;
 /// How far from the slide's edge, as a part of its width or height, a shape still reaches it.
 const EDGE: f64 = 0.02;
 /// A fill less opaque than this leaves the letters under it to be read.
-const VEIL: f64 = 0.5;
+pub(super) const VEIL: f64 = 0.5;
 /// The most squares a line of letters is cut in along a side ([`area_in`]).
 pub(super) const SQUARES: f64 = 400.0;
 
@@ -82,20 +83,6 @@ pub(super) struct Line {
 
 /// The members a slide's layout and master draw, back to front, each with its form.
 type Members<'e> = Vec<(&'e Element, Option<Form>)>;
-
-/// What one of the slide's shapes shows over letters.
-pub(super) struct Over<'f> {
-    /// The form whose fill it is.
-    fill: Option<&'f Form>,
-    /// The lines of its text; its picture, its rows, or each shape of a diagram: the paths around each.
-    areas: Vec<Vec<Vec<Point>>>,
-}
-
-impl Over<'_> {
-    pub fn at(&self, p: Point) -> bool {
-        self.fill.is_some_and(|form| holds(&form.rings, p)) || self.areas.iter().any(|rings| holds(rings, p))
-    }
-}
 
 impl Row<'_> {
     /// How wide the first `bytes` of its text are, px.
@@ -202,7 +189,7 @@ fn leaves<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
 }
 
 /// Whether a fill of `colours` (`None`: a picture's or a pattern's) is over the letters under it.
-fn is_over(colours: Option<&[ResolvedColour]>) -> bool {
+pub(super) fn is_over(colours: Option<&[ResolvedColour]>) -> bool {
     colours.is_none_or(|all| all.iter().any(|c| c.alpha >= VEIL))
 }
 
@@ -247,11 +234,11 @@ fn diagram(look: &DiagramLook, (left, top, right, bottom): Rect) -> Vec<Vec<Vec<
 impl Forms<'_> {
     /// The slide's shapes over the texts its layout and master draw on a slide `size`, each shape and
     /// text once.
-    pub fn over_template(&self, fitting: &Fitting<'_>, size: (f64, f64)) -> Vec<OnTemplate> {
+    pub fn over_template(&self, size: (f64, f64)) -> Vec<OnTemplate> {
         let mut out = Vec::new();
         let members = OnceCell::new();
         for fit in self.texts.iter().filter(|fit| fit.layer != Layer::Slide) {
-            self.over_text(fit, &members, (fitting, size), &mut out);
+            self.over_text(fit, &members, size, &mut out);
         }
         out
     }
@@ -260,16 +247,16 @@ impl Forms<'_> {
         &'s self,
         fit: &TextFit,
         members: &OnceCell<Members<'s>>,
-        (fitting, size): (&Fitting<'_>, (f64, f64)),
+        size: (f64, f64),
         out: &mut Vec<OnTemplate>,
     ) {
         let Some(placement) = self.sheet.template_placement(fit.layer, &fit.path) else {
             return;
         };
-        let mut text = lines(fit, &placement, fitting);
+        let mut text = lines(fit, &placement, self.fitting);
         text.retain(|line| meets(around(line.letters.iter()), (0.0, 0.0, size.0, size.1), 0.0));
         let place = around(text.iter().flat_map(|line| &line.letters));
-        let near = self.near(place);
+        let near = self.near(place, |_| true);
         if near.is_empty() || self.is_decoration(&text, place, size) {
             return;
         }
@@ -284,14 +271,16 @@ impl Forms<'_> {
         }
         let front: Vec<&Form> = front.iter().filter_map(|(_, form)| form.as_ref()).collect();
         let letters: Vec<Letters> = text.iter().map(|line| line.letters).collect();
-        for (n, (at, item, element)) in near.iter().enumerate() {
+        for (n, (at, item, _)) in near.iter().enumerate() {
             let seen = |p: Point| {
                 let mut before = near.iter().take(n);
-                !front.iter().any(|form| form.covers(p)) && !before.any(|(at, item, _)| self.covers(*at, item, p))
+                !front.iter().any(|form| form.covers(p)) && !before.any(|(at, item, _)| self.hides(*at, item, p))
             };
             let given = self.sheet.given_box(&item.path);
             let given = given.is_some_and(|(x, y, w, h)| meets((x, y, x + w, y + h), place, 0.0));
-            let over = self.over((*at, item, element), given, fitting);
+            let Some(over) = self.over(*at, item, given) else {
+                continue;
+            };
             let area = |on: &dyn Fn(Point) -> bool| letters.iter().map(|l| area_in(l, SQUARES, on)).sum::<f64>();
             let covered = area(&|p| over.at(p) && seen(p));
             let told = if covered > 0.0 {
@@ -324,17 +313,20 @@ impl Forms<'_> {
 
     /// The slide's shapes that show and reach into `place`, back to front, each with its place among the
     /// items.
-    pub(super) fn near(&self, place: Rect) -> Vec<(usize, &Item, &Element)> {
-        let near = self.items.iter().enumerate().filter_map(|(at, item)| {
+    pub(super) fn near(&self, place: Rect, asked: impl Fn(&Item) -> bool) -> Vec<(usize, &Item, &Element)> {
+        let asked = self.items.iter().enumerate().filter(|(_, item)| asked(item));
+        let near = asked.filter_map(|(at, item)| {
             // (its frame, and its text where that runs out of it)
             let own = [Some(item.bounds), item.ink];
             let within = |by: f64| own.iter().flatten().any(|b| meets(*b, place, by));
             if !within(REACH) {
                 return None;
             }
-            let element = shown(&self.slide.elements, &item.path)?;
             let drawn = || self.form(at).is_some_and(|form| meets(form.around, place, 0.0));
-            (within(0.0) || drawn()).then_some((at, item, element))
+            if !within(0.0) && !drawn() {
+                return None;
+            }
+            Some((at, item, shown(&self.slide.elements, &item.path)?))
         });
         near.collect()
     }
@@ -391,37 +383,25 @@ impl Forms<'_> {
         content(Layer::Layout) || content(Layer::Master)
     }
 
-    /// What the slide's shape `item`, at `at` among them and drawn as `element`, shows; only its text
-    /// where the template itself puts it there (`given`).
-    pub(super) fn over(
-        &self,
-        (at, item, element): (usize, &Item, &Element),
-        given: bool,
-        fitting: &Fitting<'_>,
-    ) -> Over<'_> {
+    /// What the slide's shape `item` shows beside its fill.
+    pub(super) fn shows(&self, item: &Item) -> Shown {
         let text = self.fit_of(item).filter(|_| item.kind == ItemKind::Shape);
-        let text = text.map_or_else(Vec::new, |(fit, placement)| lines(fit, &placement, fitting));
-        let mut areas: Vec<_> = text.iter().map(|line| vec![line.letters.to_vec()]).collect();
-        if given {
-            return Over { fill: None, areas };
-        }
+        let text = text.map_or_else(Vec::new, |(fit, placement)| lines(fit, &placement, self.fitting));
+        let text = text.iter().map(|line| vec![line.letters.to_vec()]).collect();
         let (left, top, right, bottom) = item.bounds;
-        match &element.kind {
-            Kind::Picture { .. } => {
+        let areas = match shown(&self.slide.elements, &item.path).map(|element| &element.kind) {
+            Some(Kind::Picture { .. }) => {
                 let corners = self.sheet.placement(&item.path).and_then(|p| p.corners());
-                areas.push(corners.into_iter().collect());
+                vec![corners.into_iter().collect()]
             }
-            Kind::Diagram(look) => areas.extend(diagram(look, item.bounds)),
-            Kind::Frame(what) if what.starts_with("chart") => {
+            Some(Kind::Diagram(look)) => diagram(look, item.bounds),
+            Some(Kind::Frame(what)) if what.starts_with("chart") => {
                 let inner = (left + EMPTY, top + EMPTY, right - EMPTY, bottom - EMPTY);
-                areas.push(vec![corners_of(inner)]);
+                vec![vec![corners_of(inner)]]
             }
-            Kind::Table(_) | Kind::Frame(_) => areas.push(vec![corners_of(item.bounds)]),
-            _ => {}
-        }
-        Over {
-            fill: self.form(at).filter(|form| is_over(form.fill.as_deref())),
-            areas,
-        }
+            Some(Kind::Table(_) | Kind::Frame(_)) => vec![vec![corners_of(item.bounds)]],
+            _ => Vec::new(),
+        };
+        Shown { text, areas }
     }
 }

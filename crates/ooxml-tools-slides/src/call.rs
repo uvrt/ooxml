@@ -349,6 +349,7 @@ impl<'a> DeckCall<'a> {
             layouts: self.checking.layouts,
             numbers: self.numbers(),
             office: self.office,
+            pictures: crate::checks::Opacities(self.checking.pictures),
         }
     }
 }

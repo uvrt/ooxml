@@ -687,3 +687,76 @@ fn a_picture_beside_the_text_is_not_read() {
     .unwrap();
     assert_eq!(reads(&long).0, 2);
 }
+
+// --- what a picture hides of a text
+
+/// The collisions told of the first slide of `deck`: a text, and the picture over it.
+fn hidden(deck: &Deck, pictures: Option<&dyn SmallPictures>) -> usize {
+    let arguments = json!({"doc": "d1", "include": ["collisions"]});
+    let map = arguments.as_object().unwrap().clone();
+    let call = DeckCall {
+        checking: DeckChecking {
+            pictures,
+            ..DeckChecking::NONE
+        },
+        ..DeckCall::bare(deck, "check", &map)
+    };
+    let (args, _) = Check::accept(arguments, Some("pptx")).unwrap();
+    let told = check(&args, &call, &NEVER).unwrap();
+    json!(told.data)["collisions"].as_array().unwrap().len()
+}
+
+#[test]
+fn a_picture_hides_a_text_only_where_its_pixels_are_opaque() {
+    let words = text(2, (100, 100, 400, 40), "000000", "<a:noFill/>", "Words below");
+    let over = |picture: &[u8], effects: &str| {
+        let shapes = words.clone() + &pic("", (80, 80, 440, 80), effects, STRETCH);
+        hidden(&deck_of("", &shapes, picture), None)
+    };
+    let alike = |alpha: u8| png(40, 8, move |_, _| [200, 30, 30, alpha]);
+    assert_eq!(over(&alike(255), ""), 1);
+    assert_eq!(over(&alike(140), ""), 1, "over half opaque");
+    assert_eq!(over(&alike(100), ""), 0, "under half");
+    assert_eq!(over(&alike(0), ""), 0);
+    assert_eq!(
+        over(&alike(255), r#"<a:alphaModFix amt="30000"/>"#),
+        0,
+        "made see-through"
+    );
+    // opaque beside the letters alone: the words end before the middle
+    assert_eq!(over(&png(40, 8, |x, _| [9, 9, 9, if x > 20 { 255 } else { 0 }]), ""), 0);
+    assert_eq!(over(&png(40, 8, |x, _| [9, 9, 9, if x < 20 { 255 } else { 0 }]), ""), 1);
+}
+
+/// One that is not decoded goes by its header: no alpha, no see-through pixels.
+#[test]
+fn a_picture_that_is_not_decoded_goes_by_its_header() {
+    let header = |colour: u8, more: &[u8]| {
+        let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x08\0\0\0\x08\x08".to_vec();
+        data.extend([colour, 0, 0, 1, 0, 0, 0, 0]);
+        data.extend(more);
+        data.extend(b"\0\0\0\0IDAT\0\0\0\0");
+        data
+    };
+    let words = text(2, (100, 100, 400, 40), "000000", "<a:noFill/>", "Words below");
+    let shapes = words + &pic("", (80, 80, 440, 80), "", STRETCH);
+    for (what, data, told) in [
+        ("no alpha", header(2, b""), 1),
+        ("alpha", header(6, b""), 0),
+        ("a see-through colour", header(3, b"\0\0\0\x01tRNS\0\0\0\0\0"), 0),
+        ("a JPEG", b"\xff\xd8\xff\xe0 no picture".to_vec(), 1),
+        ("a GIF", b"GIF89a\x01\0\x01\0\0\0\0".to_vec(), 0),
+        ("an SVG", b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(), 0),
+    ] {
+        assert_eq!(hidden(&deck_of("", &shapes, &data), None), told, "{what}");
+    }
+}
+
+#[test]
+fn a_picture_is_read_only_where_it_lies_over_letters() {
+    let kept = Counted(AtomicUsize::new(0));
+    let beside = text(2, (100, 300, 400, 40), "000000", "<a:noFill/>", "Words below");
+    let shapes = beside + &pic("", (80, 80, 440, 80), "", STRETCH);
+    assert_eq!(hidden(&deck_of("", &shapes, &asymmetric()), Some(&kept)), 0);
+    assert_eq!(kept.0.load(Ordering::Relaxed), 0);
+}

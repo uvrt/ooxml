@@ -44,6 +44,7 @@ pub mod laid;
 pub mod layout_facts;
 pub mod naming;
 pub mod offsets;
+pub mod opacity;
 pub mod placeholder;
 pub mod resolve;
 pub mod room;

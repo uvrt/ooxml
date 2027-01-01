@@ -39,7 +39,7 @@ use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
-use ooxml_tools_slides::checks::{slide_id_of, Measuring};
+use ooxml_tools_slides::checks::{slide_id_of, Measuring, Opacities};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -526,6 +526,7 @@ impl SlidesDoc {
             layouts: Some(&self.layouts),
             numbers: locale.unwrap_or(&ooxml_numfmt::EN_US),
             office: &self.office,
+            pictures: Opacities(Some(&self.small_pictures)),
         }
     }
 }

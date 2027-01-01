@@ -149,11 +149,10 @@ fn a_line_is_hidden_by_an_opaque_form_between_it_and_the_text() {
     assert_eq!(told(&on(&cover(200, ""))), []);
     check(&on(&cover(200, "fill-opacity='0.5'")), "line", 130.0..140.0);
     check(&on(&cover(90, "")), "line", 55.0..75.0);
-    check(
-        &format!("{LINE}{}{}", text(200, 200, ""), cover(200, "")),
-        "line",
-        130.0..140.0,
-    );
+    // in front of the text it hides the text, and not that the line runs through it
+    let found = told(&format!("{LINE}{}{}", text(200, 200, ""), cover(200, "")));
+    let how: Vec<&str> = found.iter().map(|(how, _)| how.as_str()).collect();
+    assert_eq!(how, ["line", "text"]);
 }
 
 /// Up to three texts one form runs through are an entry each; more are one, by `check` too.
