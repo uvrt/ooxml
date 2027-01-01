@@ -107,9 +107,20 @@ pub(crate) struct CutRows {
     pub(crate) kerning: Option<KernClasses>,
     /// The legacy `kern` table's pairs of the face the table stands for.
     pub(crate) legacy_kerning: Option<KernClasses>,
+    /// That table's pairs as the face's own file on Windows has them, where it was read and differs.
+    pub(crate) windows_kerning: Option<KernClasses>,
+    /// The characters that do not kern by [`KernTable::Windows`] though `legacy_kerning` has pairs of them, sorted.
+    pub(crate) unkerned: Vec<char>,
     /// How far the cut reaches up and down as Windows reads it, the table's font units, where it
     /// was read from a file ([`crate::reach::of_file`], else its `hhea` metrics).
     pub(crate) reach: Option<(u32, u32)>,
+}
+
+impl CutRows {
+    /// Whether `left` or `right` is a character Windows does not kern.
+    fn leaves_unkerned(&self, left: char, right: char) -> bool {
+        [left, right].iter().any(|ch| self.unkerned.binary_search(ch).is_ok())
+    }
 }
 
 /// One measured face.
@@ -138,6 +149,10 @@ pub enum KernTable {
     Feature,
     /// The legacy `kern` table of the face the table stands for.
     Legacy,
+    /// The legacy table as PowerPoint for Windows kerns by it: of the characters that share a
+    /// glyph the last one alone, and by the pairs of the file on Windows where they were read
+    /// (decision text-kerning-windows-2027-01-01).
+    Windows,
     /// No kerning.
     None,
 }
@@ -159,9 +174,9 @@ impl KerningSource {
         static_face: KernTable::Feature,
         variable_face: KernTable::Feature,
     };
-    /// PowerPoint's (measured): a static face's legacy table, a variable face's feature.
+    /// PowerPoint's (measured): a static face's legacy table as on Windows, a variable face's feature.
     pub const POWERPOINT: KerningSource = KerningSource {
-        static_face: KernTable::Legacy,
+        static_face: KernTable::Windows,
         variable_face: KernTable::Feature,
     };
     /// Word's, where a run kerns at all: the legacy table, nothing for a variable face.
@@ -330,8 +345,11 @@ impl OfficeFace {
     fn kern_in(&self, which: KernTable, left: char, right: char, style: Style) -> i32 {
         self.kern_order(style)
             .iter()
-            .find_map(|cut| self.table(which, *cut))
-            .map_or(0, |t| t.adjustment(left, right))
+            .find_map(|cut| Some((self.table(which, *cut)?, self.rows(*cut))))
+            .map_or(0, |(table, rows)| match table.adjustment(left, right) {
+                units if units != 0 && which == KernTable::Windows && rows.leaves_unkerned(left, right) => 0,
+                units => units,
+            })
     }
 
     /// The cuts `style`'s kern pairs are looked for in: an italic cut measured with its own
@@ -359,6 +377,7 @@ impl OfficeFace {
         match which {
             KernTable::Feature => rows.kerning.as_ref(),
             KernTable::Legacy => rows.legacy_kerning.as_ref(),
+            KernTable::Windows => rows.windows_kerning.as_ref().or(rows.legacy_kerning.as_ref()),
             KernTable::None => None,
         }
     }
@@ -424,6 +443,11 @@ fn parse(text: &str) -> HashMap<String, OfficeFace> {
             "bold-italic-widths" => {
                 face.rows_mut(Cut::BoldItalic).widths = advances(rest.first().copied().unwrap_or(""));
             }
+            "unkerned" => {
+                for (rows, field) in face.cuts.iter_mut().zip(rest) {
+                    rows.unkerned = field.split(',').filter_map(code).collect();
+                }
+            }
             _ => read_kern(face, kind, rest),
         }
     }
@@ -479,10 +503,10 @@ fn classes(fields: &[&str]) -> HashMap<char, u32> {
 }
 
 fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
-    let (legacy, kind) = match kind.strip_prefix("legacy-") {
-        Some(rest) => (true, rest),
-        None => (false, kind),
-    };
+    let (which, kind) = [("legacy-", KernTable::Legacy), ("windows-", KernTable::Windows)]
+        .into_iter()
+        .find_map(|(prefix, which)| Some((which, kind.strip_prefix(prefix)?)))
+        .unwrap_or((KernTable::Feature, kind));
     let (cut, what) = [
         ("bold-italic-", Cut::BoldItalic),
         ("italic-", Cut::Italic),
@@ -492,10 +516,10 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
     .find_map(|(prefix, cut)| Some((cut, kind.strip_prefix(prefix)?)))
     .unwrap_or((Cut::Upright, kind));
     let rows = face.rows_mut(cut);
-    let table = if legacy {
-        &mut rows.legacy_kerning
-    } else {
-        &mut rows.kerning
+    let table = match which {
+        KernTable::Legacy => &mut rows.legacy_kerning,
+        KernTable::Windows => &mut rows.windows_kerning,
+        KernTable::Feature | KernTable::None => &mut rows.kerning,
     };
     let KernClasses::Classes(table) = table.get_or_insert_with(|| KernClasses::Classes(ClassMatrix::default())) else {
         return;
@@ -845,6 +869,59 @@ mod tests {
         assert_eq!(kern(&face, Style::ITALIC), -60);
         // no bold italic of its own: its fallbacks' order (bold, italic, upright)
         assert_eq!(kern(&face, Style::BOLD_ITALIC), -60);
+    }
+
+    /// Slides alone kern by what Windows has otherwise: a stand-in's table by the Office face's
+    /// characters (Calibri's hyphen shares its glyph with U+2010; Carlito's has one of its own), a face whose
+    /// file there has other pairs by those, in each of its cuts.
+    #[test]
+    fn slides_kern_as_windows_does_and_word_by_the_measured_table() {
+        let kern = |name: &str, (left, right), style| {
+            let face = office_metrics_for(name).expect(name);
+            [KerningSource::POWERPOINT, KerningSource::WORD].map(|source| face.kern_from(source, left, right, style))
+        };
+        let upright = Style::REGULAR;
+        for style in [upright, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC] {
+            let [slides, word] = kern("Calibri", ('T', '-'), style);
+            assert!(slides == 0 && word < 0, "{slides} {word}");
+        }
+        for (face, pair) in [("Calibri", ('A', 'V')), ("Arial", ('Y', '-')), ("Arial", ('A', ' '))] {
+            let [slides, word] = kern(face, pair, upright);
+            assert!(slides == word && word < 0, "{face} {pair:?}");
+        }
+        for face in ["Arial", "Times New Roman"] {
+            let [slides, word] = kern(face, ('Y', ';'), upright);
+            assert!(slides == 0 && word < 0, "{face}");
+        }
+        let mut cuts = 0;
+        let lines = include_str!("../data/windows-pairs.tsv").lines();
+        for line in lines.filter(|line| !line.starts_with('#')) {
+            let cells: Vec<Vec<&str>> = line.split('\t').map(|cell| cell.split(' ').collect()).collect();
+            let (name, cut) = line.split_once('\t').unwrap();
+            let style = Style::new(cut.starts_with("bold"), cut.contains("italic\t"));
+            let face = office_face(name).expect(name);
+            let [_, _, em, left, right, matrix] = &cells[..] else {
+                let silent: Vec<char> = cells[3][0].split(',').filter_map(code).collect();
+                assert_eq!(
+                    (cells[2][0], &face.rows(Cut::of(style)).unkerned),
+                    ("unkerned", &silent)
+                );
+                continue;
+            };
+            assert_eq!(face.units_per_em.to_string(), em[0], "{name}");
+            for cell in matrix.iter().step_by(7) {
+                let [l, r, units] = [0, 1, 2].map(|i| cell.split(':').nth(i).unwrap().parse::<i32>().unwrap());
+                let first = |of: &[&str], at: i32| {
+                    let class = of[usize::try_from(at).unwrap() - 1];
+                    code(class.split(',').next().unwrap()).unwrap()
+                };
+                let (a, b) = (first(left, l), first(right, r));
+                let slides = face.kern_from(KerningSource::POWERPOINT, a, b, style);
+                assert_eq!(slides, units, "{name} {style:?} {a}{b}");
+            }
+            cuts += 1;
+        }
+        assert_eq!(cuts, 18);
     }
 
     /// The italic cuts measured from the faces' own italic files: the clones' (Carlito, Arimo,

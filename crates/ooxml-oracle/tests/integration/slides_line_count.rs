@@ -192,7 +192,10 @@ fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
             assert_eq!(first.hyphen, theirs[0].ends_with('\u{ad}'), "{face} {more}");
             if first.hyphen {
                 // a hyphen's ink ends a little before its advance does
-                let past = first.width / PX - ink;
+                // (PowerPoint for Mac kerns Calibri's r and hyphen, by 0.59 pt; for Windows, which we
+                // follow, it does not: windows/kerning.json, `soft_hyphen`)
+                let kerned = if face == "Calibri" { 0.59 } else { 0.0 };
+                let past = first.width / PX - ink - kerned;
                 assert!((0.4..1.2).contains(&past), "{face} {more}: {past}");
                 drawn += 1;
             }

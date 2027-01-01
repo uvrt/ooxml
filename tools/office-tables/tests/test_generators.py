@@ -122,6 +122,52 @@ def test_windows_adds_characters_the_file_read_here_lacks(monkeypatch):
         tool.windows_added("Made Up", {"A"}, 2048)
 
 
+def test_of_the_characters_a_glyph_serves_the_last_kerns_on_windows(tmp_path):
+    pytest.importorskip("fontTools", reason="fontTools is not installed")
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.ttLib import newTable
+    from fontTools.ttLib.tables._g_l_y_f import Glyph
+    from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
+
+    glyphs = [".notdef", "space", "T", "hyphen", "semicolon", "o"]
+    font = FontBuilder(1000)
+    font.setupGlyphOrder(glyphs)
+    font.setupCharacterMap({0x20: "space", 0xA0: "space", 0x54: "T", 0x2D: "hyphen", 0xAD: "hyphen", 0x2010: "hyphen",
+                            0x3B: "semicolon", 0x37E: "semicolon", 0x6F: "o", 0x43E: "o"})
+    font.setupGlyf({name: Glyph() for name in glyphs})
+    font.setupHorizontalMetrics({name: (500, 0) for name in glyphs})
+    font.setupHorizontalHeader(ascent=800, descent=-200)
+    font.setupOS2()
+    font.setupPost()
+    table = KernTable_format_0()
+    table.coverage, table.format, table.version, table.tupleIndex = 1, 0, 0, None
+    table.kernTable = {("T", "hyphen"): -80, ("T", "space"): -20, ("semicolon", "T"): -30, ("T", "o"): 0}
+    font.font["kern"] = newTable("kern")
+    font.font["kern"].version, font.font["kern"].kernTables = 0, [table]
+    path = tmp_path / "MadeUp.ttf"
+    font.save(path)
+    # the space kerns, and as it the no-break space; "o" is in no pair that moves anything
+    assert _metrics_tool().read_unkerned({"regular": (path, 0)}) == {"regular": [0x2D, 0x3B, 0xAD]}
+
+
+def test_a_face_gets_windows_kerning_beside_its_own_or_keeps_the_packed(monkeypatch):
+    tool = _metrics_tool()
+    rows = ["face\tMade Up\t1000\t800", "legacy-kern-left\tMade Up\t54"]
+    monkeypatch.setattr(tool, "_legacy_files", lambda key: {"regular": ("", 0), "bold": ("", 0)})
+    monkeypatch.setattr(tool, "_windows_pairs", lambda: {("Made Up", "bold"): ["1000", "54 41,c1", "6f", "1:1:-80 2:1:-10"]})
+    measured = {("unkerned", "Made Up"): {"regular": [0x2D, 0x3B], "bold": [0x2D]}}
+    added = ["unkerned\tMade Up\t2d,3b\t\t\t", "windows-bold-kern-left\tMade Up\t54\t41,c1",
+             "windows-bold-kern-right\tMade Up\t6f", "windows-bold-kern-cells\tMade Up\t1:1:-80 2:1:-10"]
+    assert tool.with_windows_kerning("Made Up", rows, None, measured) == rows + added
+    monkeypatch.setattr(tool, "_windows_pairs", lambda: {("Made Up", "bold"): ["2048", "54", "6f", "1:1:-80"]})
+    with pytest.raises(SystemExit, match="units per em"):
+        tool.with_windows_kerning("Made Up", rows, None, measured)
+    monkeypatch.setattr(tool, "_legacy_files", lambda key: None)  # its files are not on this Mac: the packed row
+    monkeypatch.setattr(tool, "_windows_pairs", lambda: {("Made Up", "italic"): ["unkerned", "28,29"]})
+    kept = tool.with_windows_kerning("Made Up", rows, [*rows, *added], None)
+    assert kept == [*rows, "unkerned\tMade Up\t2d,3b\t\t28,29\t"]
+
+
 def test_the_local_profile_takes_the_normal_width_and_names_the_font(made_up_collection, monkeypatch):
     tool = _metrics_tool()
     import font_profile

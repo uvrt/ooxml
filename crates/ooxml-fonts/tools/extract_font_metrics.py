@@ -1122,6 +1122,82 @@ def windows_added(key: str, has: set[str], units_per_em: int) -> dict[str, int]:
     return added
 
 
+#: What a cut's own file on Windows kerns otherwise than the one read here, for slides alone: read
+#: there, as its header says, in the rows' own form.
+WINDOWS_PAIRS = ROOT / "crates/ooxml-fonts/data/windows-pairs.tsv"
+#: A cut (:data:`GDI_STYLES`) -> what its rows' kinds begin with, in the order of a row with a field each.
+CUT_PREFIXES = (("regular", ""), ("bold", "bold-"), ("italic", "italic-"), ("bold_italic", "bold-italic-"))
+
+
+@functools.cache
+def _windows_pairs() -> dict[tuple[str, str], list[str]]:
+    """:data:`WINDOWS_PAIRS`: (face, cut) -> its units per em, left classes, right classes and cells; or
+    ``unkerned`` and the characters :func:`read_unkerned` would say of the file there."""
+    lines = WINDOWS_PAIRS.read_text(encoding="utf-8").splitlines()
+    rows = (line.split("\t") for line in lines if line and not line.startswith("#"))
+    return {(face, cut): fields for face, cut, *fields in rows}
+
+
+def read_unkerned(cuts: dict) -> dict:
+    """``cut -> (file, index)`` -> the characters of each cut that PowerPoint for Windows does not
+    kern though their glyph is in the file's ``kern`` table: where a glyph serves several, its pairs
+    count for the last, the highest code, alone.  Not counted: controls; U+00A0, set as the space;
+    U+00AD, which is never kerned.  (``ooxml_fonts``' ``measured.rs`` has the rule for files read at
+    run time; decision text-kerning-windows-2027-01-01.)"""
+    out = {}
+    for cut, (path, index) in cuts.items():
+        font = _open(path, None, index)
+        kerned = {glyph for subtable in (font["kern"].kernTables if "kern" in font else ())
+                  for pair, value in getattr(subtable, "kernTable", {}).items() if value for glyph in pair}
+        served: dict[str, list[int]] = {}
+        for point, glyph in font.getBestCmap().items():
+            if glyph in kerned and point >= 0x20 and point != 0x7F:
+                served.setdefault(glyph, []).append(point)
+        silent = set()
+        for points in served.values():
+            counted = sorted(set(points) - {0xA0, 0xAD})
+            silent |= set(counted[:-1]) | ({0xAD} & set(points))
+            if 0x20 in counted[:-1]:
+                silent |= {0xA0} & set(points)
+        out[cut] = sorted(silent & {ord(char) for char in SAMPLE + CJK_SAMPLE})
+    return out
+
+
+def _legacy_files(key: str) -> dict | None:
+    """``key``'s cuts -> ``(file, index)`` its legacy pairs are read from; ``None`` where this Mac has them not all."""
+    upright, italics = office_kern_face(key), italic_sources(key)[1]
+    if upright is None or italics is None:
+        return None
+    regular, bold, index, bold_index = upright
+    heavy = {} if (regular, index) == (bold, bold_index) else {"bold": (bold, bold_index)}
+    return {"regular": (regular, index), **heavy, **italics}
+
+
+def with_windows_kerning(key: str, rows: list[str], checked: list[str] | None, measured: dict | None) -> list[str]:
+    """``rows`` with what slides kern otherwise than the legacy rows say: an ``unkerned`` row
+    (:func:`read_unkerned`'s characters, a field a cut; the packed one's, of ``checked``, where this Mac has not
+    the files) and, for a cut of :data:`WINDOWS_PAIRS`, what that says instead."""
+    files = _legacy_files(key)
+    if files is None:
+        packed = next((row.split("\t")[2:] for row in checked or [] if row.startswith("unkerned\t")), [""] * 4)
+    else:
+        silent = _read(measured, "unkerned", key, (files,))
+        packed = [",".join(f"{point:x}" for point in silent.get(cut, [])) for cut, _ in CUT_PREFIXES]
+    units_per_em = next(row for row in rows if row.startswith("face\t")).split("\t")[2]
+    fields, pairs = [], []
+    for (cut, prefix), unkerned in zip(CUT_PREFIXES, packed):
+        stated = _windows_pairs().get((key, cut), ["unkerned", unkerned])
+        fields.append(stated[1] if stated[0] == "unkerned" else "")
+        if stated[0] != "unkerned":
+            if stated[0] != units_per_em:
+                raise SystemExit(f"{key} {cut}: {stated[0]} units per em on Windows, {units_per_em} here")
+            left, right, cells = stated[1:]
+            pairs += ["\t".join([f"windows-{prefix}kern-left", key, *left.split(" ")]),
+                      "\t".join([f"windows-{prefix}kern-right", key, *right.split(" ")]),
+                      "\t".join([f"windows-{prefix}kern-cells", key, cells])]
+    return rows + (["\t".join(["unkerned", key, *fields])] if any(fields) else []) + pairs
+
+
 def _with_windows_widths(key: str, bold_cut: str, face: dict) -> dict:
     """:func:`read_face`'s answer for ``key`` by Windows' advances; its bold is the cut ``bold_cut``
     (``regular`` where the face has no bold of its own)."""
@@ -1625,6 +1701,8 @@ def measure_all(jobs: int) -> dict:
             tasks.append((("italic", key), (files,)))
         if legacy_files:
             tasks.append((("italic-legacy", key), (legacy_files,)))
+        if kern_files := _legacy_files(key):
+            tasks.append((("unkerned", key), (kern_files,)))
     results = _pool_map(_measure, [(kind, args) for (kind, _key), args in tasks], jobs)
     return {name: result for (name, _args), result in zip(tasks, results)}
 
@@ -1636,7 +1714,8 @@ def _read(measured: dict | None, kind: str, key: str, args):
 
 
 _READERS = {"face": read_face, "kern": read_kern, "legacy": read_legacy,
-            "italic": read_italics, "italic-legacy": read_italic_legacy}
+            "italic": read_italics, "italic-legacy": read_italic_legacy,
+            "unkerned": read_unkerned}
 
 
 def _legacy(measured: dict | None, key: str) -> dict | None:
@@ -2024,8 +2103,9 @@ def build_common_faces(blocks: list[str], measured: dict | None = None) -> dict[
     namespace["_KERN"], namespace["_LEGACY_KERN"] = namespace["KERNING"], namespace["LEGACY_KERNING"]
     exec(compile(metrics, "<metrics>", "exec"), namespace)
     checked = modules["facepack"].read(COMMON_PACK)
-    return {name: with_italics(name, modules["generate"].face_rows(name, m), checked.get(name), measured)
-            for name, m in namespace["METRICS"].items() if name not in FROM_FILE}
+    faces = {name: with_italics(name, modules["generate"].face_rows(name, m), checked.get(name), measured)
+             for name, m in namespace["METRICS"].items() if name not in FROM_FILE}
+    return {name: with_windows_kerning(name, rows, checked.get(name), measured) for name, rows in faces.items()}
 
 
 def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
@@ -2065,7 +2145,8 @@ def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
             exec(compile(block, f"<{name}>", "exec"), namespace)
         exec(compile(source, "<metrics>", "exec"), namespace)
         base = [f"# {key}: {provenance}", *modules["generate"].face_rows(key, namespace["METRICS"][key])]
-        faces[key] = with_italics(key, base, checked.get(key), measured)
+        rows = with_italics(key, base, checked.get(key), measured)
+        faces[key] = with_windows_kerning(key, rows, checked.get(key), measured)
     return faces
 
 

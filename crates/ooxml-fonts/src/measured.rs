@@ -24,10 +24,12 @@ use ooxml_base::Style;
 use read_fonts::tables::{avar::Avar, fvar::Fvar, hvar::Hvar};
 use read_fonts::types::{F2Dot14, Fixed, GlyphId, Tag};
 use read_fonts::{FontData, FontRead};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The ideograph an East Asian advance is read from (`_CJK_PROBE`).
 const CJK_PROBE: u32 = 0x7DE8;
+/// The no-break space, which PowerPoint sets as the space.
+const NO_BREAK_SPACE: char = '\u{a0}';
 
 /// Python's `round`: to the nearest, a half to the even one.
 fn round_even(v: f64) -> i64 {
@@ -216,27 +218,27 @@ fn widths(face: &Read) -> (HashMap<char, u32>, u32, u32) {
 }
 
 /// A face's legacy `kern` pairs by character: every pair of characters whose glyphs it
-/// kerns (0.3.10's `_legacy_pairs`).
-fn legacy_pairs(face: &Read) -> HashMap<(char, char), i32> {
+/// kerns (0.3.10's `_legacy_pairs`); and those of its characters that PowerPoint for Windows
+/// does not kern ([`unkerned`]), sorted.
+fn legacy_pairs(face: &Read) -> (HashMap<(char, char), i32>, Vec<char>) {
+    let mut out = HashMap::new();
     let Some(kern) = &face.kern else {
-        return HashMap::new();
+        return (out, Vec::new());
     };
-    if face.cmap.is_empty() {
-        return HashMap::new();
-    }
-    let glyph_pairs = read_legacy_kern(kern);
     let mut by_glyph: HashMap<u32, Vec<char>> = HashMap::new();
     for (&code, &glyph) in &face.cmap {
         if let Some(ch) = char::from_u32(code) {
             by_glyph.entry(glyph).or_default().push(ch);
         }
     }
-    let mut out = HashMap::new();
-    for (&(left, right), &value) in &glyph_pairs {
+    let mut kerned = HashSet::new();
+    for (&(left, right), &value) in &read_legacy_kern(kern) {
         if value == 0 {
             continue;
         }
-        let (Some(firsts), Some(seconds)) = (by_glyph.get(&u32::from(left)), by_glyph.get(&u32::from(right))) else {
+        let glyphs = [u32::from(left), u32::from(right)];
+        kerned.extend(glyphs);
+        let [Some(firsts), Some(seconds)] = glyphs.map(|glyph| by_glyph.get(&glyph)) else {
             continue;
         };
         for &a in firsts {
@@ -245,7 +247,26 @@ fn legacy_pairs(face: &Read) -> HashMap<(char, char), i32> {
             }
         }
     }
-    out
+    let served = kerned.iter().filter_map(|glyph| by_glyph.get(glyph));
+    let mut silent: Vec<char> = served.flat_map(|chars| unkerned(chars)).collect();
+    silent.sort_unstable();
+    (out, silent)
+}
+
+/// Of `served`, the characters one glyph serves, those PowerPoint for Windows does not kern: all
+/// but the last, the highest code. Not counted: controls; U+00A0, which is set as the space and
+/// kerns as it does; U+00AD, which never kerns (decision text-kerning-windows-2027-01-01; for the
+/// measured tables `tools/extract_font_metrics.py` has the rule, `read_unkerned`).
+fn unkerned(served: &[char]) -> Vec<char> {
+    const SOFT_HYPHEN: char = '\u{ad}';
+    let counts = |ch: char| !ch.is_control() && !matches!(ch, NO_BREAK_SPACE | SOFT_HYPHEN);
+    let last = served.iter().copied().filter(|&ch| counts(ch)).max();
+    let silent = |ch: char| match ch {
+        SOFT_HYPHEN => true,
+        NO_BREAK_SPACE => served.contains(&' ') && last != Some(' '),
+        _ => counts(ch) && last != Some(ch),
+    };
+    served.iter().copied().filter(|&ch| silent(ch)).collect()
 }
 
 /// Which of a face's kern pairs a table built from it keeps.
@@ -396,12 +417,14 @@ fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
         ..CutRows::default()
     };
     if reading != Reading::Bundle {
-        let pairs: CharPairs = legacy_pairs(face)
+        let (pairs, silent) = legacy_pairs(face);
+        let pairs: CharPairs = pairs
             .into_iter()
             .map(|(k, v)| (k, i32::try_from(rescale(i64::from(v))).unwrap_or(0)))
             .collect();
         if !pairs.is_empty() {
             rows.legacy_kerning = Some(KernClasses::Pairs(pairs));
+            rows.unkerned = silent;
         }
     }
     if let Some(pairs) = face.gpos.as_deref().and_then(PairKerning::new) {
@@ -459,4 +482,69 @@ pub fn recorded_symbol_metrics(face: &str) -> Option<OfficeFace> {
         ],
         ..OfficeFace::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::office::KerningSource;
+
+    /// What PowerPoint for Windows kerns where a glyph serves several characters, measured
+    /// (powerpoint/observations/windows/kerning.json): the highest code alone.
+    #[test]
+    fn of_the_characters_a_glyph_serves_the_last_kerns() {
+        let silent = |served: &str| {
+            let mut out = unkerned(&served.chars().collect::<Vec<_>>());
+            out.sort_unstable();
+            out.into_iter().collect::<String>()
+        };
+        for (served, expected) in [
+            ("A", ""),
+            ("aA", "A"),                                        // Castellar: capitals and small letters
+            ("J\u{408}", "J"),                                  // Segoe Pro: Latin and Cyrillic
+            ("\u{2012}-\u{2011}\u{2010}", "-\u{2010}\u{2011}"), // Meiryo UI
+            ("\u{21a}\u{162}", "\u{162}"),                      // Candara: comma and cedilla
+            (" \u{a0}", ""),                                    // Arial: the space kerns, and as it the no-break space
+            (" \u{7f}", ""),
+            ("-\u{ad}", "\u{ad}"), // Arial: the hyphen kerns, the soft one never
+            ("-\u{ad}\u{2010}", "-\u{ad}"),
+            ("\u{ad}\u{2212}", "\u{ad}"),
+        ] {
+            assert_eq!(silent(served), expected, "{served:?}");
+        }
+    }
+
+    /// A file read at run time is kerned on a slide by that rule, from its own character map, and
+    /// in Word by every pair.
+    #[test]
+    fn a_files_shared_glyphs_kern_as_on_windows_on_slides_alone() {
+        // one horizontal subtable: glyphs 1 2 by -100, 1 3 by -50
+        let pairs: [u16; 6] = [1, 2, 100_u16.wrapping_neg(), 1, 3, 50_u16.wrapping_neg()];
+        let table = [&[0, 1, 0, 26, 1, 2, 0, 0, 0][..], &pairs].concat();
+        let face = Read {
+            units_per_em: 1000,
+            ascender: 800,
+            descender: -200,
+            fs_type: 0,
+            advances: HashMap::from([(0x54, 600)]),
+            cmap: HashMap::from([(0x54, 1), (0x56, 2), (0x2d, 3), (0xad, 3), (0x2010, 3)]),
+            kern: Some(table.into_iter().flat_map(u16::to_be_bytes).collect()),
+            gpos: None,
+            line_gap: 0,
+            variable: false,
+            reach: None,
+        };
+        let mut office = OfficeFace::default();
+        *office.rows_mut(Cut::Upright) = cut_rows(&face, 1000, Reading::InPlace);
+        for (right, slides, word) in [
+            ('V', -100, -100),
+            ('-', 0, -50),
+            ('\u{ad}', 0, -50),
+            ('\u{2010}', -50, -50),
+        ] {
+            let kern = |source| office.kern_from(source, 'T', right, Style::REGULAR);
+            assert_eq!(kern(KerningSource::POWERPOINT), slides, "{right:?}");
+            assert_eq!(kern(KerningSource::WORD), word, "{right:?}");
+        }
+    }
 }

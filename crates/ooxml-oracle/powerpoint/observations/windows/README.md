@@ -33,3 +33,5 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 `table-plain.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a table that names no table style or an unknown one, beside No Style, Table Grid and the deck's default, in six made-up decks; read from the PDFs it saved (1 January 2027). `table-plain.pptx` and `table-plain-other.pptx` are two of them. Its `_about` says how. The PDFs are not committed.
 
 `table-builtins.json`: which of its 74 built-in table styles PowerPoint for Windows 2612 (16.0.20625) draws in the master's text and background colours, and which in the theme's `dk1` and `lt1`; read from the PDFs it saved of a made-up deck (1 January 2027). `table-builtins-dark.pptx` holds eight of its slides. Its `_about` says how. The PDFs are not committed.
+
+`kerning.json`: how far PowerPoint for Windows 2612 (16.0.20625) kerns pairs of letters, which of the characters that share a glyph it kerns, and the hyphen it draws at a soft hyphen; read from the PDFs it saved of `kerning.pptx`, `kerning-shared.pptx` and `kerning-cuts.pptx` (1 January 2027). Its `_about` says how. The PDFs are not committed.
