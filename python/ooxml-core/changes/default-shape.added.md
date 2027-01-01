@@ -1,0 +1,1 @@
+- `ppt_set_theme` takes `default_shape`: the look new shapes get, also those a person draws in PowerPoint.

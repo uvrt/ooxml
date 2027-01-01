@@ -25,10 +25,12 @@ fn theme(defaults: &str) -> Element {
     ))
 }
 
+fn definition_of(theme: &Element) -> Element {
+    definition(theme).unwrap().clone()
+}
+
 fn new() -> Element {
-    child(child(&theme(&filled("bg1")), "objectDefaults").unwrap(), "spDef")
-        .unwrap()
-        .clone()
+    definition_of(&theme(&filled("bg1")))
 }
 
 #[test]
@@ -58,6 +60,33 @@ fn a_default_set_since_is_told_and_stays() {
     let theirs = parsed(&format!("{theirs}</a:objectDefaults>{kept}"));
     assert!(!written(&theirs).unwrap().stands);
     assert_eq!(text(&without_default(&theirs)), text(&theme(&filled("accent6"))));
+}
+
+#[test]
+fn a_default_shape_set_in_powerpoint_is_not_ours() {
+    let seen: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/powerpoint/observations/windows/default-shape.json"
+    ))
+    .unwrap();
+    let defined = |definition: &serde_json::Value| definition_of(&theme(definition.as_str().unwrap()));
+    let wrote = defined(&seen["wrote"]["template"]);
+    for (now, stands) in [
+        (&seen["wrote"]["template"], true),
+        (&seen["set_since"], false),
+        (&seen["set_same"], false),
+    ] {
+        let with = with_default(&theme(""), &wrote, "fill bg1", None);
+        let (_, kept) = text(&with)
+            .split_once("</a:objectDefaults>")
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .unwrap();
+        let (head, _) = text(&theme(now.as_str().unwrap()))
+            .split_once("</a:objectDefaults>")
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .unwrap();
+        let after = parsed(&format!("{head}</a:objectDefaults>{kept}"));
+        assert_eq!(written(&after).unwrap().stands, stands);
+    }
 }
 
 #[test]

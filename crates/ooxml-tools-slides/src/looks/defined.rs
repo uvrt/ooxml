@@ -55,16 +55,16 @@ pub(crate) fn default_for(
     Ok(by_default(working, theme)?.and_then(|look| DeckLook::by_default(&look)))
 }
 
-/// `theme` (an `a:theme`) with the look `words` written over the template's default for new shapes, kept
+/// `theme` (an `a:theme`) with the look `words`, kept as `said`, written over the template's default for new shapes, kept
 /// beside it; over what a person set since, where that is another.
 ///
 /// # Errors
 /// As [`definition`].
-pub(crate) fn defining(theme: &Element, words: &LookWords) -> Result<Element, ToolError> {
+pub(crate) fn defining(theme: &Element, words: &LookWords, said: &str) -> Result<Element, ToolError> {
     let theme = without_default(theme);
     let before = defined(&theme);
     let new = definition(&theme, words, before)?;
-    Ok(with_default(&theme, &new, &words.to_string(), before))
+    Ok(with_default(&theme, &new, said, before))
 }
 
 /// `theme` with `change` made in the template's default, under ours where one is written.
@@ -73,8 +73,8 @@ pub(crate) fn defining(theme: &Element, words: &LookWords) -> Result<Element, To
 /// As [`definition`].
 pub(crate) fn beneath(theme: &Element, change: impl FnOnce(&Element) -> Element) -> Result<Element, ToolError> {
     let words = written(theme).filter(|written| written.stands);
-    match words.and_then(|written| LookWords::kept(&written.words)) {
-        Some(words) => defining(&change(&without_default(theme)), &words),
+    match words.and_then(|written| Some((LookWords::kept(&written.words)?, written.words))) {
+        Some((words, said)) => defining(&change(&without_default(theme)), &words, &said),
         None => Ok(change(theme)),
     }
 }

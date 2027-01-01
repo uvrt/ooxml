@@ -18,6 +18,8 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 
 `table-styles.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a deck's own table styles, which rows and columns its bands count, what a new table gets and what a saved copy keeps (31 December 2026); `table-styles.pptx` and `table-bands.pptx` are its made-up decks. Its `_about` says how. The PDFs and saved copies are not committed.
 
+`default-shape.json`: one of the deck's looks written as the default for new shapes, as PowerPoint for Windows 2612 (16.0.20625) gives it to shapes, saves it, and writes another over it with Set as Default Shape (1 January 2027). Its `_about` says how. The decks are not committed.
+
 `new-looks.json`: the look PowerPoint for Windows 2612 (16.0.20625) gives new shapes in decks whose theme defines one (`a:objectDefaults`), made by its object model in made-up decks and read from what it saved (31 December 2026). Its `_about` says how. The decks are not committed: each is a deck with the definition in `cases`.
 
 `table-paste.json`: which table style a table has after PowerPoint for Windows 2612 (16.0.20625) pasted it, or its slide, from one made-up deck into another, with the destination's theme and with the source's formatting, and how it draws a table that names no style or an unknown one (1 January 2027). Its `_about` says how. The decks and the PDFs are not committed.

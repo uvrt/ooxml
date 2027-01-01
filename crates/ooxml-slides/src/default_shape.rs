@@ -6,7 +6,8 @@
 //! told from ours by what it says ([`Written::stands`]) and stays.
 //!
 //! The name of the look is kept with the looks ([`crate::looks`]), for the whole deck; this is one
-//! theme's.
+//! theme's. PowerPoint for Windows keeps both as they are when it saves, a picture that only the
+//! definition before ours fills a shape with too (`ooxml-oracle/powerpoint/observations/windows/default-shape.json`).
 //!
 //! Must not: say what a look comes to in a definition (the tools do), or give it to a shape
 //! ([`crate::new_look`]).

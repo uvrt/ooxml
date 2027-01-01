@@ -54,30 +54,19 @@ pub(super) fn write(
         None => was.as_deref(),
     };
     let look = name.and_then(|name| looks.iter().find(|look| same(&look.name, name)));
-    if let (None, Some(name), true) = (look, name, asked.is_some()) {
-        let (message, way_out) = match WayOut::names(looks.iter().map(|look| look.name.clone())) {
-            Some(names) => (format!("no look {} in this deck", repr_str(name)), names),
-            None => (
-                format!(
-                    "this deck has no looks, so none named {}; looks makes one",
-                    repr_str(name)
-                ),
-                WayOut::one(Value::from("looks")),
-            ),
-        };
-        return Err(ToolError::refusal(Refusal::NotFound, message, way_out).at(KEY));
+    let missing = name.filter(|_| look.is_none() && asked.is_some());
+    if let Some(name) = missing {
+        return Err(no_look(name, &looks));
     }
-    let words = match look {
+    let words = match look.map(|look| LookWords::kept(&look.words).ok_or(look)) {
         None => None,
-        Some(look) => match (LookWords::kept(&look.words), asked) {
-            (Some(words), _) => Some(words),
-            // (one a later version wrote: what it put there stays)
-            (None, None) => return Ok(None),
-            (None, Some(_)) => {
-                let message = format!("the look {} is not read here; looks says it anew", repr_str(&look.name));
-                return Err(ToolError::refusal(Refusal::Refused, message, WayOut::one(Value::from("looks"))).at(KEY));
-            }
-        },
+        Some(Ok(words)) => Some(words),
+        // (one a later version wrote: what it put there stays)
+        Some(Err(_)) if asked.is_none() => return Ok(None),
+        Some(Err(look)) => {
+            let message = format!("the look {} is not read here; looks says it anew", repr_str(&look.name));
+            return Err(ToolError::refusal(Refusal::Refused, message, WayOut::one(Value::from("looks"))).at(KEY));
+        }
     };
     let now = look.map(|look| look.name.as_str());
     let mut changed = now != was.as_deref();
@@ -101,7 +90,7 @@ pub(super) fn write(
         // (written for another deck's look, whose theme came with a slide: that template's own here)
         let foreign = |there: &Written| there.stands && before.is_none_or(|before| before.words != there.words);
         theirs += usize::from(persons);
-        let root = match (&words, &there) {
+        let root = match (words.as_ref().zip(look), &there) {
             (None, None) => continue,
             (None, Some(there)) if foreign(there) => continue,
             (None, Some(_)) => without_default(tree.root()),
@@ -110,9 +99,11 @@ pub(super) fn write(
                 have -= themes.iter().filter(|other| *other == theme).count();
                 continue;
             }
-            (Some(words), Some(there)) if there.stands && there.words == words.to_string() => continue,
-            (Some(words), Some(there)) if foreign(there) => defining(&as_its_own(tree.root()), words)?,
-            (Some(words), _) => defining(tree.root(), words)?,
+            (Some((_, look)), Some(there)) if there.stands && there.words == look.words => continue,
+            (Some((words, look)), Some(there)) if foreign(there) => {
+                defining(&as_its_own(tree.root()), words, &look.words)?
+            }
+            (Some((words, look)), _) => defining(tree.root(), words, &look.words)?,
         };
         changed = true;
         working.put(theme, tree.with_root(Arc::new(root)));
@@ -123,6 +114,19 @@ pub(super) fn write(
     let out =
         json!({LOOK: now, MASTERS: have, CHANGED: changed, THEIRS: theirs, CORNER: corner, ASKED: asked.is_some()});
     Ok((changed || asked.is_some()).then_some(out))
+}
+
+/// The refusal of `name`, which none of `looks` has.
+fn no_look(name: &str, looks: &[KeptLook]) -> ToolError {
+    let name = repr_str(name);
+    let (message, way_out) = match WayOut::names(looks.iter().map(|look| look.name.clone())) {
+        Some(names) => (format!("no look {name} in this deck"), names),
+        None => (
+            format!("this deck has no looks, so none named {name}; looks makes one"),
+            WayOut::one(Value::from("looks")),
+        ),
+    };
+    ToolError::refusal(Refusal::NotFound, message, way_out).at(KEY)
 }
 
 /// [`write`], where the call changes no look.
@@ -172,11 +176,10 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
             };
             let note =
                 format!("a shape a person draws in PowerPoint has the look{corner} does not follow it when it changes");
-            let mut said = json!({"look": look, "masters": of.get(MASTERS)});
-            if asked {
-                said["note"] = Value::from(note);
+            match asked {
+                true => json!({"look": look, "masters": of.get(MASTERS), "note": note}),
+                false => json!({"look": look, "masters": of.get(MASTERS)}),
             }
-            said
         }
     };
     let warning = match (look, asked) {

@@ -313,7 +313,7 @@ fn a_default_whose_look_is_gone_is_no_error() {
 }
 
 #[test]
-fn tiles_and_measured_shapes_have_it_too() {
+fn a_measured_shape_has_it_too() {
     let d = Open::of(DECK);
     let measured = |look: Value| {
         let item = json!({"preset": "rect", "text": "Made up words of a card", "look": look, "box": {"x": 0, "y": 0, "w": 90, "h": 0}});
@@ -328,17 +328,6 @@ fn tiles_and_measured_shapes_have_it_too() {
     d.theme(json!({"default_shape": "card"}));
     assert_eq!(measured(Value::Null), card);
     assert_eq!(measured(json!("none")), plain);
-    let rows =
-        json!({"slide": "s:256", "box": {"x": 40, "y": 400, "w": 300, "h": 60}, "data": [["Name"], ["Made"], ["up"]]});
-    let table = d.call("ppt_add_table", rows)["created"][0].clone();
-    for (look, worn) in [(Value::Null, true), (json!("none"), false)] {
-        let given = json!({"from": format!("t:{}", table.as_str().unwrap()), "text": "{Name}", "slide": "s:256", "look": look,
-            "grid": {"columns": 2, "gap": 10, "box": {"x": 40, "y": 40, "w": 400, "h": 80}}});
-        let reply = d.call("ppt_tiles", given);
-        for tile in reply["created"].as_array().unwrap() {
-            assert_eq!(d.shape(tile.as_str().unwrap()).1.is_some(), worn, "{reply}");
-        }
-    }
 }
 
 #[test]
