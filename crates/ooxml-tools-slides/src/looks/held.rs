@@ -12,8 +12,9 @@
 //! Must not: change a shape, or word a reply (`crate::check::template`).
 
 use super::facts::{shadow_of, shadow_says, Line, Paint, SOLID};
-use super::follow::{bare, made_of, ROUND};
-use super::wear::{corner_of, fill, outline, shadow, ROUNDED, ROUNDEST, SQUARE};
+use super::follow::pieces::ROUND;
+use super::follow::{bare, made_of};
+use super::wear::{corner_of, fill, outline, shadow, shown_size, ROUNDED, ROUNDEST, SQUARE};
 use super::words::{colour_words, LookWords, Piece, Said};
 use crate::args::Dash;
 use crate::shapes::glued::drawingml_like;
@@ -238,9 +239,9 @@ fn corner_shown(shape: &Element, properties: &Element, scale: (f64, f64)) -> Opt
     if preset != ROUNDED && preset != SQUARE {
         return None;
     }
-    let size = child(child(properties, "xfrm")?, "ext")?;
-    let side = |name: &str| attr(size, name)?.parse::<f64>().ok();
-    let side = (side("cx")? * scale.0).min(side("cy")? * scale.1) / EMU_PER_POINT;
+    let (width, height) = shown_size(properties, scale)?;
+    #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
+    let side = width.min(height) as f64 / EMU_PER_POINT;
     Some((corner_of(shape).unwrap_or(ROUND), side))
 }
 

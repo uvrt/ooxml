@@ -8,15 +8,17 @@
 //! brought, whether the slide now draws with another theme (`theme_differs`) and which theme
 //! colours it uses change (`theme_changes`), says which shapes lost a link to another slide
 //! of the source deck, which style its tables took where that is not the one they named
-//! (`ooxml_slides::table_style_import`), and maps every source shape's
+//! (`ooxml_slides::table_style_import`), how many of its shapes took a look of this deck's
+//! (`crate::looks::arrive`), and maps every source shape's
 //! address to its copy's (`renamed`).
 //!
 //! Must not: change the source deck, or change this one but through the call's editor.
 
-use super::restyled::{tell_styles, OWN_FORMAT_CELLS, TABLE_STYLES};
+use super::restyled::{tell_looks, tell_styles, LOOKS, OWN_FORMAT_CELLS, TABLE_STYLES};
 use super::{order, place_again, position, WHERE};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::looks::arrive::{has_looks, Arrival};
 use crate::text::write_notes;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::importing::{layout_by_name, with_import_listed, with_imported, ByName, Imported, SlideImport};
@@ -81,6 +83,7 @@ pub(super) fn import(
         "dropped_links",
         TABLE_STYLES,
         OWN_FORMAT_CELLS,
+        LOOKS,
         "note",
     ];
     done.news = Some(News::made(&done.created).of(&data, &told).into());
@@ -134,7 +137,7 @@ fn reply(out: &Value, address: String, name: &str, master: &str, before: &Value)
         data.insert("dropped_links".into(), Value::from(dropped));
         said.push("links to other slides of the source deck were taken off");
     }
-    for key in [TABLE_STYLES, OWN_FORMAT_CELLS] {
+    for key in [TABLE_STYLES, OWN_FORMAT_CELLS, LOOKS] {
         if let Some(value) = out.get(key) {
             data.insert(key.into(), value.clone());
         }
@@ -300,7 +303,12 @@ impl DeckEdit for ImportEdit<'_> {
         let package = with_import_listed(&package, &presentation, &made.part, id, index).map_err(|e| internal(&e))?;
         let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &made.part).is_some();
         working.adopt(&package)?;
-        let restyled = self.tables(working, &made)?;
+        let came = Came {
+            look: self.look(&working.deck_now()?, &made)?,
+            made: &made,
+        };
+        let restyled = self.tables(working, &came)?;
+        let dressed = self.shapes(working, &came)?;
         crate::slide_refs::drop_slide_facts(working, &made.part)?;
         super::keep_sample(working, (id, &made.part), (self.source, self.slide), true)?;
         if let Some(notes) = self.notes.filter(|n| !n.is_empty() || has_notes) {
@@ -331,8 +339,26 @@ impl DeckEdit for ImportEdit<'_> {
                   "schemes": schemes});
         if let Some(out) = out.as_object_mut() {
             tell_styles(out, &restyled);
+            tell_looks(out, &dressed);
         }
         Ok(out)
+    }
+}
+
+/// What an import brought, and whose look the slide has.
+struct Came<'m> {
+    look: Look,
+    made: &'m Imported,
+}
+
+impl Came<'_> {
+    /// The parts that came into `deck`: the slide first, then its layout and master, where they did.
+    fn parts(&self, deck: &Deck) -> Vec<String> {
+        let came = |what: &str| self.made.brought.contains(&what);
+        let layout = came("layout").then_some(self.made.layout.as_str());
+        let master = deck.master_of(&self.made.layout).filter(|_| came("master"));
+        let parts = [Some(self.made.part.as_str()), layout, master].into_iter().flatten();
+        parts.map(str::to_owned).collect()
     }
 }
 
@@ -357,14 +383,11 @@ impl ImportEdit<'_> {
 
     /// The tables that came in put in the styles they have here, with the definitions that takes;
     /// those of the slide told.
-    fn tables(&self, working: &mut Working, made: &Imported) -> Result<Vec<Restyled>, ToolError> {
+    fn tables(&self, working: &mut Working, came: &Came<'_>) -> Result<Vec<Restyled>, ToolError> {
         let deck = working.deck_now()?;
-        let came = |what: &str| made.brought.contains(&what);
-        let master = deck.master_of(&made.layout).filter(|_| came("master"));
-        let layout = came("layout").then_some(made.layout.as_str());
         let mut parts = Vec::new();
-        for part in [Some(made.part.as_str()), layout, master].into_iter().flatten() {
-            let tree = working.tree(part)?;
+        for part in came.parts(&deck) {
+            let tree = working.tree(&part)?;
             if holds_table(tree.root()) {
                 parts.push((part, tree));
             }
@@ -375,19 +398,57 @@ impl ImportEdit<'_> {
         if let Some(part) = deck.table_styles_part().map_err(|e| internal(&e))? {
             working.depends_on(&part);
         }
-        let look = self.look(&deck, made)?;
-        let mut styles = StyleImport::new(&deck, self.source, look).map_err(|e| internal(&e))?;
+        let mut styles = StyleImport::new(&deck, self.source, came.look).map_err(|e| internal(&e))?;
         let (mut told, mut elsewhere) = (Vec::new(), Vec::new());
         for (part, tree) in parts {
-            let told = if part == made.part { &mut told } else { &mut elsewhere };
+            let told = if part == came.made.part {
+                &mut told
+            } else {
+                &mut elsewhere
+            };
             if let Some(root) = styles.restyled(tree.root(), told) {
-                working.put(part, tree.with_root(Arc::new(root)));
+                working.put(&part, tree.with_root(Arc::new(root)));
             }
         }
         let deck = working.deck_now()?;
         if let Some((package, part)) = styles.with_definitions(&deck).map_err(|e| internal(&e))? {
             working.depends_on(&part);
             working.adopt(&package)?;
+        }
+        Ok(told)
+    }
+
+    /// The shapes that came in put in the looks they have here; of those of the slide whose formatting
+    /// changed each one's look.
+    fn shapes(&self, working: &mut Working, came: &Came<'_>) -> Result<Vec<String>, ToolError> {
+        let deck = working.deck_now()?;
+        let mut arrival = None;
+        let (mut told, mut elsewhere) = (Vec::new(), Vec::new());
+        for part in came.parts(&deck) {
+            let tree = working.tree(&part)?;
+            if !has_looks(tree.root()) {
+                continue;
+            }
+            let arrival = match &mut arrival {
+                Some(arrival) => arrival,
+                none => {
+                    // (one theme: what came is drawn with the slide's)
+                    let here = deck
+                        .master_of(&came.made.layout)
+                        .and_then(|master| deck.theme_of(master));
+                    let from = self.slide.master.as_deref();
+                    let from = from.and_then(|master| self.source.theme_of(master));
+                    none.insert(Arrival::new(working, here, (self.source, from), came.look)?)
+                }
+            };
+            let told = if part == came.made.part {
+                &mut told
+            } else {
+                &mut elsewhere
+            };
+            if let Some(root) = arrival.dressed(tree.root(), told) {
+                working.put(&part, tree.with_root(Arc::new(root)));
+            }
         }
         Ok(told)
     }

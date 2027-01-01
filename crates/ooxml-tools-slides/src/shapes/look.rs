@@ -12,10 +12,12 @@ use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::Found;
 use ooxml_base::pyfmt::round2;
 use ooxml_colour::SourceColour;
+use ooxml_drawingml::read::fill::style_ref;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::shape_effects::{set_effects, EffectsChange, Shadow, ShadowChange, Styled};
 use ooxml_drawingml::shape_props::{set_fill, Fill, Gradient, Rings};
 use ooxml_drawingml::transform::rotation_of;
+use ooxml_schema::a::StyleRef;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::{Element as Shown, Kind, SheetContext};
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -131,27 +133,38 @@ impl Style {
         let list = child(&self.effects, "effectLst");
         list.is_some_and(|list| ["outerShdw", "prstShdw"].iter().any(|name| child(list, name).is_some()))
     }
+
+    /// The effects `theme` (an `a:theme`) gives `shape` by the style the shape itself states.
+    pub(crate) fn stated_by(shape: &Element, theme: &Element) -> Option<Style> {
+        let reference = child(shape, "style").and_then(|style| child(style, "effectRef"));
+        let reference = style_ref(reference.map(StyleRef::new)).filter(|reference| reference.idx > 0)?;
+        Style::of(theme, reference.idx, reference.colour)
+    }
+
+    /// The `idx`-th effect style of `theme`, from 1, its reference's `colour` in it.
+    fn of(theme: &Element, idx: i64, colour: Option<SourceColour>) -> Option<Style> {
+        let nth = usize::try_from(idx - 1).ok()?;
+        let effects = child(theme, "themeElements")
+            .and_then(|t| child(t, "fmtScheme"))
+            .and_then(|f| child(f, "effectStyleLst"))
+            .and_then(|l| children(l, "effectStyle").nth(nth))
+            .cloned()?;
+        Some(Style { effects, colour })
+    }
 }
 
-/// The theme effects the shape `found` follows, where its style names any.
+/// The theme effects the shape `found` follows, where its style names any (a placeholder's along
+/// its chain).
 ///
 /// # Errors
 /// As [`Working::deck_now`] and [`Working::tree`].
 pub(crate) fn style_of(working: &mut Working, found: &Found) -> Result<Option<Style>, ToolError> {
     let deck = working.deck_now()?;
-    style_in(working, &deck, found)
-}
-
-/// [`style_of`] in `deck`, which holds the shape at the place it has in `working`.
-///
-/// # Errors
-/// As [`Working::tree`].
-pub(crate) fn style_in(working: &mut Working, deck: &Deck, found: &Found) -> Result<Option<Style>, ToolError> {
     let tree = working.tree(&found.part)?;
     let Some(path) = working.index(&tree).find(&found.local).map(|i| i.path.clone()) else {
         return Ok(None);
     };
-    let context = SheetContext::new(deck, working.office(), &found.part)
+    let context = SheetContext::new(&deck, working.office(), &found.part)
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
     let named = context
         .as_ref()
@@ -161,13 +174,7 @@ pub(crate) fn style_in(working: &mut Working, deck: &Deck, found: &Found) -> Res
         return Ok(None);
     };
     let tree = working.tree(&theme)?;
-    let nth = usize::try_from(idx - 1).unwrap_or(usize::MAX);
-    let effects = child(tree.root(), "themeElements")
-        .and_then(|t| child(t, "fmtScheme"))
-        .and_then(|f| child(f, "effectStyleLst"))
-        .and_then(|l| children(l, "effectStyle").nth(nth))
-        .cloned();
-    Ok(effects.map(|effects| Style { effects, colour }))
+    Ok(Style::of(tree.root(), idx, colour))
 }
 
 /// `look` written into `properties` (a `spPr` or `grpSpPr` of any shape), over the theme
