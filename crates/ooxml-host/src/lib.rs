@@ -38,6 +38,7 @@ pub mod hints;
 pub mod images;
 mod markup;
 mod own;
+mod own_refs;
 mod pipeline;
 mod read_batch;
 mod records;

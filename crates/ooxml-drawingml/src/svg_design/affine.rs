@@ -58,6 +58,12 @@ impl Affine {
         a * d - b * c
     }
 
+    /// Whether it puts everything on a line or a point: SVG draws nothing of an element with such a
+    /// transform.
+    pub(super) fn flat(&self) -> bool {
+        self.determinant() == 0.0
+    }
+
     /// Whether it turns what goes clockwise the other way round.
     pub(super) fn mirrors(&self) -> bool {
         self.determinant() < 0.0

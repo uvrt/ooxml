@@ -12,7 +12,7 @@ crates/ooxml-formula/src/evaluate.rs 1318
 crates/ooxml-formula/src/parse.rs 906
 crates/ooxml-host/src/batch.rs 1516
 crates/ooxml-host/src/pipeline.rs 1068
-crates/ooxml-host/src/values.rs 878
+crates/ooxml-host/src/values.rs 830
 crates/ooxml-numfmt/src/cell.rs 1142
 crates/ooxml-opc/src/package.rs 1144
 crates/ooxml-oracle/src/host_replay.rs 1498

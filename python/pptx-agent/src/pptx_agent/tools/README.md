@@ -244,7 +244,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 |---|---|
 | any of them | `unchanged`, the targets that had some of what was given already; `facts`, the values its references wrote |
 | `ppt_add_slide` | without a ref, its placeholders' ids; for each layout used, once in `data.layouts`, the content area and what follows `$page/` (`title`, `1`, `2`) |
-| `ppt_add_table` | `frame_h`, its height, unless it is the box's; `row_h`, or `heights` where the rows differ; `note`, how far it passes its box; its text and size from a `from`; with `continue` its `pages` |
+| `ppt_add_table` | `frame_h`, its height, unless it is the box's; `row_h`, or `heights` where the rows differ; `note`, how far it passes its box; `placed`, where it is without a `box`; its text and size from a `from`; with `continue` its `pages` |
 | `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`), or with `end` its whole answer; `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
@@ -527,8 +527,33 @@ places an SVG as a picture.
   - A child with a place of its own (`x`, `y`, `cx`, `cy` away from the group's corner, a transform that moves, or
     `position:absolute`) stays there, and the reply says so.
   - `overflow` in the reply names each group with less room than it needs: `{"group": "$floors", "needs": [560,
-    140], "has": [560, 120]}`, points. The room is the width and height it states, else up to the slide's edge. A
+    140], "has": [560, 120], "largest": {"part": "$rules", "size": [268, 112]}}`, points. The room is the width and
+    height it states, else up to the slide's edge. `largest` is what takes most of it: its `$ref`, the start of its
+    text, or the id of a shape the slide had, for a table with `tallest_row`, its number from 1 and its height. A
     word wider than its cell is not broken: the group needs more width.
+- **Shapes the slide has already.** `<use href="$gaps"/>` (or `href="256.7"`) in such a group places a table, chart,
+  SmartArt, picture, shape or group of the same slide like any other child. That shape itself is moved and sized,
+  never copied: it keeps its data, its look and its place in the drawing order. One batch adds a table and places it:
+
+  ```json
+  {"ops": [
+    {"tool": "ppt_add_table", "arguments": {"doc": "d1", "slide": "s:256", "ref": "gaps",
+      "data": [["Door", "State"], ["North", "Closed"], ["South", "Open"]]}},
+    {"tool": "ppt_add_svg", "arguments": {"doc": "d1", "slide": "s:256", "svg": "<svg viewBox='0 0 960 540'><g transform='translate(40 100)' style='display:flex; flex-direction:column; gap:12px; width:560px'><text font-size='20'>Open gaps</text><use href='$gaps'/><text font-size='12'>Counted on Monday.</text></g></svg>"}}
+  ]}
+  ```
+
+  - A table is as wide as its place, its columns in the shares they had, and as tall as its text there; what comes
+    below moves down. Row heights set before give way to the text's. With `flex:1` or a `height` its body rows share
+    what is left, as with `fill_box`. No row gets lower than its text: a table with less room keeps its height, and
+    `overflow` says so.
+  - A chart, SmartArt or shape keeps its size, or takes its share with `flex:1`, `width` and `height`. A picture or a
+    group keeps its proportions.
+  - Outside such a group give the `use` `x`, `y` and `width` (`height` too, but for a table).
+  - `placed` has a row for each: `["$gaps", "256.7", "table", [40, 136, 560, 64.8]]`. Their ids are in `changed`, not
+    in `created`: deleting what the drawing made leaves them. A later drawing may place them again.
+  - A shape on another slide, in a group, turned or mirrored, a connector, and one named twice are refused. An SVG given as
+    a blob (`image`) places none.
 - **Pictures.** An `image` is a picture of an image blob (`href="b1"`, or the blob's name) or of an asset of your
   catalogue (`href="asset:key"`), so an icon and its text are one card in one call:
 
@@ -948,6 +973,13 @@ theme's effects states them itself from its first change on, as PowerPoint write
 its own, and `other_effects` by name; `describe` gives a background's `background_gradient`.
 `ppt_compare_slides` compares `shadow` and `soft_edge`. A table, chart or diagram has none of its
 own here: put a shape behind it.
+
+### A table without a box
+
+`ppt_add_table` without `box` puts the table in the slide's content area, for a drawing to place (`<use
+href="$ref"/>` in `ppt_add_svg`), or to stay there. The summary says where: `no box given: put in the content area,
+from x 40, y 120`. Empty placeholders there are deleted (`removed`), but a title and one that draws a box. On a layout
+or master a box is needed.
 
 ### Row heights: the box is an upper bound
 

@@ -241,7 +241,7 @@ impl<'v, 'w> Settling<'v, 'w> {
                     let values = self.values;
                     if let Cow::Owned(whole) = values.replaced(alt, |s| match &s.given.says {
                         Says::Value(value) => value.text.clone(),
-                        Says::Literal(_) | Says::Refused(_) => String::new(),
+                        Says::Literal(_) | Says::Refused(_) | Says::Address { .. } => String::new(),
                     }) {
                         *alt = whole;
                     }
@@ -259,6 +259,8 @@ impl<'v, 'w> Settling<'v, 'w> {
             self.seen.push(&stands.mark);
             match &stands.given.says {
                 Says::Literal(text) => return text.clone(),
+                // (a shape's, in an SVG: no reference in a text is one)
+                Says::Address { .. } => return stands.given.code.clone(),
                 Says::Refused(error) => self.refuse(stands.given, error.message(), Some(error)),
                 Says::Value(value) => {
                     if !self.told.iter().any(|told| std::ptr::eq(*told, &**value)) {

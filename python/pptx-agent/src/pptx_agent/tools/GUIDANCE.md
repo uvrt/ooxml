@@ -312,4 +312,6 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)
   and the rule says when to use them.
 - **For slides drawn with `ppt_add_svg`**, the rule is: "Put text that stands above, below or beside
   other text in a `g` with `display:flex` (or `grid`), without `x` and `y`; type positions only for what
-  no text can push." A typed place is a guess at how many lines the text before it takes.
+  no text can push." A typed place is a guess at how many lines the text before it takes. With tables on the
+  slide, add: "Add the table first, without a box, and place it with `<use href="$ref"/>` in the same `g` as the text
+  above and below it."

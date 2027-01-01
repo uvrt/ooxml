@@ -43,7 +43,7 @@ pub(super) fn added(spec: &Spec, heights: &[i64], table: &Value) -> News {
     if sourced {
         news = news.of(table, &["cells"]);
     }
-    news
+    news.with("placed", spec.place())
 }
 
 /// A table continued over the slides `pages` (`created` lists none of the ids they name), its

@@ -683,6 +683,10 @@ id = "svg-places-children-2026-12-28"
 reason = "ppt_add_svg's g (or svg) with display:flex or display:grid measures its texts and places its children as CSS does, sizes including padding, a child with a place of its own left there and told; background, border and padding make one rectangle behind them; overflow names a group too small with the size it needs and has; its definition says so; round 82, lane layout, main's ruling"
 
 [[decision]]
+id = "svg-places-shapes-2026-12-31"
+reason = "ppt_add_svg's use may name a shape of the same slide by $ref or address, in a flex or grid group or with x, y and width: that shape is moved and sized, never copied, keeps its place in the drawing order and is told in placed and changed; a table's columns keep their shares and its rows are their text's height, never less, body rows sharing what a stated height or flex leaves, as fill_box; a chart or shape takes its share, a picture or group keeps its proportions; overflow names the largest part of a group too small, of a table its tallest row; another slide's shape, one in a group, turned, a connector or named twice is refused. ppt_add_table's box is optional: without it the table is in the content area ppt_tiles uses, the empty placeholders there deleted as the draft deletes them, and the reply says so. Both definitions say so; round 89, lane flexobjects, main's ruling"
+
+[[decision]]
 id = "svg-reply-lists-2026-12-26"
 reason = "ppt_add_svg's reply lists what it made (made: ref or text's start, id, kind, box, text's size, weight and lines; at most 60 rows, texts first to stay, made_left_out the rest) in place of wrapped, whose lines and room are in the row, and names in edges each text that runs past the form it stands on, or is within half its size and half its other margin of that form's or the slide's edge; its definition says how a row reads; round 80, lane r80-svg-reply, main's ruling"
 

@@ -22,7 +22,10 @@ use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
+use crate::read::describe::slide_content_area;
+use crate::read::sheet::Frame;
 use crate::shapes::{change_shape, describe_shape, emu};
+use crate::slides::empty_placeholders::emptied_in;
 use crate::text::facts::Spot;
 use crate::text::table_text::TableText;
 use crate::text::{waiting_form, Found};
@@ -53,6 +56,8 @@ pub(super) struct Spec {
     pub columns: usize,
     /// Its frame, EMU.
     pub frame: Transform,
+    /// Whether the call gives no box: the frame is the slide's content area.
+    pub unplaced: bool,
     /// Its cells' text, row by row (cut to the table).
     pub data: Vec<Vec<String>>,
     /// The style's id it names; `None`: the deck's default (its `def`), else PowerPoint's.
@@ -87,6 +92,30 @@ impl Spec {
     /// page): a block from a source without one has none.
     pub fn header(&self) -> bool {
         self.from.as_ref().is_none_or(|f| f.header)
+    }
+
+    /// Its frame: left, top, width, height.
+    pub(super) fn area(&self) -> Frame {
+        let Transform { x, y, cx, cy, .. } = self.frame;
+        (x, y, cx, cy)
+    }
+
+    /// Where a table without a box is, in words, for whoever forgot to place it; `None` for one with.
+    pub(super) fn place(&self) -> Option<String> {
+        let [x, y] = [self.frame.x, self.frame.y].map(|v| number(points(v)));
+        self.unplaced
+            .then(|| format!("no box given: put in the content area, from x {x}, y {y}"))
+    }
+
+    /// The end of its summary: [`Spec::place`], and the empty placeholders `removed` there.
+    pub(super) fn said_place(&self, removed: &[String]) -> String {
+        let Some(place) = self.place() else {
+            return String::new();
+        };
+        match removed {
+            [] => format!("; {place}"),
+            ids => format!("; {place} (empty placeholder {} deleted)", ids.join(", ")),
+        }
     }
 }
 
@@ -281,11 +310,23 @@ fn sized(
         .at("widths"));
     }
     let host = host_at(call.deck, &args.slide, "slide")?;
+    let (x, y, cx, cy) = match (args.box_.as_ref(), &host.sheet) {
+        (Some(b), _) => (emu(b.x), emu(b.y), emu(b.w), emu(b.h)),
+        (None, Sheet::Slide(id)) => {
+            let entry = crate::place::slide_again(call.deck, *id, "slide")?;
+            slide_content_area(call.deck, entry).map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+        }
+        (None, _) => {
+            let message = "a layout or master has no content area: give the table a box";
+            let way_out = WayOut::one(json!({"x": 40, "y": 120, "w": 400, "h": 200}));
+            return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("box"));
+        }
+    };
     let frame = Transform {
-        x: emu(args.box_.x),
-        y: emu(args.box_.y),
-        cx: emu(args.box_.w),
-        cy: emu(args.box_.h),
+        x,
+        y,
+        cx,
+        cy,
         ..Transform::default()
     };
     let style = style_id(call.deck, args.style.as_deref())?;
@@ -300,6 +341,7 @@ fn sized(
         rows,
         columns,
         frame,
+        unplaced: args.box_.is_none(),
         data,
         style,
         size,
@@ -359,9 +401,12 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
         .from
         .as_ref()
         .map_or_else(String::new, |f| format!(" from {}", f.address));
+    let removed = super::removed(&edited.out);
     let mut done = Done::new(format!(
-        "Added a {}x{} table {address}{from}{taken}",
-        spec.rows, spec.columns
+        "Added a {}x{} table {address}{from}{taken}{}",
+        spec.rows,
+        spec.columns,
+        spec.said_place(&removed)
     ));
     done.created = vec![address.clone()];
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
@@ -376,9 +421,11 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
     let table = done.data.as_ref().map(ooxml_tools::Data::to_value).unwrap_or_default();
     let news = News {
         created: done.created.clone(),
+        removed: removed.clone(),
         ..added(&spec, &heights, &table)
     };
     done.news = Some(news.into());
+    done.removed = removed;
     ToolResult::done(done)
 }
 
@@ -395,8 +442,9 @@ impl DeckEdit for AddTableEdit<'_> {
     /// The host's members (the new frame's id drawn, its place at the end) and its own new
     /// frame; the deck's table styles (its default), and for its rows' fit the layout, master
     /// and theme its text inherits from; its records the host's tags and relationships.
+    /// Without a box it also reads the placeholders there.
     fn reads_shapes_only(&self) -> bool {
-        true
+        !self.spec.unplaced
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
@@ -405,6 +453,10 @@ impl DeckEdit for AddTableEdit<'_> {
         // drawn: one another writer took out is refused with nothing drawn
         let host = spec.host.again(working.deck(), "slide")?;
         let found = build(working, spec, &host, self.language)?;
+        let removed = match host.sheet {
+            Sheet::Slide(id) if spec.unplaced => emptied_in(working, id, Some(spec.area()))?.deleted,
+            _ => Vec::new(),
+        };
         keep_data_facts(working, &found, self.written)?;
         let height = (spec.frame.cy != 0).then_some(spec.frame.cy);
         let address = host.address(&found.local);
@@ -424,6 +476,7 @@ impl DeckEdit for AddTableEdit<'_> {
         Ok(json!({
             "address": address,
             "heights": heights,
+            "removed": removed,
             "first_row": model::flags(table).on("first_row"),
             "table": table_json(working.deck(), &address, table)?,
         }))

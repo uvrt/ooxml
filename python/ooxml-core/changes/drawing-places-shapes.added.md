@@ -1,0 +1,1 @@
+- A drawing places tables, charts and pictures the slide has already, and a table needs no box.
