@@ -9,8 +9,9 @@
 //! Must not: delete a shape but as `ppt_arrange` deletes one (`shapes::arrange::delete`).
 
 use crate::edit::{DeckEdit, Working};
-use crate::read::sheet::Sheet as Shapes;
+use crate::read::sheet::{Frame, Sheet as Shapes};
 use crate::shapes::arrange::delete::delete;
+use crate::shapes::frames::slide_bounds;
 use crate::text::Found;
 use ooxml_slides::{Sheet, SlideEntry};
 use ooxml_slides_layout::checks::empty_placeholders;
@@ -108,6 +109,14 @@ pub(crate) struct Kept {
 /// # Errors
 /// As [`Working::deck_now`] and `ppt_arrange`'s delete.
 pub(crate) fn emptied(working: &mut Working, id: u32) -> Result<Kept, ToolError> {
+    emptied_in(working, id, None)
+}
+
+/// [`emptied`], of the placeholders that lie in `area` alone (EMU), where one is given.
+///
+/// # Errors
+/// As [`emptied`].
+pub(crate) fn emptied_in(working: &mut Working, id: u32, area: Option<Frame>) -> Result<Kept, ToolError> {
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
     let deck = working.deck_now()?;
     // (another writer may have taken the slide out since the call read the deck)
@@ -121,7 +130,15 @@ pub(crate) fn emptied(working: &mut Working, id: u32) -> Result<Kept, ToolError>
     let all = shapes.shapes();
     let layout = layout_tree(&deck, &slide);
     let mut doomed = Vec::new();
+    let lies_in = |path: &[usize]| {
+        let Some((x, y, w, h)) = area else { return true };
+        let bounds = context.placement(path).as_ref().and_then(slide_bounds);
+        bounds.is_some_and(|(left, top, wide, tall)| left < x + w && x < left + wide && top < y + h && y < top + tall)
+    };
     for empty in empty_placeholders(&context) {
+        if !lies_in(&empty.path) {
+            continue;
+        }
         let Some(shape) = all.iter().find(|s| s.path == empty.path) else {
             continue;
         };

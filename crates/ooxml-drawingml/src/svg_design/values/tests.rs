@@ -27,6 +27,7 @@ fn with(inner: &str, value: &str) -> Result<Design, SvgError> {
         &mut sized,
         &images,
         &put,
+        super::super::Objects::NONE,
     )
 }
 

@@ -9,7 +9,7 @@
    },
    "box": {
     "additionalProperties": false,
-    "description": "Position and size.",
+    "description": "Position and size. Default the content area, for ppt_add_svg to place.",
     "properties": {
      "h": {
       "type": "number"
@@ -122,8 +122,7 @@
   },
   "required": [
    "doc",
-   "slide",
-   "box"
+   "slide"
   ],
   "type": "object"
  },

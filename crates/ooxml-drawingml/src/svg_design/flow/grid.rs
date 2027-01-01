@@ -134,7 +134,14 @@ impl Group {
         let sharing = |n: usize| {
             let own = self.placed().zip(places).filter(|(_, (row, _))| *row == n);
             let tall = own.map(|(c, _)| c.tall() + c.margins(true)).fold(0.0, f64::max);
-            stated.get(n).unwrap_or(&auto).sharing(room, parts, |_| tall)
+            let mut row = stated.get(n).unwrap_or(&auto).sharing(room, parts, |_| tall);
+            // (a table in a row of a stated height is no lower than its text)
+            let own = self.placed().zip(places).filter(|(_, (row, _))| *row == n);
+            let least = own.filter_map(|(c, _)| Some(c.rows()? + c.margins(true)));
+            if let Some(least) = least.reduce(f64::max).filter(|_| row.base > 0.0) {
+                (row.base, row.floor) = (row.base.max(least), row.floor.max(least));
+            }
+            row
         };
         (0..count).map(sharing).collect()
     }

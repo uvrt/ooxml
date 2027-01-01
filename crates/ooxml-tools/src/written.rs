@@ -99,6 +99,13 @@ pub enum Says {
     Literal(String),
     /// Nothing: refused, where it is in a text the tool reads.
     Refused(ToolError),
+    /// The shape an `href` names, itself no text.
+    Address {
+        /// Its address.
+        address: String,
+        /// What is to be said of how its ref was read.
+        note: Option<String>,
+    },
 }
 
 /// A text read out of markup with what its references say put in ([`filled`]).
@@ -138,6 +145,7 @@ pub fn filled<'w>(markup: &'w [InMarkup], field: &str, text: &str) -> Result<Opt
             Says::Value(value) => (&value.text, Some(&**value)),
             Says::Literal(text) => (text, None),
             Says::Refused(error) => return Err(error.clone()),
+            Says::Address { .. } => continue,
         };
         out.text.extend(chars.get(from..reference.start).unwrap_or_default());
         length += reference.start - from;

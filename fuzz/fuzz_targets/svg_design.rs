@@ -6,7 +6,7 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Fill, Filled, Form, Item, Known, Made, Measured, Span, TextBlock, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_design::{read, Fill, Filled, Form, Item, Known, Made, Measured, Object, Objects, Sizing, Span, TextBlock, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::parse_svg;
 
 /// A gradient's stops are in order within it, its angle or its rings' box a number.
@@ -94,8 +94,19 @@ fuzz_target!(|text: &str| {
         let at = start..start + value.chars().count();
         Some(Filled { text: format!("{before}{value}{after}"), values: vec![Span { at, id: 0 }] })
     };
-    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image, &filled) {
+    // a name that is no address of the SVG's a table, a chart, a picture or none, by how long it is
+    let known = |href: &str| {
+        let sizing = [Sizing::Rows, Sizing::Free, Sizing::Kept].get(href.len() % 4)?;
+        Some(Object { id: href.to_owned(), size: (href.len() as f64 * 20.0, 30.0), sizing: *sizing })
+    };
+    let objects = Objects { known: &known, tall: &|_, width| Some(9_000.0 / width.max(1.0)) };
+    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image, &filled, objects) {
         Ok(design) => {
+            for (n, moved) in design.moved.iter().enumerate() {
+                assert!(moved.frame.iter().all(|v| v.abs() <= MAX_COORDINATE) && moved.frame[2] > 0.0 && moved.frame[3] > 0.0);
+                assert!(design.moved.iter().skip(n + 1).all(|m| m.id != moved.id));
+                assert!(moved.short.is_none_or(|n| n < design.overflow.len()));
+            }
             assert!(held(&design.items) <= MAX_ELEMENTS);
             let mut notes: Vec<_> = design.notes.iter().map(|n| (&n.label, &n.what)).collect();
             notes.sort_unstable();

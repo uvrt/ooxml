@@ -401,7 +401,8 @@ impl SlidesDoc {
     fn addressed(&self, given: &Given, tool: &dyn Tool, run: &FormatRun<'_>) -> Result<(Deck, Addressed), ToolError> {
         let deck = self.deck(run.doc.any());
         let deck = deck.map_err(|error| ToolError::internal(error.to_string(), WHERE))?;
-        let read = Addressed::of(given, source_given(run).as_ref(), tool, run.arguments)?;
+        let sent = (run.arguments, &run.context.values.markup[..]);
+        let read = Addressed::of(given, source_given(run).as_ref(), tool, sent)?;
         Ok((deck, read))
     }
 
@@ -727,7 +728,7 @@ impl FormatDoc for SlidesDoc {
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let given = given_at(run.doc.any());
-        let (deck, Addressed { arguments, sent }) = match self.addressed(&given, tool, run) {
+        let (deck, read) = match self.addressed(&given, tool, run) {
             Ok(read) => read,
             Err(error) => return ToolResult::failed(error),
         };
@@ -754,7 +755,7 @@ impl FormatDoc for SlidesDoc {
             decks: &self.decks,
             caller: &run.context.caller,
             txn: run.txn,
-            sent: &sent,
+            sent: &read.sent,
             made: run.made,
             measuring: self.measuring(run.date, run.locale),
         };
@@ -771,7 +772,7 @@ impl FormatDoc for SlidesDoc {
             date: run.date,
             batch: run.txn.is_some(),
             written: &run.context.values.written,
-            markup: &run.context.values.markup,
+            markup: &read.markup,
             styled: run.context.values.styled.as_ref(),
             blobs: run.context.blobs.as_deref(),
             pictures: ooxml_tools_pictures::PictureInputs {
@@ -801,7 +802,7 @@ impl FormatDoc for SlidesDoc {
             effects: &mut effects,
             typed: run.typed,
         };
-        let mut result = run_named(&deck, tool, arguments, &mut env);
+        let mut result = run_named(&deck, tool, read.arguments, &mut env);
         effects.give_to(&mut result);
         with_gone(run.made, &mut result);
         crate::addresses::said(&given, &mut result);

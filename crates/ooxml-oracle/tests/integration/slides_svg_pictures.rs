@@ -302,7 +302,8 @@ fn a_photo_is_seen_by_the_edges_and_the_overflow() {
     let edge = &reply["data"]["edges"][0];
     let (long, photo) = (&row(&reply, "$long")[1], &row(&reply, "$photo")[1]);
     assert_eq!((&edge["shape"], &edge["of"]), (long, photo), "{reply:#}");
-    let short = json!([{"group": "$small", "needs": [240, 135], "has": [100, 135]}]);
+    let short = json!([{"group": "$small", "needs": [240, 135], "has": [100, 135],
+        "largest": {"part": "image", "size": [240, 135]}}]);
     assert_eq!(reply["data"]["overflow"], short);
 }
 

@@ -152,6 +152,7 @@ fn a_name_nobody_knows_is_said() {
         &mut |_| None,
         &images,
         &|_| None,
+        super::super::Objects::NONE,
     )
     .unwrap();
     assert_eq!(read.notes[0].what, "a background is not made: draw a rect first");
@@ -164,7 +165,8 @@ fn a_name_nobody_knows_is_said() {
         &|_| None,
         &mut |_| None,
         &images,
-        &|_| None
+        &|_| None,
+        super::super::Objects::NONE,
     )
     .is_err());
 }
