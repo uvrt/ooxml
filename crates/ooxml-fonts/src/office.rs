@@ -667,6 +667,47 @@ mod tests {
         assert_eq!(crate::covers("微软雅黑", '漢'), Some(true));
     }
 
+    /// A row of `data/windows-advances.tsv`: a face, its cut and that cut's advances, in the face's units.
+    fn stated(line: &str) -> (&OfficeFace, Cut, Vec<(char, u32)>) {
+        let cells: Vec<&str> = line.split('\t').collect();
+        let [name, cut, em, advances] = cells.try_into().expect(line);
+        let cut = match cut {
+            "regular" => Cut::Upright,
+            "bold" => Cut::Bold,
+            "italic" => Cut::Italic,
+            "bold_italic" => Cut::BoldItalic,
+            _ => panic!("{line}"),
+        };
+        let face = office_face(name).expect(name);
+        assert_eq!(em.parse(), Ok(face.units_per_em), "{name}");
+        let pair = |pair: &str| {
+            let (point, advance) = pair.split_once(':')?;
+            let ch = char::from_u32(u32::from_str_radix(point, 16).ok()?)?;
+            Some((ch, advance.parse().ok()?))
+        };
+        (face, cut, advances.split(' ').map(|p| pair(p).expect(p)).collect())
+    }
+
+    /// `data/windows-advances.tsv`: each row is of a face and cut the tables have, and what it
+    /// says is what they hold; a character they have not is one the fallback's rows have.
+    #[test]
+    fn the_advances_measured_on_windows_are_the_tables() {
+        let rows = include_str!("../data/windows-advances.tsv").lines();
+        let mut held = 0;
+        for (face, cut, advances) in rows.filter(|line| !line.starts_with('#')).map(stated) {
+            let widths = &face.rows(cut).widths;
+            assert!(!widths.is_empty(), "{} {cut:?}", face.name);
+            for (ch, advance) in advances {
+                match widths.get(&ch) {
+                    Some(ours) => assert_eq!(*ours, advance, "{} {cut:?} {ch}", face.name),
+                    None => assert_eq!(crate::covers(&face.name, ch), Some(true), "{} {ch}", face.name),
+                }
+                held += usize::from(widths.contains_key(&ch));
+            }
+        }
+        assert!(held > 300, "{held}");
+    }
+
     #[test]
     fn tables_are_read() {
         let carlito = office_face("Carlito").unwrap();

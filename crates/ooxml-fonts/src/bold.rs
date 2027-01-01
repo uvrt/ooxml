@@ -51,7 +51,7 @@ const MEASURED: [(&str, bool); 24] = [
 /// The families whose bold is as wide as their regular (most of one width throughout), read from
 /// Office's own files: every other table that repeats the regular's widths for bold is of a face
 /// with no bold.
-const AS_WIDE_IN_BOLD: [&str; 24] = [
+const AS_WIDE_IN_BOLD: [&str; 22] = [
     "aptos mono",
     "atkinson hyperlegible mono",
     "bahnschrift condensed",
@@ -59,8 +59,6 @@ const AS_WIDE_IN_BOLD: [&str; 24] = [
     "bahnschrift semicondensed",
     "bembo",
     "consolas",
-    "cordia new",
-    "cordiaupc",
     "courier new",
     "cousine",
     "fira code",
@@ -100,4 +98,30 @@ pub(crate) fn thickened(family: &str, class: Option<u16>) -> bool {
 pub fn bold_line_pt(size_pt: f64) -> f64 {
     let (fixed, share) = BOLD_LINE_HUNDREDTHS;
     f64::from(fixed) / 100.0 + f64::from(share) / 100.0 * size_pt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_bold;
+    use crate::office::office_own_face;
+
+    /// Each bold is measured from its own font of the family's collection
+    /// (`powerpoint/observations/windows/cut-widths.json`: the font PowerPoint names for it).
+    #[test]
+    fn a_bold_in_a_collection_is_the_familys_own() {
+        let bold = |family: &str| has_bold(family, office_own_face(family).unwrap());
+        for family in [
+            "Cordia New",
+            "CordiaUPC",
+            "PT Sans",
+            "PT Sans Narrow",
+            "PT Sans Caption",
+            "PT Serif",
+        ] {
+            assert!(bold(family), "{family}");
+        }
+        for family in ["PT Serif Caption", "Papyrus"] {
+            assert!(!bold(family), "{family}");
+        }
+    }
 }

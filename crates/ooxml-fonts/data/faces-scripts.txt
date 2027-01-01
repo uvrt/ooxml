@@ -94,8 +94,8 @@ Convection UI	596	1163	18162975614.ttf Version 1.15 (Convection UI)
 Cooper Black	235	430	COOPBL.TTF Version 1.51 (DFonts)
 Copperplate Gothic Bold	242	445	CopperplateGothicBold.ttf Version 1.51 (DFonts)
 Corbel	2196	5398	Corbel.ttf Version 5.61i (DFonts) / bold: Corbelb.ttf Version 5.61i
-Cordia New	527	1839	cordia.ttc Version 5.05 (DFonts) / bold: cordia.ttc Version 5.05
-CordiaUPC	527	1839	cordia.ttc Version 5.05 (DFonts) / bold: cordia.ttc Version 5.05
+Cordia New	832	1971	cordia.ttc Version 5.05 (DFonts) / bold: cordia.ttc Version 5.05
+CordiaUPC	832	1971	cordia.ttc Version 5.05 (DFonts) / bold: cordia.ttc Version 5.05
 Courier New	696	1526	Courier New.ttf Version 5.00.2x (Supplemental) / bold: Courier New Bold.ttf Version 5.00.2x
 Curlz MT	249	470	CurlzMT.ttf Version 1.01 (DFonts)
 DM Mono	186	309	21556919336.ttf Version 1.000 (DM Mono)
@@ -162,7 +162,7 @@ Gautami	241	466	Gautami.TTF Version 6.90 (DFonts) / bold: Gautamib.ttf Version 6
 Georgia	3036	7379	Georgia.ttf Version 5.00x-4 (Supplemental) / bold: Georgia Bold.ttf Version 5.00x-4
 Georgia Pro	2450	5954	27787413476.ttf Version 6.15 (Georgia Pro) / bold: 29400725672.ttf Version 6.15
 Gigi	252	495	34660959760.ttf Version 1.06 (Gigi)
-Gill Sans	974	3493	GillSans.ttc 16.0d1e1 (Supplemental) / bold: GillSans.ttc 16.0d1e1
+Gill Sans	1492	3535	GillSans.ttc 16.0d1e1 (Supplemental) / bold: GillSans.ttc 16.0d1e1
 Gill Sans MT	290	720	Gill Sans MT.ttf Version 1.65 (DFonts) / bold: Gill Sans MT Bold.ttf Version 1.65
 Gill Sans MT Condensed	247	456	Gill Sans MT Condensed.ttf Version 1.65 (DFonts)
 Gill Sans Nova	2141	5049	27853659382.ttf Version 1.03 (Gill Sans Nova) / bold: 34641052662.ttf Version 1.03
@@ -322,7 +322,7 @@ Nirmala Text	1311	3225	43867456709.ttf Version 1.01 (Nirmala Text) / bold: 44684
 Nirmala UI	1309	3223	38770742390.ttf Version 1.47 (Nirmala UI) / bold: 40923044685.ttf Version 1.47
 Nordique Inline	195	329	25407808723.ttf Version 2.00 (Nordique Inline)
 Noto Music	145	194	20325281046.ttf Version 2.000 (Noto Music)
-Noto Nastaliq Urdu	1002	3448	NotoNastaliq.ttc 20.0d1e3 (Fonts) / bold: NotoNastaliq.ttc 20.0d1e3
+Noto Nastaliq Urdu	1496	3653	NotoNastaliq.ttc 20.0d1e3 (Fonts) / bold: NotoNastaliq.ttc 20.0d1e3
 Noto Sans	7240	18001	24003405683.ttf Version 1.04 (Noto Sans) / bold: 29090505532.ttf Version 1.04
 Noto Sans Bassa Vah	103	109	19283109738.ttf Version 2.000 (Noto Sans Bassa Vah)
 Noto Sans Batak	114	121	NotoSansBatak-Regular.ttf Version 2.002 (Supplemental)
@@ -368,7 +368,7 @@ Noto Sans NKo	158	211	NotoSansNKo-Regular.ttf Version 2.004 (Supplemental)
 Noto Sans New Tai Lue	112	120	19068701234.ttf Version 2.000 (Noto Sans New Tai Lue)
 Noto Sans Newa	106	113	26596824828.ttf Version 2.003 (Noto Sans Newa)
 Noto Sans Old Permic	113	128	14953040402.ttf Version 2.000 (Noto Sans Old Permic)
-Noto Sans Oriya	182	362	NotoSansOriya.ttc 20.0d1e2 (Fonts) / bold: NotoSansOriya.ttc 20.0d1e2
+Noto Sans Oriya	190	362	NotoSansOriya.ttc 20.0d1e2 (Fonts) / bold: NotoSansOriya.ttc 20.0d1e2
 Noto Sans Oriya UI	199	341	14654407528.ttf Version 2.000 (Noto Sans Oriya UI) / bold: 18071219016.ttf Version 2.000
 Noto Sans Osage	99	105	21397929736.ttf Version 2.000 (Noto Sans Osage)
 Noto Sans Pahawh Hmong	113	121	18933794176.ttf Version 2.000 (Noto Sans Pahawh Hmong)
@@ -414,16 +414,16 @@ Oxygen Mono	189	297	24135632329.ttf Version 0.201 (Oxygen Mono)
 PMingLiU	559	1196	mingliu.ttc Version 7.05i (DFonts)
 PMingLiU-ExtB	189	318	mingliub.ttc Version 7.01 (DFonts)
 PT Mono	419	859	PTMono.ttc 13.0d2e4 (Supplemental) / bold: PTMono.ttc 13.0d2e4
-PT Sans	1589	5961	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
-PT Sans Caption	1613	5999	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
-PT Sans Narrow	1601	6017	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
-PT Serif	1618	6077	PTSerif.ttc 13.0d2e1 (Supplemental) / bold: PTSerif.ttc 13.0d2e1
-PT Serif Caption	1576	3235	PTSerifCaption.ttc 13.0d2e1 (Supplemental)
+PT Sans	2451	5961	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
+PT Sans Caption	2472	5944	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
+PT Sans Narrow	2487	5985	PTSans.ttc 13.0d3e2 (Supplemental) / bold: PTSans.ttc 13.0d3e2
+PT Serif	2561	6085	PTSerif.ttc 13.0d2e1 (Supplemental) / bold: PTSerif.ttc 13.0d2e1
+PT Serif Caption	1583	3247	PTSerifCaption.ttc 13.0d2e1 (Supplemental)
 Pacifico	1558	3219	23553342938.ttf Version 3.001 (Pacifico)
 Palace Script MT	242	441	25633270610.ttf Version 1.61 (Palace Script MT)
 Palanquin	1240	3030	29167733974.ttf Version 1.0.4 (Palanquin) / bold: 28756180539.ttf Version 1.0.4
 Palatino Linotype	3953	9838	pala.ttf Version 5.02i (DFonts) / bold: palab.ttf Version 5.02i
-Papyrus	340	686	Papyrus.ttc 13.0d1e2 (Supplemental)
+Papyrus	335	657	Papyrus.ttc 13.0d1e2 (Supplemental)
 Parchment	244	471	20341932161.TTF Version 1.05 (Parchment)
 Patrick Hand	313	593	31342447616.ttf Version 1.003 (Patrick Hand)
 Patrick Hand SC	317	596	24785225636.ttf Version 2.001 (Patrick Hand SC)

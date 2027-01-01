@@ -32,6 +32,95 @@ def test_metrics_table_still_matches_the_bundled_fonts():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def _metrics_tool():
+    sys.path.insert(0, str(METRICS_TOOL.parent))  # font_profile, which it imports
+    spec = importlib.util.spec_from_file_location("extract_font_metrics", METRICS_TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: A made-up collection, its fonts in an order no reader may trust: style, weight class, width
+#: class, ``fsSelection`` and the advance of "A".
+MADE_UP_CUTS = (("Condensed", 400, 3, 0x40, 400), ("Bold", 700, 5, 0x20, 700), ("Regular", 400, 5, 0x40, 600),
+                ("Italic", 400, 5, 0x01, 550), ("Bold Italic", 700, 5, 0x21, 650))
+
+
+@pytest.fixture
+def made_up_collection(tmp_path):
+    pytest.importorskip("fontTools", reason="fontTools is not installed")
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.ttLib import TTCollection
+    from fontTools.ttLib.tables._g_l_y_f import Glyph
+
+    collection = TTCollection()
+    for style, weight, width, selection, advance in MADE_UP_CUTS:
+        font = FontBuilder(1000)
+        font.setupGlyphOrder([".notdef", "A"])
+        font.setupCharacterMap({0x41: "A"})
+        font.setupGlyf({".notdef": Glyph(), "A": Glyph()})
+        font.setupHorizontalMetrics({".notdef": (500, 0), "A": (advance, 0)})
+        font.setupHorizontalHeader(ascent=800, descent=-200)
+        font.setupNameTable({"familyName": "Made Up", "styleName": style, "psName": "MadeUp-" + style.replace(" ", "")})
+        font.setupOS2(usWeightClass=weight, usWidthClass=width, fsSelection=selection)
+        font.setupPost()
+        collection.fonts.append(font.font)
+    path = tmp_path / "MadeUp.ttc"
+    collection.save(path)
+    return path
+
+
+def test_a_collections_font_is_picked_by_family_and_style(made_up_collection):
+    tool = _metrics_tool()
+    for style, *_, advance in MADE_UP_CUTS:
+        index = tool.observed_index(made_up_collection, {"gdi_family": "Made Up", "gdi_style": style})
+        assert tool._open(made_up_collection, None, index)["hmtx"]["A"][0] == advance, style
+    for family, style in (("Made Up", "Light"), ("Another", "Regular")):
+        with pytest.raises(SystemExit, match="no font of this collection"):
+            tool.observed_index(made_up_collection, {"gdi_family": family, "gdi_style": style})
+
+
+def test_each_cut_of_a_collection_is_measured_from_its_own_font(made_up_collection, monkeypatch):
+    tool = _metrics_tool()
+    rows = [(0, made_up_collection, {"family": "Made Up", "subfamily": style, "gdi_family": "Made Up",
+                                     "gdi_style": style, "version": "1"}) for style, *_ in MADE_UP_CUTS]
+    monkeypatch.setattr(tool, "observed_files", lambda: rows)
+    monkeypatch.setattr(tool, "OFFICE_FACES", {"Made Up": "made up"})
+    import font_profile
+
+    monkeypatch.setattr(font_profile, "load_profile", lambda: None)
+    face = tool.read_face(*tool.office_face_files()["Made Up"])
+    assert (face["widths"]["A"], face["bold_widths"]["A"]) == (600, 700)
+    cuts = tool.read_italics(tool.italic_sources("Made Up")[0])
+    assert {cut: found["widths"]["A"] for cut, found in cuts.items()} == {"italic": 550, "bold_italic": 650}
+    assert {style: index for style, (_, index, _) in tool._script_sources()["Made Up"].items()} == {"regular": 2, "bold": 1}
+
+
+def test_windows_advances_go_before_the_ones_read_here(monkeypatch):
+    tool = _metrics_tool()
+    stated = {("Made Up", "regular"): (1000, {"A": 610}), ("Made Up", "bold"): (1000, {"B": 710})}
+    monkeypatch.setattr(tool, "_windows_advances", lambda: stated)
+    face = {"units_per_em": 1000, "widths": {"A": 600, "a": 500}, "bold_widths": {"A": 700, "B": 700, "a": 520}}
+    answer = tool._with_windows_widths("Made Up", "bold", face)
+    assert answer["widths"] == {"A": 610, "a": 500}
+    assert answer["bold_widths"] == {"A": 700, "B": 710, "a": 520}
+    assert (answer["default_width"], answer["bold_default_width"]) == (500, 520)
+    # no bold of its own: the regular's letters, made bolder
+    assert tool._with_windows_widths("Made Up", "regular", face)["bold_widths"]["A"] == 610
+    with pytest.raises(SystemExit, match="units per em"):
+        tool.windows_widths("Made Up", "regular", {"A": 1200}, 2048)
+
+
+def test_the_local_profile_takes_the_normal_width_and_names_the_font(made_up_collection, monkeypatch):
+    tool = _metrics_tool()
+    import font_profile
+
+    monkeypatch.setattr(font_profile, "LICENSED_FONT_DIRECTORIES", (str(made_up_collection.parent),))
+    styles = font_profile.scan_licensed_fonts()["Made Up"]
+    picked = {style: tool.profile_index(entry) for style, entry in styles.items()}
+    assert picked == {"regular": 2, "bold": 1, "italic": 3, "bolditalic": 4}
+
+
 def _preset_tool():
     spec = importlib.util.spec_from_file_location("derive_preset_geometry", PRESET_TOOL)
     module = importlib.util.module_from_spec(spec)
