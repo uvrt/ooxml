@@ -23,6 +23,7 @@ no system font, so the same deck gives the same pixels on every machine.
 | Raleway | itself | SIL OFL 1.1 |
 | Open Sans | itself (static Light, Regular, SemiBold and Bold, each with its italic) | SIL OFL 1.1 |
 | Noto Sans Symbols 2 | Wingdings, Webdings, Symbol when absent: their pictures drawn as the Unicode characters they stand for | SIL OFL 1.1 |
+| Noto Sans Math | no font: draws the arrows (⟶ ↻ ⇑ ⟹ ↩) and maths signs none of the others has | SIL OFL 1.1 |
 
 An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
 
@@ -42,8 +43,8 @@ SIL Open Font License 1.1 and its full licence text ships alongside it in
   Reserved Font Name "Raleway".
 * **Arimo, Tinos, Cousine** (The Arimo, Tinos and Cousine Project Authors),
   **Caladea** (The Caladea Project Authors), **Open Sans** (Copyright 2020 The Open Sans
-  Project Authors, no Reserved Font Name) and **Noto Sans Symbols 2** (The Noto Project
-  Authors).
+  Project Authors, no Reserved Font Name), **Noto Sans Symbols 2** and **Noto Sans Math**
+  (The Noto Project Authors).
 
 The files are redistributed byte-for-byte as published on
 [Google Fonts](https://github.com/google/fonts); none has been subsetted, renamed or
