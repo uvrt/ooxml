@@ -29,6 +29,8 @@ pub enum CheckInclude {
     App,
     /// Numbers in text that no open workbook's value holds.
     Numbers,
+    /// What departs from a deck's default table style and looks.
+    Template,
 }
 
 /// How a copy's numbered lists count.
@@ -136,7 +138,12 @@ pub struct Check {
         kind_value("reflow", "docx"),
         kind_value("fields", "docx"),
         kind_value("numbers", "pptx", "docx"),
-        kind_description("pptx", "Default: fit, collisions, validate."),
+        kind_value("template", "pptx"),
+        value_alias("looks", "template"),
+        kind_description(
+            "pptx",
+            "Default: fit, collisions, validate. template: what departs from its table style and looks."
+        ),
         kind_description("docx", "Default: validate, reflow, fields.")
     )]
     pub include: Option<Vec<CheckInclude>>,

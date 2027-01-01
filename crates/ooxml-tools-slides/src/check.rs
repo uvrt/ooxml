@@ -5,7 +5,7 @@
 //! with fit), each slide's problem and design facts (`facts`,
 //! `design`: [`slide_facts`], its text in faces typed off the theme among them), its empty paragraphs between text (`layout`:
 //! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
-//! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
+//! request what departs from its template (`template`: [`template`]), its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
 //! (`contrast`: [`contrast`]; without it, below the application's minimum where it has one) -- the facts kept per version by what was asked
 //! ([`crate::CheckMemo`]) and the reply's summary counted as 0.1 counts it.
 //!
@@ -21,6 +21,7 @@ mod misaligned;
 pub(crate) mod number_texts;
 mod slide_facts;
 pub(crate) mod spacing;
+mod template;
 
 use crate::call::DeckCall;
 use crate::checks::{facts, lacked, Wanted};
@@ -271,6 +272,11 @@ fn measure(
         layout.insert("empty_paragraphs".into(), Value::from(found));
         data.insert("layout".into(), Value::Object(layout));
     }
+    if has(CheckInclude::Template) {
+        stopped(cancel, "check")?;
+        let found = template::template_json(deck, ids).map_err(|e| ToolError::internal(e.to_string(), "check"))?;
+        data.insert(template::NAME.into(), found);
+    }
     if has(CheckInclude::Validate) {
         let (now, delta) = call.baseline.validation(deck);
         let Value::Object(mut validate) = delta.to_json() else {
@@ -374,6 +380,9 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         .and_then(Value::as_array)
     {
         said.push_str(&format!(", {} text(s) with empty paragraphs", empty.len()));
+    }
+    if let Some(found) = data.get(template::NAME) {
+        said.push_str(&template::said(found));
     }
     said
 }

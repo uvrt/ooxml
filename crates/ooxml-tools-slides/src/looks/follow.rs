@@ -49,7 +49,7 @@ use std::sync::Arc;
 
 const WHERE: &str = "tools-slides:follow";
 /// What PowerPoint rounds a rectangle's corners by where nothing says, 100,000ths of its shorter side.
-const ROUND: i64 = 16_667;
+pub(super) const ROUND: i64 = 16_667;
 
 /// A look changed, made or taken away.
 pub(crate) struct Change<'a> {
@@ -214,7 +214,7 @@ fn preset_of(properties: &Element) -> Option<&str> {
 }
 
 /// Whose default in the template `shape` has.
-fn made_of(shape: &Element) -> Made {
+pub(super) fn made_of(shape: &Element) -> Made {
     let about = child(shape, "nvSpPr").and_then(|about| child(about, "cNvSpPr"));
     if about
         .and_then(|about| attr(about, "txBox"))
@@ -237,7 +237,7 @@ fn made_of(shape: &Element) -> Made {
 }
 
 /// A new shape of its kind, before the template's default.
-fn bare(made: Made) -> Element {
+pub(super) fn bare(made: Made) -> Element {
     let shape = NewShape {
         id: 1,
         name: "",
@@ -252,7 +252,7 @@ fn bare(made: Made) -> Element {
 }
 
 /// How much larger the groups around the shape at `path` show it, across and down.
-fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
+pub(crate) fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
     let groups = (1..path.len()).filter_map(|depth| {
         let frame = child(child(shape_at(root, path.get(..depth)?)?, "grpSpPr")?, "xfrm")?;
         let of = |tag: &str, side: &str| attr(child(frame, tag)?, side)?.parse::<f64>().ok().filter(|n| *n > 0.0);

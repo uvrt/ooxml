@@ -54,7 +54,7 @@ pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fi
 pub use items::{measured_items, text_inks, Item, ItemKind};
 pub use resolve::template::{resolve_template, ResolvedTemplate, TemplateKind};
 pub use resolve::{
-    resolve_shape, resolve_slide, resolve_table, DiagramLook, Element, FillSource, Kind, Layer, OnlyCells, Paint,
-    PartLine, ResolvedSlide, ShapeLook, SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook,
-    TableRowLook,
+    each_styled_cell, own_line, resolve_shape, resolve_slide, resolve_table, DiagramLook, Element, FillSource, Kind,
+    Layer, OnlyCells, Paint, PartLine, ResolvedSlide, ShapeLook, SheetContext, SlideContext, StyleGives,
+    TableBorderLook, TableCellLook, TableLook, TableRowLook,
 };
