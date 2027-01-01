@@ -1,0 +1,1 @@
+- `check` on a deck takes `template` in `include`: what departs from its default table style and its looks.

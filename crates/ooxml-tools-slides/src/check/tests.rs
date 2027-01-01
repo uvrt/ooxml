@@ -447,3 +447,14 @@ fn a_chip_is_not_measured_against_the_card_that_holds_it() {
     let found = check_of(&deck, json!({"doc": "d1", "slides": [1]}));
     assert!(found["data"].get("misaligned").is_none(), "{found}");
 }
+
+#[test]
+fn what_departs_from_the_template_is_told_only_where_asked() {
+    let deck = sample();
+    assert_eq!(check_of(&deck, json!({"doc": "d1"}))["data"].get("template"), None);
+    for name in ["template", "looks"] {
+        let reply = check_of(&deck, json!({"doc": "d1", "include": [name]}));
+        assert_eq!(reply["data"]["template"]["shapes"]["looks"], "none", "{reply}");
+        assert!(reply["summary"].as_str().unwrap().contains("the deck has no looks"));
+    }
+}

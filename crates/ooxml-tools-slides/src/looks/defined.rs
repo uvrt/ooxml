@@ -55,8 +55,8 @@ pub(crate) fn default_for(
     Ok(by_default(working, theme)?.and_then(|look| DeckLook::by_default(&look)))
 }
 
-/// `theme` (an `a:theme`) with the look `words`, kept as `said`, written over the template's default for new shapes, kept
-/// beside it; over what a person set since, where that is another.
+/// `theme` (an `a:theme`) with the look `words`, kept as `said`, written over the template's default
+/// for new shapes, kept beside it; over what a person set since, where that is another.
 ///
 /// # Errors
 /// As [`definition`].

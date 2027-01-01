@@ -16,7 +16,7 @@
     "type": "string"
    },
    "include": {
-    "description": "Default: fit, collisions, validate.",
+    "description": "Default: fit, collisions, validate. template: what departs from its table style and looks.",
     "items": {
      "enum": [
       "fit",
@@ -26,7 +26,8 @@
       "validate",
       "layout",
       "app",
-      "numbers"
+      "numbers",
+      "template"
      ],
      "type": "string"
     },

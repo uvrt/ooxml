@@ -1,0 +1,1 @@
+- The shared `check` definition has `template` among the parts of a deck (`include`).

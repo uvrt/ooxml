@@ -783,7 +783,7 @@ mod restyled;
 mod set_layout;
 mod set_theme;
 pub use set_theme::set_theme;
-mod table_style;
+pub(crate) mod table_style;
 
 #[cfg(test)]
 pub(crate) mod tests;

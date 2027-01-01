@@ -19,7 +19,7 @@ use ooxml_xml::view::{attr, child};
 use ooxml_xml::{Element, Name};
 
 /// What PowerPoint rounds a rectangle's corners by where nothing says, 100,000ths of its shorter side.
-const ROUND: i64 = 16_667;
+pub(in crate::looks) const ROUND: i64 = 16_667;
 
 /// What became of a piece.
 pub(super) enum Step {

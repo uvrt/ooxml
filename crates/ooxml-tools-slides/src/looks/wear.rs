@@ -41,7 +41,7 @@ const WHERE: &str = "tools-slides:wear";
 pub(super) const ROUNDED: &str = "roundRect";
 pub(super) const SQUARE: &str = "rect";
 /// The largest corner: half the shorter side, 100,000ths of it.
-const ROUNDEST: i64 = 50_000;
+pub(super) const ROUNDEST: i64 = 50_000;
 /// The levels of a list style, each of which a paragraph may have.
 pub(super) const LEVELS: [&str; 9] = [
     "lvl1pPr", "lvl2pPr", "lvl3pPr", "lvl4pPr", "lvl5pPr", "lvl6pPr", "lvl7pPr", "lvl8pPr", "lvl9pPr",

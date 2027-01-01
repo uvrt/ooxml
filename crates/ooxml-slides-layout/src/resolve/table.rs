@@ -275,8 +275,52 @@ impl Grid<'_> {
     }
 }
 
+/// What a table's style gives one of its cells, under the cell's own.
+#[derive(Debug)]
+pub struct StyleGives<'s>(CellStyle<'s>);
+
+impl<'s> StyleGives<'s> {
+    /// The fill, where the style states one (one of the theme's, by reference, is not told).
+    #[must_use]
+    pub fn fill(&self) -> Option<&'s Fill> {
+        self.0.fill
+    }
+
+    /// The line on `side`.
+    #[must_use]
+    pub fn edge(&self, side: Side) -> Option<&'s Border> {
+        self.0.edge(side).map(|(border, _)| border)
+    }
+}
+
+/// `each` called with every cell of `table` that is not merged into another, its place, and what
+/// `style`, as PowerPoint draws it, gives it.
+pub fn each_styled_cell(
+    table: &tree::Table,
+    style: &TableStyle,
+    mut each: impl FnMut((usize, usize), &TableCell, &StyleGives<'_>),
+) {
+    let style = unstated_edges_black(style);
+    let grid = Grid {
+        table,
+        rows: table.rows.len(),
+        columns: table.columns.len(),
+    };
+    for (r, row) in table.rows.iter().enumerate() {
+        let own = row
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| !cell.h_merge && !cell.v_merge);
+        for (c, cell) in own {
+            each((r, c), cell, &StyleGives(grid.cell_style(&style, (r, c), cell)));
+        }
+    }
+}
+
 /// `cell`'s own line on `side`.
-fn own_line(cell: &TableCell, side: Side) -> Option<&Outline> {
+#[must_use]
+pub fn own_line(cell: &TableCell, side: Side) -> Option<&Outline> {
     match side {
         Side::Top => cell.border_top.as_ref(),
         Side::Bottom => cell.border_bottom.as_ref(),
