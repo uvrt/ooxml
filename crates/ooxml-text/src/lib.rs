@@ -54,6 +54,6 @@ pub use input::{
 pub use measure::{measure, pieces, MeasureKey, Measured, Measurer};
 pub use ooxml_base::Style;
 pub use pieces::{Piece, PieceKind};
-pub use setting::{letters, whole_eighths, Advances, Setting};
+pub use setting::{kerning_on_line, letters, whole_eighths, widths_on_line, Advances, Setting};
 pub use table::{measure_width, MeasuredFace};
 pub use units::{twips, twips_to_units, Units};

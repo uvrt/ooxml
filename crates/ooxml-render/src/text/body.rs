@@ -8,8 +8,9 @@
 //! Must not: lay text out, or draw the shape the text belongs to.
 
 use super::bullet::{bullet_spans, picture_element};
+use super::highlight::{line_highlights, Highlight};
 use super::ligatures::apart;
-use super::line::{leading, line_highlights, render_line, Highlight, LineContext, Oblique, Segment};
+use super::line::{leading, render_line, LineContext, Oblique, Segment};
 use crate::context::Painter;
 use crate::geometry::{text_area, TextGeometry};
 use crate::rules::DrawingRules;

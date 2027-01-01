@@ -33,10 +33,10 @@ use crate::resolve::{DiagramLook, Element, Kind, Layer};
 use ooxml_colour::transform::hex_channels;
 use ooxml_colour::ResolvedColour;
 use ooxml_drawingml::drawable::Colour;
-use ooxml_drawingml::layout::metrics::setting;
+use ooxml_drawingml::layout::metrics::{setting, size_or};
 use ooxml_drawingml::layout::{vertical, Anchor};
 use ooxml_drawingml::units::px_to_emu;
-use ooxml_text::DrawingMeasure;
+use ooxml_text::{widths_on_line, DrawingMeasure};
 use std::cell::OnceCell;
 
 /// How much of a chart's frame along its edge the chart leaves empty, EMU: five points.
@@ -87,17 +87,16 @@ type Members<'e> = Vec<(&'e Element, Option<Form>)>;
 impl Row<'_> {
     /// How wide the first `bytes` of its text are, px.
     fn width(&self, mut bytes: usize, measure: &dyn DrawingMeasure) -> f64 {
-        let mut width = 0.0;
+        let mut pieces = Vec::new();
         for segment in self.segments {
             let text = segment.text.get(..bytes).unwrap_or(&segment.text);
             bytes -= text.len();
             if let Some(run) = self.runs.get(segment.run) {
-                let size = run.properties.font_size.filter(|size| *size != 0.0);
-                let size = size.unwrap_or(self.column.default_size) * self.column.scale;
-                width += setting(&run.properties, size).width(text, measure);
+                let size = size_or(&run.properties, self.column.default_size) * self.column.scale;
+                pieces.push((setting(&run.properties, size), text));
             }
         }
-        width
+        widths_on_line(pieces, measure).iter().sum()
     }
 
     /// Where its letters are across its frame, px: from end to end, or each piece of a line with gaps in

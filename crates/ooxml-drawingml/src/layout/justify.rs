@@ -30,7 +30,7 @@ use super::metrics::{setting, size_or};
 use super::{Anchor, Dims};
 use crate::drawable::Paragraph;
 use ooxml_text::script::is_cjk;
-use ooxml_text::{DrawSegment, DrawingMeasure, TabStops};
+use ooxml_text::{widths_on_line, DrawSegment, DrawingMeasure, TabStops};
 
 /// Whether paragraphs are justified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,28 +153,30 @@ pub fn spread(
     if line.last && mode != Mode::Distributed {
         return None;
     }
-    let width = |run: usize, text: &str| -> f64 {
-        paragraph.runs.get(run).map_or(0.0, |r| {
-            setting(&r.properties, size_or(&r.properties, sizing.default) * sizing.scale).width(text, m)
-        })
+    let width = |pieces: &[(usize, &str)]| -> f64 {
+        let set = pieces.iter().filter_map(|&(run, text)| {
+            let p = &paragraph.runs.get(run)?.properties;
+            Some((setting(p, size_or(p, sizing.default) * sizing.scale), text))
+        });
+        widths_on_line(set, m).iter().sum()
     };
-    // The line's end, and its text after its last tab (by segment).
-    let mut end = 0.0;
+    // Where its text after its last tab begins, and that text (by segment).
+    let mut from = 0.0;
     let mut after: Vec<(usize, &str)> = Vec::new();
     for segment in line.segments {
         let mut parts = segment.text.split('\t').peekable();
         while let Some(part) = parts.next() {
-            end += width(segment.run, part);
             after.push((segment.run, part));
             if parts.peek().is_some() {
-                end = tabs
+                let end = from + width(&after);
+                from = tabs
                     .and_then(|t| t.next(end, line.first))
-                    .unwrap_or_else(|| end + width(segment.run, "\t"));
+                    .unwrap_or_else(|| end + width(&[(segment.run, "\t")]));
                 after.clear();
             }
         }
     }
-    let slack = line.available - end;
+    let slack = line.available - (from + width(&after));
     if slack <= 1e-9 {
         return None;
     }
@@ -197,7 +199,7 @@ pub fn spread(
                 .map(|(run, r)| {
                     let size = size_or(&r.properties, sizing.default) * sizing.scale;
                     let em = r.properties.set_size(size) * crate::units::PX_PER_PT;
-                    (em / 2.0 - width(run, " ")).max(0.0)
+                    (em / 2.0 - width(&[(run, " ")])).max(0.0)
                 })
                 .fold(f64::INFINITY, f64::min);
             let space = if spaces > 0 { (slack / spaces_f).min(cap) } else { 0.0 };

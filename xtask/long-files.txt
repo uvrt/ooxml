@@ -22,7 +22,7 @@ crates/ooxml-prepare/src/tiff.rs 1051
 crates/ooxml-python-session/src/convert.rs 1340
 crates/ooxml-python-session/src/host.rs 1384
 crates/ooxml-render/src/fill.rs 837
-crates/ooxml-render/src/text/line.rs 1086
+crates/ooxml-render/src/text/line.rs 1021
 crates/ooxml-session-slides/src/arrival.rs 829
 crates/ooxml-session-slides/src/format.rs 1146
 crates/ooxml-session-word/src/word.rs 913

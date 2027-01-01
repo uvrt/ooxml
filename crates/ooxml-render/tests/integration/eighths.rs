@@ -5,7 +5,7 @@
 //! (Word's, a chart's) is drawn as before.
 
 use ooxml_drawingml::drawable::{
-    BodyProperties, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
+    BodyProperties, Colour, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::layout::metrics::setting;
 use ooxml_drawingml::layout::{lay_out, Anchor, LineContent};
@@ -14,6 +14,7 @@ use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{Painter, TableMeasurer, POWERPOINT};
 use ooxml_scene::markup::write_element;
+use ooxml_text::widths_on_line;
 use std::path::PathBuf;
 
 const PX: f64 = 4.0 / 3.0;
@@ -280,4 +281,89 @@ fn other_text_flows_as_before() {
     let markup = svg(&body(TEXT, "l", 28.0, Kern::Always, false));
     assert!(!markup.contains("font-kerning"), "{markup}");
     assert!(markup.contains(r#"<tspan x="0" "#), "{markup}");
+}
+
+/// A line whose runs differ in all that two kerned runs may: each starts at one place for the line's
+/// width, its alignment, its highlight, the line under it and its letters, and the line under it ends
+/// where the next starts (`kerning-edges.json`, as PowerPoint for Windows has it).
+#[test]
+fn a_run_starts_where_it_is_kerned_to_the_one_before() {
+    type Look = fn(&mut RunProperties);
+    let runs: [(&str, Look); 9] = [
+        ("To A", |_| {}),
+        ("VA", |p| p.underline = true),
+        ("WAV", |p| p.highlight = Some(Colour::opaque("#FFFF00"))),
+        ("AT", |p| p.strikethrough = true),
+        ("o AV", |p| p.baseline = 30.0),
+        ("A", |p| p.spacing = 2.0),
+        ("V", |p| p.small = true),
+        ("AV T", |p| {
+            (p.underline, p.highlight) = (true, Some(Colour::opaque("#FFFF00")))
+        }),
+        ("o", |_| {}),
+    ];
+    let measure = measure();
+    for alignment in ["l", "ctr", "r", "dist"] {
+        let mut text = body("", alignment, 28.0, KERNED, false);
+        let plain = text.paragraphs[0].runs.remove(0);
+        for (words, look) in runs {
+            let mut run = plain.clone();
+            run.text = words.into();
+            look(&mut run.properties);
+            text.paragraphs[0].runs.push(run);
+        }
+        let layout = lay_out(&text, &frame(), POWERPOINT.layout(), &measure);
+        let line = &layout.columns[0].lines[0];
+        let set = text.paragraphs[0]
+            .runs
+            .iter()
+            .map(|r| (setting(&r.properties, 28.0), r.text.as_str()));
+        let widths = widths_on_line(set.clone(), &measure);
+        let apart: f64 = set.map(|(set, text)| set.width(text, &measure)).sum();
+        assert!((widths.iter().sum::<f64>() - line.width).abs() < 1e-9, "{alignment}");
+        assert!(
+            line.width < apart - 9.0,
+            "{alignment}: eight pairs, {} of {apart}",
+            line.width
+        );
+
+        let mut at = line.anchor.left(line.x, line.width);
+        let mut starts = vec![at];
+        for (width, (words, _)) in widths.iter().zip(&runs) {
+            at += width + line.spread.map_or(0.0, |s| s.extra(words));
+            starts.push(at);
+        }
+        let markup = svg(&text);
+        let (glyphs, lines) = drawn(&markup);
+        let mut glyph = 0;
+        for (i, (words, _)) in runs.iter().enumerate() {
+            let (drawn, start) = (glyphs[glyph].0, starts[i]);
+            assert!(
+                (drawn - start).abs() < 0.02,
+                "{alignment} {words}: {drawn}, laid out at {start}"
+            );
+            glyph += words.chars().filter(|c| *c != ' ').count();
+        }
+        assert_eq!(glyph, glyphs.len());
+        let near = |x: f64, y: f64| (x - y).abs() < 0.05;
+        for run in [1, 7] {
+            assert!(
+                lines.iter().any(|l| near(l.0, starts[run])) && lines.iter().any(|l| near(l.1, starts[run + 1])),
+                "{alignment}: {lines:?}, {starts:?}"
+            );
+        }
+        let number = |tag: &str, name: &str| -> f64 {
+            let from = tag.find(&format!(" {name}=\"")).unwrap() + name.len() + 3;
+            tag[from..].split('"').next().unwrap().parse().unwrap()
+        };
+        let boxes: Vec<&str> = markup.split("<rect").skip(1).collect();
+        assert_eq!(boxes.len(), 2, "{markup}");
+        for (tag, run) in boxes.iter().zip([2, 7]) {
+            let (x, width) = (number(tag, "x"), number(tag, "width"));
+            assert!(
+                near(x, starts[run]) && near(x + width, starts[run + 1]),
+                "{alignment}: {tag}, {starts:?}"
+            );
+        }
+    }
 }

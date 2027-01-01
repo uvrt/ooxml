@@ -38,7 +38,7 @@ use metrics::{
     line_natural_height, paragraph_descent, paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or,
     spacing_px, stored_autofit, unwrapped_lines, wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, TabStops, WordBreaks};
+use ooxml_text::{widths_on_line, BrokenWord, DrawSegment, DrawingMeasure, TabStops, WordBreaks};
 use std::borrow::Cow;
 
 /// What a text body's autofit does when the file is drawn as it stands.
@@ -348,7 +348,7 @@ pub struct LaidLine {
     pub ascent: f64,
     /// Its advance, px, without a bullet or indent: each segment's text measured whole at
     /// its run's size (the scale applied), boldness, faces and spacing, as ooxml-common's
-    /// `MeasuredLine.width` (kerning within a segment included; the white space wrapping
+    /// `MeasuredLine.width` (kerning within a segment and between two included; the white space wrapping
     /// trims from a line's end left out). 0 for a blank line.
     pub width: f64,
     /// What it holds.
@@ -821,13 +821,14 @@ struct Flow<'m> {
 }
 
 /// A line's advance, px: each segment's text measured whole at its run's size (`size *
-/// scale`, the default where it states none) with its spacing, as ooxml-common's `_segment_width`.
+/// scale`, the default where it states none) with its spacing, and the kerning between two segments
+/// ([`widths_on_line`]).
 fn line_width(paragraph: &Paragraph, segments: &[Segment], sizes: Sizes, m: &dyn DrawingMeasure) -> f64 {
-    segments
-        .iter()
-        .filter_map(|s| Some((s, &paragraph.runs.get(s.run)?.properties)))
-        .map(|(s, p)| setting(p, size_or(p, sizes.default) * sizes.scale).width(&s.text, m))
-        .sum()
+    let pieces = segments.iter().filter_map(|s| {
+        let p = &paragraph.runs.get(s.run)?.properties;
+        Some((setting(p, size_or(p, sizes.default) * sizes.scale), s.text.as_str()))
+    });
+    widths_on_line(pieces, m).iter().sum()
 }
 
 fn segment_properties<'p>(

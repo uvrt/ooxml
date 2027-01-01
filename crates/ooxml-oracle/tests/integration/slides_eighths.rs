@@ -26,7 +26,7 @@ fn set(latin: &str, size: f64, style: Style, kerned: bool) -> Setting<'_> {
             ..Faces::default()
         },
         spacing: 0.0,
-        advances: Advances::Eighths { kerned },
+        advances: Advances::Eighths { kerned, stated: size },
     }
 }
 

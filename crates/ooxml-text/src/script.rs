@@ -159,6 +159,16 @@ fn is_emoji_modifier(ch: char) -> bool {
 /// The zero width joiner.
 pub const ZWJ: char = '\u{200D}';
 
+/// The last of `text`'s [`clusters`], found from its end where that is plain.
+#[must_use]
+pub fn last_cluster(text: &str) -> Option<&str> {
+    let plain = |byte: &u8| matches!(byte, b' '..=b'~');
+    match text.as_bytes() {
+        [.., before, last] if plain(before) && plain(last) => text.get(text.len() - 1..),
+        _ => clusters(text).last(),
+    }
+}
+
 /// `text`'s clusters, in order: an emoji sequence -- a pictographic character (or a keycap's
 /// base) with its variation selectors, skin tones, keycap mark and tags, and the pictographic
 /// characters a zero width joiner joins to it -- or a flag's two regional indicators, is one;

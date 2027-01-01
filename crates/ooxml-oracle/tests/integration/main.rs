@@ -70,6 +70,7 @@ cfg_select! {
         mod slides_repeated_gaps;
         mod slides_room;
         mod slides_row_heights;
+        mod slides_run_edges;
         mod slides_same;
         mod slides_scales;
         mod slides_shared_offsets;
