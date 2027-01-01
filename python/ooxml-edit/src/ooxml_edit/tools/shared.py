@@ -449,7 +449,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "pages": _pages(". Default all"),
           "include": array(string(enum=[
               "fit", "collisions", "facts", "design", "validate", "reflow", "fields", "layout",
-              "app", "numbers", "template"]),
+              "app", "numbers", "template"],
+              aliases={"looks": "template"}),
               "Default: fit, collisions, validate (decks); validate, reflow, fields "
               "(documents).", optional=True),
           "boxes": boolean("Decks: also text boxes that overlap where their text does not. "

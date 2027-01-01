@@ -128,7 +128,7 @@ fn a_shape_is_told_by_the_look_it_is_like_and_what_it_has_instead() {
         shapes[1]["fix"]["items"][0]["line"],
         json!({"color": "#DDE5DF", "width": 0.75})
     );
-    assert!(said(&found).starts_with(", off the template most on slides 1, 2: 0 table(s), 0 cell(s), 4 shape(s)"));
+    assert!(said(&found).starts_with(", off the template most on slides 1, 2: 4 shape(s)"));
 }
 
 #[test]
@@ -172,11 +172,23 @@ fn a_shape_like_no_look_is_told_by_its_first_piece_in_none_and_a_fixed_theme_col
     let colours = deck.design().unwrap().colours;
     let accent = colours.iter().find(|(slot, _)| *slot == "accent2").unwrap();
     let fill = hex(accent.1.trim_start_matches('#'));
-    let found = told(&[CARD], &[shape(2, &format!("{fill}{NO_LINE}"))]);
+    let slide = [shape(2, &format!("{fill}{NO_LINE}"))];
+    let found = told(&[CARD], &slide);
     let shape = &entries(&found, "shapes")[0];
     assert_eq!(shape["has"], format!("fill {}", accent.1.to_uppercase()));
     assert_eq!(shape["fixed"], "accent2");
     assert_eq!(shape.get("like"), None);
+    // a look of that theme colour is the one it is like
+    let found = told(
+        &[CARD, ("panel", "fill accent2")],
+        &slide,
+    );
+    let shape = &entries(&found, "shapes")[0];
+    assert_eq!(
+        (&shape["like"], &shape["not"]),
+        (&json!("panel"), &json!("fill accent2"))
+    );
+    assert_eq!(shape["fix"]["items"][0]["fill"], "accent2");
 }
 
 #[test]
@@ -264,4 +276,16 @@ fn a_reply_keeps_its_size() {
     assert_eq!(entries(&found, "shapes").len(), ENTRIES);
     assert_eq!(found["shapes_left_out"], 8);
     assert!(said(&found).contains("at least"), "{}", said(&found));
+}
+
+#[test]
+fn of_two_looks_it_is_as_like_the_first_in_the_list_is_told() {
+    let slide = [shape(2, &format!("{WHITE}{}", GREY_LINE.replace("DDE5DF", "000000")))];
+    let (one, two) = (
+        ("one", "fill bg1; line #DDE5DF 0.75"),
+        ("two", "fill bg1; line accent1 2"),
+    );
+    for (looks, first) in [([one, two], "one"), ([two, one], "two")] {
+        assert_eq!(entries(&told(&looks, &slide), "shapes")[0]["like"], first);
+    }
 }

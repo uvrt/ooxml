@@ -40,8 +40,8 @@ const DRAWN: [Piece; 3] = [Piece::Fill, Piece::Line, Piece::Shadow];
 const THIN: i64 = 9_525;
 /// 1/60000 degree, as an angle is stated.
 const PER_DEGREE: f64 = 60_000.0;
-/// How far a corner may be off, points: an adjustment is a whole number.
-const CORNER: f64 = 0.25;
+/// How far a corner may be off, points: one is told, and made a look of, in whole points.
+const CORNER: f64 = 0.5;
 
 /// What a new shape of each kind states in one theme: the template's default.
 pub(crate) struct Defaults([Element; 3]);
@@ -342,6 +342,16 @@ impl Held {
         }
     }
 
+    /// Whether its `piece`, a fill or a line, is the theme colour `slot` alone.
+    fn is_coloured(&self, piece: Piece, slot: &str) -> bool {
+        let paint = match piece {
+            Piece::Fill => self.fill.as_ref(),
+            Piece::Line => self.line.paint.as_ref(),
+            _ => None,
+        };
+        paint.is_some_and(|paint| paint.is(&format!("theme {slot}")))
+    }
+
     /// The pieces `has` differs in.
     fn differs(&self, has: &Has<'_>) -> Vec<Piece> {
         let pieces: &[Piece] = match has.is_line() {
@@ -394,7 +404,8 @@ impl Looks {
         look_words::joined(&pieces.iter().map(said).collect::<Vec<_>>())
     }
 
-    pub(crate) fn stands(&self, has: &Has<'_>) -> Stands {
+    /// How `has` stands to them; `slot` is the theme colour a fixed one is today.
+    pub(crate) fn stands<'s>(&self, has: &Has<'_>, slot: impl Fn(&str) -> Option<&'s str>) -> Stands {
         let of_record = |worn: &Worn| {
             let same = |look: &Held| look.name.to_lowercase() == worn.look.to_lowercase();
             self.0.iter().position(same).filter(|_| worn.of != Worn::TEXT)
@@ -413,8 +424,14 @@ impl Looks {
             if differs.is_empty() {
                 return Stands::In;
             }
-            let shared = DRAWN.iter().filter(|piece| look.shares(has, **piece)).count();
-            if differs.len() == 1 && shared > near.as_ref().map_or(0, |(most, _)| *most) {
+            let [piece] = differs.as_slice() else { continue };
+            // (the look's own colour, but fixed, is like it as well)
+            let fixed = has
+                .fixed(*piece)
+                .and_then(&slot)
+                .is_some_and(|slot| look.is_coloured(*piece, slot));
+            let shared = usize::from(fixed) + DRAWN.iter().filter(|piece| look.shares(has, **piece)).count();
+            if shared > near.as_ref().map_or(0, |(most, _)| *most) {
                 near = Some((shared, Stands::But(at, differs)));
             }
         }

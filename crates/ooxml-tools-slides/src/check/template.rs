@@ -246,7 +246,7 @@ impl<'d> Found<'d> {
             }
             return;
         }
-        let stands = self.looks.stands(has);
+        let stands = self.looks.stands(has, |hex| slot_of(&self.colours, hex));
         if stands == Stands::In {
             return;
         }
@@ -479,16 +479,17 @@ pub(super) fn said(found: &Value) -> String {
     if more > 0 {
         named.push_str(&format!(" and {more} more"));
     }
-    let left_out = ["tables", "cells", "shapes"]
-        .iter()
-        .any(|kind| found.get(format!("{kind}_left_out")).is_some());
-    format!(
-        ", off the template most on slides {named}: {}{} table(s), {} cell(s), {} shape(s){no_looks}",
-        if left_out { "at least " } else { "" },
-        count("tables", "count"),
-        count("cells", "cells"),
-        count("shapes", "count"),
-    )
+    let kinds = [("tables", "count"), ("cells", "cells"), ("shapes", "count")];
+    let told = kinds.iter().filter_map(|(kind, counted)| {
+        let least = match found.get(format!("{kind}_left_out")).is_some() {
+            true => "at least ",
+            false => "",
+        };
+        let number = Some(count(kind, counted)).filter(|number| *number > 0)?;
+        Some(format!("{least}{number} {}(s)", kind.trim_end_matches('s')))
+    });
+    let told = told.collect::<Vec<_>>().join(", ");
+    format!(", off the template most on slides {named}: {told}{no_looks}")
 }
 
 #[cfg(test)]
