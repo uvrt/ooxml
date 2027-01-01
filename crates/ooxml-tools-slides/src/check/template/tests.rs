@@ -152,8 +152,12 @@ fn a_line_or_shadow_the_look_does_not_say_is_told_and_a_corner_of_another_size()
         (&shapes[1]["but"], &shapes[1]["not"]),
         (&json!("corner 22"), &json!("corner 6"))
     );
-    // an adjustment is each shape's own: no one call
+    // an adjustment is each shape's own: no one call; above half the side it rounds no more
     assert_eq!(shapes[1].get("fix"), None);
+    let round = r#"<a:gd name="adj" fmla="val 90000"/>"#;
+    let slide = [shape_of(2, "", round, &format!("{WHITE}{GREY_LINE}"))];
+    let found = told(&[("pill", "fill bg1; line #DDE5DF 0.75; corner 36")], &slide);
+    assert_eq!(said(&found), ", nothing off the template");
 }
 
 #[test]
@@ -179,10 +183,7 @@ fn a_shape_like_no_look_is_told_by_its_first_piece_in_none_and_a_fixed_theme_col
     assert_eq!(shape["fixed"], "accent2");
     assert_eq!(shape.get("like"), None);
     // a look of that theme colour is the one it is like
-    let found = told(
-        &[CARD, ("panel", "fill accent2")],
-        &slide,
-    );
+    let found = told(&[CARD, ("panel", "fill accent2")], &slide);
     let shape = &entries(&found, "shapes")[0];
     assert_eq!(
         (&shape["like"], &shape["not"]),

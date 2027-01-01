@@ -1333,8 +1333,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 
 pub mod geometry;
 mod stroke;
-mod table;
-pub use table::{each_styled_cell, own_line, StyleGives};
+pub mod table;
 pub mod template;
 
 #[cfg(test)]

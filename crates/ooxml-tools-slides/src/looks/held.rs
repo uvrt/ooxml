@@ -13,7 +13,7 @@
 
 use super::facts::{shadow_of, shadow_says, Line, Paint, SOLID};
 use super::follow::{bare, made_of, ROUND};
-use super::wear::{corner_of, fill, outline, shadow, ROUNDED, SQUARE};
+use super::wear::{corner_of, fill, outline, shadow, ROUNDED, ROUNDEST, SQUARE};
 use super::words::{colour_words, LookWords, Piece, Said};
 use crate::args::Dash;
 use crate::shapes::glued::drawingml_like;
@@ -208,9 +208,9 @@ impl<'a> Has<'a> {
     }
 
     fn corner_points(&self) -> Option<f64> {
-        #[allow(clippy::cast_precision_loss, reason = "an adjustment is at most 100,000")]
+        #[allow(clippy::cast_precision_loss, reason = "it is at most 50,000")]
         self.corner
-            .map(|(adjustment, side)| side * adjustment as f64 / 100_000.0)
+            .map(|(adjustment, side)| side * adjustment.clamp(0, ROUNDEST) as f64 / 100_000.0)
     }
 
     /// All of it in the words of a look, where a look can say it.
