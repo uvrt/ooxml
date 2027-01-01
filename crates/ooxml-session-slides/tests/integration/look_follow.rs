@@ -180,7 +180,11 @@ fn a_shape_follows_piece_by_piece_but_for_its_own() {
     assert_eq!(d.xml(&bare), untouched);
     // what is its own stays so, also where the look comes to say the same and goes on
     d.look("card", "fill accent3");
-    d.look("card", "fill accent5");
+    let reply = d.look("card", "fill accent5");
+    assert_eq!(
+        reply["summary"],
+        json!("Changed the look 'card'; 4 shapes followed on 2 slides")
+    );
     has(&d.xml(&recoloured), &[&solid("accent3")]);
     has(&d.xml(&plain), &[&solid("accent5")]);
     // one undo step each

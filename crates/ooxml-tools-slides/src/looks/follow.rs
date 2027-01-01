@@ -123,15 +123,13 @@ pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Re
                 scale: scale(tree.root(), &one.path),
             };
             let came = working.change_shape(&host.part, &one.local, |shape| {
-                let (after, kept) = followed(shape, &worn, (&change.was, is), &under)?;
-                let moved = after != *shape;
-                Some((after, (moved, kept)))
+                followed(shape, &worn, (&change.was, is), &under)
             })?;
             match came {
                 None => reach.unread += 1,
-                Some((moved, kept)) => {
-                    reach.shapes += usize::from(moved);
-                    if kept {
+                Some(came) => {
+                    reach.shapes += usize::from(came.followed);
+                    if came.kept {
                         reach.kept.push(host.address(&one.local));
                     }
                 }
@@ -281,14 +279,21 @@ enum Step {
     NotHere,
 }
 
-/// `shape`, whose look said `was` and now `is`, following it, its record written anew; and whether it
-/// keeps something of its own where the look changed. `None` where its record is not read here.
+/// What became of a shape: whether a piece followed, and whether it keeps one of its own where the look
+/// changed.
+#[derive(Debug, Clone, Copy, Default)]
+struct Came {
+    followed: bool,
+    kept: bool,
+}
+
+/// `shape`, whose look said `was` and now `is`, following it, its record written anew. `None` where its record is not read here.
 fn followed(
     shape: &Element,
     worn: &Worn,
     (was, is): (&LookWords, &LookWords),
     under: &Under<'_>,
-) -> Option<(Element, bool)> {
+) -> Option<(Element, Came)> {
     let gave = match worn.gave.trim() {
         "" => LookWords::default(),
         words => LookWords::kept(words)?,
@@ -310,13 +315,14 @@ fn followed(
         under,
     };
     if following.pasted(shape) {
-        return Some((shape.clone(), pieces.iter().any(told)));
+        let kept = pieces.iter().any(told);
+        return Some((shape.clone(), Came { followed: false, kept }));
     }
     let mut out = Owned::open(shape);
-    let (mut next, mut kept, mut corner) = (gave.clone(), false, worn.corner);
+    let (mut next, mut came, mut corner) = (gave.clone(), Came::default(), worn.corner);
     for piece in pieces {
         if own.contains(piece) {
-            kept |= told(piece);
+            came.kept |= told(piece);
             continue;
         }
         if gave.said(*piece) == is.said(*piece) {
@@ -330,11 +336,14 @@ fn followed(
             _ => following.text(child(shape, "txBody"), &mut out),
         };
         match step {
-            Step::Followed => next.take_from(is, *piece),
+            Step::Followed => {
+                next.take_from(is, *piece);
+                came.followed = true;
+            }
             Step::Own => {
                 next.take_out(*piece);
                 own.push(*piece);
-                kept = true;
+                came.kept = true;
             }
             Step::NotHere => {}
         }
@@ -353,8 +362,8 @@ fn followed(
     };
     let after = out.close();
     match record == *worn {
-        true => Some((after, kept)),
-        false => Some((with_worn(&after, Some(&record))?, kept)),
+        true => Some((after, came)),
+        false => Some((with_worn(&after, Some(&record))?, came)),
     }
 }
 
