@@ -1295,7 +1295,8 @@ fn rect() -> Geometry {
     }
 }
 
-fn info_of(node: &Node) -> Option<&NodeInfo> {
+/// A member's name, id and the like.
+pub(crate) fn info_of(node: &Node) -> Option<&NodeInfo> {
     Some(match node {
         Node::Shape(s) => &s.info,
         Node::Connector(c) => &c.info,

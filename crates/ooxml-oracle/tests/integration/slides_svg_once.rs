@@ -210,7 +210,8 @@ fn a_second_fault_is_never_left_out() {
         "{reply:#}"
     );
     // rows of a stated height do not move for a larger card, nor does a child with a place of its own
-    tells(&grid("grid-template-rows:60px 60px"), &["c0"], &[], &["text long t2"]);
+    let fixed = grid("grid-template-rows:60px 60px");
+    tells(&fixed, &["c0"], &[], &["text long rect", "text long t2"]);
     let own = grid("").replace(
         "<g id='c1'",
         "<text id='own' x='10' y='100' font-size='12'>Draft of today</text><g id='c1'",
@@ -253,7 +254,8 @@ fn a_check_after_it_tells_the_pair() {
     );
     assert_eq!(next["checks"]["collisions"], json!(found), "{next:#}");
     let (s, _) = made(&grid(""));
-    assert_eq!(checked(&s).len(), 2, "{:?}", checked(&s));
+    // (past its card, under the next one, and over the text of that)
+    assert_eq!(checked(&s).len(), 3, "{:?}", checked(&s));
     // a batch's checks are of the deck after all its ops
     let (s, _) = made("<rect x='600' y='400' width='40' height='40' fill='#EEF2F7'/>");
     let svg = crate::slides_add_svg::svg(&low());

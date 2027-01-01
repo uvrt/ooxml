@@ -229,7 +229,7 @@ fn a_long_answer_comes_in_pages_that_fit_the_reply() {
     // (the points are 5 to 28) half of them filled on one copy, the others on the next: each is old on ten
     let copies: Vec<String> = (0..20).map(|_| copy_of(&s, "s:259")).collect();
     for (k, copy) in copies.iter().enumerate() {
-        let own = |n: &usize| (n + k) % 2 == 0;
+        let own = |n: &usize| (n + k).is_multiple_of(2);
         let item = |n| json!({"target": format!("{}.{n}", &copy[2..]), "text": format!("Depot {k} on point {n}")});
         let items: Vec<Value> = (5..29).filter(own).map(item).collect();
         ok(&s, "ppt_set_text", json!({"items": items}));

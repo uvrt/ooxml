@@ -51,9 +51,9 @@ fn many_forms_and_texts_are_held_against_each_other_only_where_they_meet() {
         shapes += &shape(id + 102, "rect", [x + 5, y + 18, 40, 14], "<a:noFill/>", "Step names");
     }
     let deck = deck("", &shapes);
-    let (told, looked) = report_of(&deck, |_, slide, sheet, texts, tables| {
+    let (told, looked) = report_of(&deck, |fitting, slide, sheet, texts, tables| {
         let items = items_of(slide, sheet, texts, tables);
-        let forms = Forms::new(slide, sheet, &items, texts);
+        let forms = Forms::new(fitting, slide, sheet, &items, texts);
         let told: usize = (0..items.len()).map(|at| forms.through(at).len()).sum();
         (told, forms.looked.get())
     });

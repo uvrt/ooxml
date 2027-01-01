@@ -362,7 +362,7 @@ fn a_letter_or_an_emoji_is_never_counted_in_part() {
         properties: BodyProperties::default(),
     };
     let told = facts(&text(&word), (150.0, 40.0), &measure).room.unwrap().unwrap();
-    assert!(told.characters > 0 && told.characters % 5 == 0, "{told:?}");
+    assert!(told.characters > 0 && told.characters.is_multiple_of(5), "{told:?}");
 }
 
 #[test]
