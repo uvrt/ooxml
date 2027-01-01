@@ -10,6 +10,7 @@ use super::pattern::Pattern;
 use super::{listed, Shape, TilesEdit, GROUPS_LISTED, WHERE};
 use crate::args::TilesGrid;
 use crate::edit::Working;
+use crate::looks::wear::DeckLook;
 use crate::place::host_at;
 use crate::read::describe::slide_content_area;
 use crate::read::sheet::{box_pt, pt, Frame};
@@ -40,7 +41,12 @@ pub(super) fn made(
     let slide = working.deck().slides().iter().find(|s| s.part == host.part).cloned();
     let slide = slide.ok_or_else(|| not_a_slide(&host.sheet))?;
     working.reads_design(&host.part);
-    let pattern = Pattern::of(working, &host, like, &edit.language)?;
+    let look = edit.args.look.as_deref().filter(|name| !name.trim().is_empty());
+    let look = look
+        .map(|name| DeckLook::named(working, name, "look"))
+        .transpose()?
+        .flatten();
+    let mut pattern = Pattern::of(working, &host, (like, look.as_ref()), &edit.language)?;
     let area = match &given.box_ {
         Some(b) => (emu(b.x), emu(b.y), emu(b.w), emu(b.h)),
         None => slide_content_area(working.deck(), &slide).map_err(|e| ToolError::internal(e.to_string(), WHERE))?,
@@ -48,6 +54,12 @@ pub(super) fn made(
     let grid = Grid::of(area, given, &edit.groups.0, edit.groups.1.len())?;
     let ids = working.new_shape_ids(&host.key, &host.part, edit.texts.len())?;
     let tree = working.tree(&host.part)?;
+    let mut warnings = Vec::new();
+    if let (Some(look), Some(id)) = (&look, ids.first()) {
+        // (the tiles are one size: they have the corner of the first)
+        pattern.wear(working, &host, (look, *id, grid.tile), &mut warnings)?;
+        working.put(&host.part, tree.clone());
+    }
     let tiles = ids
         .iter()
         .zip(&edit.texts)
@@ -73,7 +85,8 @@ pub(super) fn made(
             address: host.address(&id.to_string()),
         })
         .collect();
-    let (fits, mut warnings) = edit.fits(working, &shapes)?;
+    let (fits, unknown) = edit.fits(working, &shapes)?;
+    warnings.extend(unknown);
     refuse_unfit(edit, working, given, &grid, &shapes, &fits)?;
     edit.keep_values(working, &shapes)?;
     if let Some(like) = like {

@@ -21,6 +21,7 @@ use crate::shapes::{change_shape, emu, outlined};
 use crate::text::Found;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{set_adjustments, set_preset, Dash, Fill, Gradient, Outline, OutlineColour, Rings};
+use ooxml_drawingml::svg_design::{Dress, DressText};
 use ooxml_drawingml::text_format::{colour_element, py_round};
 use ooxml_drawingml::transform::rotation_of;
 use ooxml_schema::orders::local::{PARAGRAPH_PROPERTIES, RUN_PROPERTIES};
@@ -73,6 +74,19 @@ pub(crate) struct Wearer<'a> {
     pub line: bool,
     /// What the call states of it.
     pub own: &'a [Piece],
+    /// What it is.
+    pub of: Wears,
+}
+
+/// What a shape that is given a look is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wears {
+    /// A shape of its own, which what the call states is written on afterwards.
+    Shape,
+    /// A shape of a drawing, which has what the drawing states already.
+    Drawn,
+    /// A text of a drawing: it has the look's text alone.
+    Text,
 }
 
 impl DeckLook {
@@ -122,6 +136,39 @@ impl DeckLook {
         }))
     }
 
+    /// It as a drawing needs it.
+    pub(crate) fn dress(&self) -> Dress {
+        let first = |said: &Said<Colours>| match said {
+            Said::None => Some("none".to_owned()),
+            Said::Is(colours) => colours.stops.first().map(|(colour, _)| colour_words(colour)),
+        };
+        let line = match &self.words.line {
+            Some(Said::Is(line)) => line.clone(),
+            _ => LineWords::default(),
+        };
+        Dress {
+            name: self.name.clone(),
+            fill: self.words.fill.as_ref().and_then(first),
+            line: match &self.words.line {
+                Some(Said::None) => Some("none".to_owned()),
+                // (one it gives no colour is the text's)
+                Some(Said::Is(_)) => Some(
+                    line.colour
+                        .map_or_else(|| "tx1".to_owned(), |c| first(&Said::Is(c)).unwrap_or_default()),
+                ),
+                None => None,
+            },
+            width: line.width,
+            dash: line.dash,
+            text: self.words.text.as_ref().map(|text| DressText {
+                colour: text.colour.as_ref().map(colour_words),
+                size: text.size,
+                bold: text.bold,
+                italic: text.italic,
+            }),
+        }
+    }
+
     /// What it says of a run's text, as a run's properties name it: the template's default gives none
     /// of these on the runs, which would hide it.
     pub(crate) fn of_runs(&self) -> Vec<&'static str> {
@@ -163,9 +210,14 @@ impl DeckLook {
                 ));
             }
         }
+        if wearer.of == Wears::Text {
+            for piece in [Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow] {
+                gives.take_out(piece);
+            }
+        }
         for piece in wearer.own {
             // (a line the call says in part has the rest of the look's under it)
-            if *piece != Piece::Line {
+            if *piece != Piece::Line || wearer.of == Wears::Drawn {
                 gives.take_out(*piece);
             }
         }
@@ -180,6 +232,10 @@ impl DeckLook {
             round = gives.corner.is_some() && preset_of(shape.child("spPr")?).as_deref() == Some(ROUNDED);
             if let Some(line) = &gives.line {
                 outlined(shape.child("spPr")?, a, &outline(line));
+                // (the width SVG has where nothing says one is not the look's)
+                if wearer.of == Wears::Drawn && matches!(line, Said::Is(line) if line.width.is_none()) {
+                    shape.child("spPr")?.child("ln")?.remove_attr("w");
+                }
             }
             if let Some(text) = &gives.text {
                 listed(shape.child("txBody")?, a, text);
@@ -202,6 +258,12 @@ impl DeckLook {
             own: own.join(" "),
             corner: corner.flatten(),
             round,
+            of: match wearer.of {
+                Wears::Shape => "",
+                Wears::Drawn => Worn::DRAWN,
+                Wears::Text => Worn::TEXT,
+            }
+            .to_owned(),
         };
         working.change_shape(part.0, part.1, |shape| Some((with_worn(shape, Some(&record))?, ())))?;
         Ok(())

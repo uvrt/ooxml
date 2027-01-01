@@ -11,6 +11,7 @@ mod solve;
 mod style;
 
 use super::affine::Affine;
+use super::looks::Boxed;
 use super::picture::is_image;
 use super::style::{Document, Node};
 use super::used::{Objects, Sizing};
@@ -647,8 +648,9 @@ impl Reader<'_, '_> {
         let fill = node
             .get("background-color")
             .or(node.get("background"))
-            .unwrap_or("none")
-            .to_owned();
+            .map(str::to_owned)
+            .or_else(|| own.boxed.as_ref().and_then(Boxed::filling))
+            .unwrap_or_else(|| "none".to_owned());
         if border.is_none() && matches!(fill.as_str(), "none" | "transparent") {
             return Vec::new();
         }

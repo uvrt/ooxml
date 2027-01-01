@@ -14,7 +14,7 @@ use crate::args::{AddShape, AddShapeItem};
 use crate::call::DeckCall;
 use crate::checks::broken_json;
 use crate::edit::Working;
-use crate::looks::wear::{DeckLook, Wearer};
+use crate::looks::wear::{DeckLook, Wearer, Wears};
 use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
 use crate::shapes::emu;
@@ -232,6 +232,7 @@ fn preset_shape(
             size: (frame.cx, frame.cy),
             line: form.made() == Made::Line,
             own: &[],
+            of: Wears::Shape,
         };
         look.worn(working, &wearer, ("", &mut Vec::new()))?;
     }

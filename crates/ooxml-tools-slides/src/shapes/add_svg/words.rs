@@ -9,11 +9,12 @@
 //! Must not: lay text out itself (`ooxml_slides_layout` does).
 
 use super::super::emu;
+use super::looks::over;
 use super::paint::Unnamed;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
-use ooxml_drawingml::svg_design::{Alt, Form, Measured, Place, Shape, TextBlock};
+use ooxml_drawingml::svg_design::{Alt, Dress, Form, Measured, Place, RunLook, Shape, TextBlock};
 use ooxml_drawingml::text_format::{FrameFormat, ParagraphFormat, RunFormat};
 use ooxml_slides::new_shapes::{text_box, Autofit, NewShape};
 use ooxml_slides_layout::fit::TextFit;
@@ -86,6 +87,12 @@ impl Words {
         }
     }
 
+    /// The look its text has, where some of that is the look's.
+    pub(super) fn look(&self) -> Option<&RunLook> {
+        let mut looks = self.block.lines.iter().flatten().filter_map(|run| run.look.as_ref());
+        looks.find(|look| look.size || look.bold || look.italic || look.colour)
+    }
+
     /// The largest size in it, points.
     pub(super) fn size(&self) -> f64 {
         self.block.lines.iter().flatten().map(|r| r.size).fold(1.0, f64::max)
@@ -124,28 +131,39 @@ impl Words {
         [left, top, left + width, top + height]
     }
 
-    /// `shape` with these lines in it, a run that names no face in `unnamed`.
+    /// `shape` with these lines in it, a run that names no face in `unnamed`; what a run has from the
+    /// look of the shape (`worn`) left to that, and what it has against it said.
     fn within(
         &self,
         shape: &Element,
-        unnamed: Option<&String>,
+        (unnamed, worn): (Option<&String>, Option<&Dress>),
         align: &'static str,
         frame: &FrameFormat,
     ) -> Option<Element> {
         let mut lines = Vec::new();
+        let text = worn.and_then(|dress| dress.text.as_ref());
         for line in &self.block.lines {
             let mut runs = Vec::new();
             for run in line {
+                let same = |look: &&RunLook| worn.is_some_and(|dress| dress.name == look.dress.name);
+                let look = run.look.as_ref().filter(same);
+                let stated = |on: bool, looks: Option<bool>, of_look: bool| match looks {
+                    Some(_) => (!of_look).then_some(on),
+                    None => on.then_some(true),
+                };
                 let format = RunFormat {
-                    bold: run.bold.then_some(true),
-                    italic: run.italic.then_some(true),
+                    bold: stated(run.bold, text.and_then(|t| t.bold), look.is_some_and(|l| l.bold)),
+                    italic: stated(run.italic, text.and_then(|t| t.italic), look.is_some_and(|l| l.italic)),
                     underline: run.underline.then_some(true),
                     strike: run.strike.then_some(true),
-                    size: Some(run.size),
+                    size: Some(run.size).filter(|_| !look.is_some_and(|l| l.size)),
                     // (none is what the shape's text has anyway)
                     spacing: run.spacing.filter(|s| *s != 0.0),
                     font: run.families.first().or(unnamed).cloned(),
-                    colour: Some(super::paint::spec(&run.colour).ok()?),
+                    colour: match look.is_some_and(|l| l.colour) {
+                        true => None,
+                        false => Some(super::paint::spec(&run.colour).ok()?),
+                    },
                     ..RunFormat::default()
                 };
                 runs.push((run.text.clone(), format));
@@ -161,7 +179,7 @@ impl Words {
     }
 
     /// The text box of these lines.
-    pub(super) fn text_box(&self, node: &Node, language: &str) -> Option<Element> {
+    pub(super) fn text_box(&self, node: &Node, language: &str, worn: Option<&Dress>) -> Option<Element> {
         let shape = NewShape {
             id: node.id,
             name: &node.name,
@@ -180,12 +198,12 @@ impl Words {
             _ => "l",
         };
         let made = text_box(&shape, Autofit::None);
-        self.within(&made, self.unnamed.text_box.as_ref(), align, &frame)
+        self.within(&made, (self.unnamed.text_box.as_ref(), worn), align, &frame)
     }
 
     /// The element of `shape` with these lines in its middle; its insets PowerPoint's own, less
     /// where the text needs the room -- or what leaves it the width it has of its own.
-    pub(super) fn inside(&self, element: &Element, shape: &Shape) -> Option<Element> {
+    pub(super) fn inside(&self, element: &Element, shape: &Shape, worn: Option<&Dress>) -> Option<Element> {
         let (across, down) = room(shape);
         let inset = |room: f64, text: f64, own: f64| emu(((room - text) / 2.0 - 0.5).clamp(0.0, own));
         let side = match self.block.width {
@@ -199,7 +217,7 @@ impl Words {
             wrap: Some(true),
             ..FrameFormat::default()
         };
-        self.within(element, self.unnamed.shape.as_ref(), "ctr", &frame)
+        self.within(element, (self.unnamed.shape.as_ref(), worn), "ctr", &frame)
     }
 }
 
@@ -249,6 +267,9 @@ pub(super) fn settled(
         return Ok((nodes, Stayed::new()));
     }
     measured(working, &mut nodes, trial)?;
+    if over(&mut nodes) {
+        measured(working, &mut nodes, trial)?;
+    }
     if apart {
         return Ok((nodes, Stayed::new()));
     }
@@ -279,8 +300,9 @@ pub(super) fn settled(
 
 /// Lays the texts of `nodes` out as they are, their lines as far apart as the SVG says.
 fn measured(working: &mut Working, nodes: &mut [Node], trial: Trial<'_>) -> Result<(), ToolError> {
-    let laid = trial(working, nodes)?;
     let mut spaced = false;
+    each_text(nodes, &mut |_, words| words.spacing = None);
+    let laid = trial(working, nodes)?;
     each_text(nodes, &mut |id, words| {
         words.laid = laid.get(&id).cloned().unwrap_or_default();
         if let (Some(pitch), Some(natural)) = (words.block.pitch, words.laid.lines.get(1)) {
@@ -338,7 +360,7 @@ fn same(before: &Words, after: &Laid) -> bool {
     after.lines.len() == before.laid.lines.len() && (after.baseline - before.block.at.1).abs() <= leeway(before)
 }
 
-fn each_text(nodes: &mut [Node], change: &mut dyn FnMut(u64, &mut Words)) {
+pub(super) fn each_text(nodes: &mut [Node], change: &mut dyn FnMut(u64, &mut Words)) {
     for node in nodes {
         match &mut node.kind {
             Kind::Text(words) => change(node.id, words),

@@ -10,6 +10,8 @@
 //! - a text's colour is chosen for the fill behind it: a shape that keeps a fill of its own keeps its
 //!   text's colour too;
 //! - a shape pasted with its source's formatting follows nothing ([`pasted`]);
+//! - a text of a drawing follows its look's text alone, a shape of one has SVG's black and no line where
+//!   nothing said them;
 //! - a record that is not read here (a later version's) leaves its shape alone.
 //!
 //! A look taken away leaves each shape its formatting and takes its record.
@@ -302,9 +304,11 @@ fn followed(
         words => LookWords::kept(words)?,
     };
     let mut own: Vec<Piece> = worn.own.split_whitespace().map(Piece::named).collect::<Option<_>>()?;
-    let pieces: &[Piece] = match under.made {
-        Made::Line => &[Piece::Line, Piece::Shadow],
-        _ => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
+    let pieces: &[Piece] = match (worn.of.as_str(), under.made) {
+        (Worn::TEXT, _) => &[Piece::Text],
+        ("" | Worn::DRAWN, Made::Line) => &[Piece::Line, Piece::Shadow],
+        ("" | Worn::DRAWN, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
+        _ => return None,
     };
     let told = |piece: &Piece| was.said(*piece) != is.said(*piece);
     let properties = child(shape, "spPr")?;
@@ -317,13 +321,16 @@ fn followed(
         gave: &gave,
         is,
         under,
+        drawn: worn.of == Worn::DRAWN,
     };
     if following.pasted(shape) {
         let kept = pieces.iter().any(told);
         return Some((shape.clone(), Came { followed: false, kept }));
     }
     let (mut out, mut came) = (Owned::open(shape), Came::default());
-    if under.made != Made::Line && (own.contains(&Piece::Fill) || !following.has_its_fill()) {
+    // (what is behind a text of a drawing is another shape's)
+    let behind = worn.of == Worn::TEXT || following.has_its_fill();
+    if under.made != Made::Line && (own.contains(&Piece::Fill) || !behind) {
         wants = LookWords {
             text: with_colour_of(is.text.as_ref(), gave.text.as_ref()),
             ..is.clone()
@@ -371,6 +378,7 @@ fn followed(
             (None, Some(_)) => preset_of(properties) == Some(ROUNDED),
             _ => worn.round,
         },
+        of: worn.of.clone(),
     };
     let after = out.close();
     match record == *worn {
@@ -401,6 +409,8 @@ struct Following<'a> {
     gave: &'a LookWords,
     is: &'a LookWords,
     under: &'a Under<'a>,
+    /// Whether it was drawn as SVG, which has no line and a black fill where nothing says one.
+    drawn: bool,
 }
 
 impl Following<'_> {
@@ -472,8 +482,15 @@ impl Following<'_> {
         let now = Paint::filling(self.shape);
         match &self.gave.fill {
             Some(gave) => now == Paint::filling(&self.stating(|p| set_fill(p, self.a, &fill(gave)))),
-            None => now.is_none() || now == Paint::filling(self.base),
+            None => now.is_none() || now == Paint::filling(self.base) || self.drawn && Self::as_svg(now.as_ref()),
         }
+    }
+
+    /// Whether `fill` is what an SVG has where nothing says one: black, which is the text's colour where
+    /// that is black, and none behind a group.
+    fn as_svg(fill: Option<&Paint>) -> bool {
+        let black = |fill: &Paint| ["#000000", "theme tx1"].iter().any(|c| fill.is(c));
+        fill.is_some_and(|fill| fill.way == "none" || black(fill))
     }
 
     fn fill(&self, out: &mut Owned) -> Step {
@@ -519,8 +536,9 @@ impl Following<'_> {
             now.width == gave.width,
             dashed(&now.dash) == dashed(&gave.dash),
         ];
+        let hidden = now.paint.as_ref().is_some_and(|paint| paint.way == "none");
         let free = [
-            now.paint.is_none() || painted(&now.paint, &base.paint),
+            now.paint.is_none() || painted(&now.paint, &base.paint) || self.drawn && hidden,
             now.width.is_none() || now.width == base.width,
             now.dash.is_none() || dashed(&now.dash) == dashed(&base.dash),
         ];

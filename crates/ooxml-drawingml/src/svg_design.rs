@@ -5,7 +5,7 @@
 //! ([`text`]), an `image` a picture ([`picture`]), a `g` with an id a group; with the fill, outline
 //! and shadow each has ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
 //! ([`Alt`]); a `use` of a shape the slide has already its new place ([`used`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
-//! attribute or property nothing reads too ([`unread`]). A text's references to values are put in
+//! attribute or property nothing reads too ([`unread`]); an element's `look`, one of the deck's ([`looks`]). A text's references to values are put in
 //! as it is read ([`Values`]).
 //!
 //! The SVG is untrusted: limits on elements, depth and shapes, `use` counted as often as it is
@@ -18,6 +18,8 @@ mod affine;
 mod dash;
 mod flow;
 mod geometry;
+mod given;
+mod looks;
 mod paint;
 mod picture;
 mod style;
@@ -34,6 +36,9 @@ use flow::{Groups, Spot};
 pub use flow::{Measure, Measured, Overflow, Part, Place};
 use geometry::taken;
 pub use geometry::turned_box;
+pub use given::{Given, Theme};
+use looks::{Boxed, Dressings};
+pub use looks::{Dress, DressText, Looks, Own, RunLook, Worn};
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
 pub use picture::{addresses, Images, Known, Picture};
@@ -147,6 +152,8 @@ pub struct Shape {
     pub shadow: Option<Shadow>,
     /// Over how many points its edge fades, inside its outline.
     pub soft_edge: Option<f64>,
+    /// The look it has; its paint is that look's but for what is its own.
+    pub worn: Option<Worn>,
 }
 
 /// A shape's geometry, in points.
@@ -272,6 +279,8 @@ pub struct TextBlock {
     pub width: Option<f64>,
     /// Its turn, degrees clockwise.
     pub degrees: f64,
+    /// How far below where the SVG puts it the first baseline is, times the first line's size.
+    pub hang: f64,
 }
 
 /// Text in one format.
@@ -297,6 +306,10 @@ pub struct Run {
     pub colour: Colour,
     /// The values put in it.
     pub values: Vec<Span>,
+    /// Whether something says its size, and whether it is bold, and italic.
+    pub stated: [bool; 3],
+    /// The look it has its format from, or part of it.
+    pub look: Option<RunLook>,
 }
 
 /// What of an element was not made, or not exactly.
@@ -311,9 +324,6 @@ pub struct Note {
     /// Whether it is missing from what was made; else it is there, not exactly.
     pub missing: bool,
 }
-
-/// What a theme colour looks like: the colour a specification (`accent1 lumMod=75%`) comes to.
-pub type Theme<'t> = &'t dyn Fn(&str) -> Option<[u8; 3]>;
 
 /// The theme colour `name` is, by the name a file gives it.
 fn theme_name(name: &str) -> Option<&'static str> {
@@ -338,6 +348,10 @@ struct Around {
     spot: Option<Spot>,
     /// What holds it has no place yet: the slide's edge bounds nothing in it.
     loose: bool,
+    /// The look the element itself has.
+    boxed: Option<Boxed>,
+    /// The look the texts in it have.
+    words: Option<RunLook>,
 }
 
 impl Around {
@@ -406,6 +420,7 @@ struct Reader<'a, 't> {
     counts: HashMap<String, usize>,
     groups: Groups,
     objects: Objects<'t>,
+    dressings: Dressings,
     /// The shapes of the slide placed so far.
     moved: Vec<Moved>,
     /// Where the slide's box for the drawing ends.
@@ -420,20 +435,16 @@ struct Reader<'a, 't> {
 pub fn read(
     root: &Element,
     area: (f64, f64, f64, f64),
-    theme: Theme<'_>,
+    given: Given<'_>,
     measure: Measure<'_>,
-    images: Images<'_>,
-    values: Values<'_>,
-    objects: Objects<'_>,
 ) -> Result<Design, SvgError> {
     let document = Document::read(root, MAX_ELEMENTS)?;
-    values::in_attributes(&document, values)?;
-    let given = (theme, images, values, objects);
+    values::in_attributes(&document, given.values)?;
     if !flow::any(&document) {
         return Ok(read_once(root, area, given, document, Groups::default())?.0);
     }
     let (_, document, groups) = read_once(root, area, given, document, Groups::default())?;
-    let groups = groups.solved(measure, objects);
+    let groups = groups.solved(measure, given.objects);
     let groups = groups.ok_or_else(|| SvgError("the text of the SVG cannot be laid out".to_owned()))?;
     Ok(read_once(root, area, given, document, groups)?.0)
 }
@@ -441,7 +452,7 @@ pub fn read(
 fn read_once<'a>(
     root: &'a Element,
     area: (f64, f64, f64, f64),
-    (theme, images, values, objects): (Theme<'_>, Images<'_>, Values<'_>, Objects<'_>),
+    given: Given<'_>,
     document: Document<'a>,
     groups: Groups,
 ) -> Result<(Design, Document<'a>, Groups), SvgError> {
@@ -454,10 +465,11 @@ fn read_once<'a>(
         ));
     };
     let mut reader = Reader {
+        dressings: Dressings::of(&document, given.looks)?,
         document,
-        theme,
-        images,
-        values,
+        theme: given.theme,
+        images: given.images,
+        values: given.values,
         notes: Vec::new(),
         noted: HashSet::new(),
         unread: HashMap::new(),
@@ -467,7 +479,7 @@ fn read_once<'a>(
         made: 0,
         counts: HashMap::new(),
         groups,
-        objects,
+        objects: given.objects,
         moved: Vec::new(),
         edge: (x + w, y + h),
     };
@@ -481,6 +493,8 @@ fn read_once<'a>(
         copied: false,
         spot: None,
         loose: false,
+        boxed: None,
+        words: None,
     };
     let around = reader.within(0, &around);
     let label = reader.label(0);
@@ -586,6 +600,7 @@ impl<'a> Reader<'a, '_> {
             own.matrix = own.matrix.after(&turn);
         }
         own.depth += 1;
+        own.wears(at, node, &self.dressings);
         own
     }
 
@@ -637,6 +652,9 @@ impl<'a> Reader<'a, '_> {
         let noted = self.notes.len();
         if DRAWN.split(' ').any(|t| t == tag) {
             self.unread(at, &label);
+        }
+        if let Some(what) = self.dressings.note(at) {
+            self.note(&label, what, false);
         }
         let alt = self.alt(at);
         let hidden = matches!(own.get("visibility"), Some("hidden" | "collapse")) || own.opacity <= 0.0;

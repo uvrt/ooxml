@@ -1,7 +1,7 @@
 //! Owns: `ppt_tiles` (new since 0.1, decision tiles-from-rows-2026-12-23): one shape per row
 //! of a dataset or a table, new in equal cells of a grid ([`grid`]) or each a shape the call
 //! names (`targets`, [`targets`]), its text from its row's columns ([`template`]) in the
-//! format of a shape it is made like, or its own ([`pattern`]), every value kept on its shape
+//! format of a shape it is made like, in one of the deck's looks, or its own ([`pattern`]), every value kept on its shape
 //! with where it came from, as a value written by reference is. What both share: the rows'
 //! texts, worked out before the edit; each shape's fit, and which do not fit; the reply. Where
 //! no shape's text fits, nothing is written and the refusal says what would. Its preview is
@@ -128,6 +128,16 @@ impl<'a> Place<'a> {
         let targets = args.targets.as_deref().filter(|t| !t.is_empty());
         let Some(targets) = targets else {
             return match (slide, &args.grid) {
+                (Some(_), Some(_)) if given(&args.like) && given(&args.look) => {
+                    let mut call = retry.clone();
+                    call.arguments.remove("like");
+                    refused(
+                        "like gives new shapes that shape's format and look one of the deck's: give one of them"
+                            .to_owned(),
+                        Some(WayOut::call(call)),
+                        "look",
+                    )
+                }
                 (Some(slide), Some(grid)) => Ok(Place::New(slide, grid)),
                 (one, other) => refused(
                     "give targets (shapes to fill), or slide and grid (new shapes)".to_owned(),
@@ -144,6 +154,7 @@ impl<'a> Place<'a> {
             ("slide", slide.is_some()),
             ("grid", args.grid.is_some()),
             ("like", given(&args.like)),
+            ("look", given(&args.look)),
             ("group_by", given(&args.group_by)),
         ];
         let beside: Vec<&str> = layout.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();

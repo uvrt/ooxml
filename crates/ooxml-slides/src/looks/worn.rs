@@ -35,9 +35,16 @@ pub struct Worn {
     pub corner: Option<i64>,
     /// Whether it was made with rounded corners, which it has again without the look's.
     pub round: bool,
+    /// What of a drawing it is ([`Worn::TEXT`], [`Worn::DRAWN`]); empty for a shape made by itself.
+    pub of: String,
 }
 
 impl Worn {
+    /// A text of something that has the look, or beside it: it has the look's text alone.
+    pub const TEXT: &str = "text";
+    /// A shape drawn as SVG: what nothing says is not the template's default, but as SVG has it.
+    pub const DRAWN: &str = "svg";
+
     /// The look `shape` has; `None` where it has none.
     #[must_use]
     pub fn of(shape: &Element) -> Option<Worn> {
@@ -51,6 +58,7 @@ impl Worn {
             own: said("own"),
             corner: attr(record, "adj").and_then(|adj| adj.parse().ok()),
             round: attr(record, "round") == Some("1"),
+            of: said("of"),
         })
     }
 
@@ -65,6 +73,9 @@ impl Worn {
         }
         if self.round {
             record.set_attr("round", "1");
+        }
+        if !self.of.is_empty() {
+            record.set_attr("of", &self.of);
         }
         record
     }

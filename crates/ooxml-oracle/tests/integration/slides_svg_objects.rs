@@ -320,3 +320,27 @@ fn a_table_without_a_box_says_where_it_is() {
         "{refused:#}"
     );
 }
+
+#[test]
+fn a_table_below_a_card_with_a_look_is_where_it_is_below_the_same_card_written_out() {
+    let drawn = |card: &str| {
+        let s = table();
+        let look = "fill #123456; line #FF0000 0.75; text 20";
+        let looks = json!([{"name": "card", "look": look}]);
+        ok(&s, "ppt_set_theme", json!({"doc": "d1", "looks": looks}));
+        let card = format!("<g id='card' {card}><text>A made-up title</text></g><use href='$t'/>");
+        let reply = add(&s, &column("", &card), json!({}));
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        (
+            frame(&reply, "259.4"),
+            top(&reply, "$note"),
+            slide(&s).contains("gave=\""),
+        )
+    };
+    let look = drawn("look='card' style='display:flex; padding:10px'");
+    let out = "display:flex; padding:10px; background:#123456; border:0.75px solid red; font-size:20px";
+    let stated = drawn(&format!("style='{out}'"));
+    assert!(look.2 && !stated.2);
+    assert_eq!((look.0, look.1), (stated.0, stated.1));
+    assert!(look.0[1] > 136.0 + 20.0 + 20.0, "{look:?}");
+}
