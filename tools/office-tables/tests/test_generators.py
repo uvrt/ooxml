@@ -111,6 +111,17 @@ def test_windows_advances_go_before_the_ones_read_here(monkeypatch):
         tool.windows_widths("Made Up", "regular", {"A": 1200}, 2048)
 
 
+def test_windows_adds_characters_the_file_read_here_lacks(monkeypatch):
+    tool = _metrics_tool()
+    monkeypatch.setattr(tool, "_windows_advances", lambda: {("Made Up", "added"): (1000, {"\u25c6": 830})})
+    assert tool.windows_added("Made Up", {"A"}, 1000) == {"\u25c6": 830}
+    assert tool.windows_added("Another", {"A"}, 1000) == {}
+    with pytest.raises(SystemExit, match="here too"):
+        tool.windows_added("Made Up", {"\u25c6"}, 1000)
+    with pytest.raises(SystemExit, match="units per em"):
+        tool.windows_added("Made Up", {"A"}, 2048)
+
+
 def test_the_local_profile_takes_the_normal_width_and_names_the_font(made_up_collection, monkeypatch):
     tool = _metrics_tool()
     import font_profile

@@ -5,7 +5,8 @@
 //! every glyph, under the measured drawing preferences), a text translated
 //! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), where the face
 //! itself draws each code ([`ink`], from `data/symbol-boxes.tsv`, measured by
-//! `tools/extract_symbol_boxes.py`), and whether
+//! `tools/extract_symbol_boxes.py`), where PowerPoint draws a symbol of a face it falls back to
+//! ([`fallback_ink`], from `data/fallback-boxes.tsv`, read off its slides), and whether
 //! Office's copy of a face has a code's glyph (`has_symbol_code`, asked through
 //! [`crate::OfficeTables::has_symbol_code`]).
 //!
@@ -167,6 +168,23 @@ pub fn ink(face: &str, ch: char) -> Option<InkBox> {
     boxes().get(face)?.get(&code_of(ch)?).copied()
 }
 
+/// Where PowerPoint draws `ch` in `face`, a face it falls back to, upright; `None` where that is not
+/// measured.
+#[must_use]
+pub fn fallback_ink(face: &str, ch: char) -> Option<InkBox> {
+    let rows = include_str!("../data/fallback-boxes.tsv").lines();
+    rows.filter_map(|row| row.split_once('\t'))
+        .filter(|(name, _)| *name == face)
+        .flat_map(|(_, cells)| cells.split(' '))
+        .find_map(|cell| {
+            let (span, edges) = cell.split_once(':')?;
+            let (first, last) = span.split_once('-').unwrap_or((span, span));
+            (hex(first)?..=hex(last)?)
+                .contains(&u32::from(ch))
+                .then(|| ink_box(edges))?
+        })
+}
+
 /// `text` in `face` as the Unicode it stands for, and the characters that have no
 /// equivalent (left as they are). Characters outside the face's codes pass through.
 pub fn translate(face: &str, text: &str) -> (String, String) {
@@ -268,6 +286,15 @@ mod tests {
                 .count();
             assert!(without <= 3, "{face}: {without}");
         }
+    }
+
+    #[test]
+    fn a_range_of_symbols_has_one_box() {
+        let found = fallback_ink("Cambria Math", '①').unwrap();
+        assert_eq!((found.left, found.top), (0.049, 0.889));
+        assert_eq!(fallback_ink("Cambria Math", '⑳'), Some(found));
+        assert_eq!(fallback_ink("Cambria Math", '㉑'), None);
+        assert_eq!(fallback_ink("MS Gothic", '│'), None);
     }
 
     /// `powerpoint/observations/symbol-font.json`: Wingdings 2 draws U+F098, Symbol and

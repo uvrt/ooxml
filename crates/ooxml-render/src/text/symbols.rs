@@ -10,7 +10,8 @@
 //! raster knows the glyph it draws and draws one that is too wide smaller
 //! (`third_party/PATCHES.md`). Where the face it was measured in is a symbol face, `data-ink`
 //! tells it the box PowerPoint's glyph fills, and it draws the stand-in as large and as high
-//! (decision symbol-sizes-2026-12-29). Characters made to meet ([`meets`]) fill their advance instead,
+//! (decision symbol-sizes-2026-12-29); so too where the box of an upright symbol of a face PowerPoint
+//! falls back to is measured (fallback-symbols-2027-01-01). Characters made to meet ([`meets`]) fill their advance instead,
 //! by SVG's `textLength`.
 //!
 //! Must not: measure a symbol, or choose the face that draws it.
@@ -21,7 +22,7 @@ use crate::rules::GlyphPositions;
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::units::PX_PER_PT;
-use ooxml_fonts::symbols::{ink, symbol_face, translate, InkBox};
+use ooxml_fonts::symbols::{fallback_ink, ink, symbol_face, translate, InkBox};
 use ooxml_fonts::FallbackScript;
 use ooxml_scene::markup::{Attr, Element, Tag, Value};
 use ooxml_text::script::is_private_use;
@@ -123,7 +124,7 @@ pub(super) struct Cell {
     at: f64,
     /// Its advance as the layout measured it, px, without the run's spacing.
     advance: f64,
-    /// What the glyph of the symbol face it was measured in draws, px from the start of its
+    /// What the glyph of the face it was measured in draws, px from the start of its
     /// advance on the baseline, y down: left, top, right, bottom.
     ink: Option<[f64; 4]>,
 }
@@ -163,7 +164,15 @@ pub(super) fn cells(
 ) -> Vec<Cell> {
     let em = set.size * PX_PER_PT;
     let place = |b: InkBox| [b.left * em, -b.top * em, b.right * em, -b.bottom * em];
-    let ink_of = |letter: &str| ink(face?, letter.chars().next()?).map(place);
+    let ink_of = |letter: &str| {
+        let ch = letter.chars().next()?;
+        let found = match face {
+            Some(face) => ink(face, ch),
+            None if set.style.italic => None,
+            None => fallback_ink(measure.fallback_face(letter, set.faces)?, ch),
+        };
+        found.map(place)
+    };
     letters(text)
         .zip(offsets(letters(text), set, spread, measure))
         .map(|(letter, at)| Cell {

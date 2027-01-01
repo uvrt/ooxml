@@ -21,9 +21,9 @@ use std::sync::Arc;
 const PT: f64 = 0.75;
 /// How far off a baseline may be: the Windows PDF's own step, and what its file is rounded to.
 const NEAR: f64 = 0.155;
-/// The boxes in which a line still stands or ends elsewhere. A box that no longer does leaves the
-/// list; none joins it. All hold U+202F, which Open Sans lacks: the face PowerPoint takes it from
-/// seems to count on the line (0.19 pt), and it is narrower there than ours.
+/// The boxes in which a line still stands elsewhere. A box that no longer does leaves the list; none
+/// joins it. All hold U+202F, which Open Sans lacks: the face PowerPoint takes it from seems to count
+/// on the line (0.19 pt).
 const MISSES: [&str; 6] = [
     "narrow|50",
     "narrow|70",

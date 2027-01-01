@@ -41,6 +41,15 @@ pub enum FallbackScript {
     /// The symbols among them that PowerPoint for the Mac takes from Times New Roman: ← ↑ → ↓,
     /// squares, triangles, circles, box lines (`powerpoint/observations/symbol-fallback.json`).
     TimesSymbol,
+    /// The symbols among them that PowerPoint for Windows takes from Cambria Math: ⇒ ⇔ ◆ ◇ ① ❶
+    /// (`powerpoint/observations/windows/symbols.json`).
+    MathSymbol,
+    /// The box lines among them that PowerPoint for Windows takes from MS Gothic, one em wide:
+    /// │ ┌ ┼ ━ (the same observation).
+    BoxLine,
+    /// What PowerPoint for Windows takes from Cambria Math outside those blocks: ℃ ℉ ⟵ ⟶ (the same
+    /// observation). Word's table has no row for it.
+    MathSign,
     /// An emoji: a pictographic character in emoji presentation, with its variation selector,
     /// skin tone or keycap mark (measured: 😀🎉👍; Windows: ❤️ 👍🏽 1️⃣ ✅ ⭐).
     Emoji,
@@ -54,14 +63,24 @@ impl FallbackScript {
     /// Whether its characters are letters, set in words; else each is a symbol of its own.
     #[must_use]
     pub const fn writes_words(self) -> bool {
-        use FallbackScript::{Emoji, EmojiFlag, EmojiSequence, Symbol, TimesSymbol};
-        !matches!(self, Symbol | TimesSymbol | Emoji | EmojiSequence | EmojiFlag)
+        use FallbackScript::{BoxLine, Emoji, EmojiFlag, EmojiSequence, MathSign, MathSymbol, Symbol, TimesSymbol};
+        !matches!(
+            self,
+            Symbol | TimesSymbol | MathSymbol | BoxLine | MathSign | Emoji | EmojiSequence | EmojiFlag
+        )
     }
 }
 
 /// The symbols a text falls back to Times New Roman for, as PowerPoint for the Mac draws them
 /// ([`FallbackScript::TimesSymbol`]; `powerpoint/observations/symbol-fallback.json`).
 const TIMES_SYMBOLS: &str = "←↑→↓↨─═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■□▬▲►▼◄○◌●◘◙◦";
+
+/// The symbols a text falls back to Cambria Math for, as PowerPoint for Windows draws them
+/// ([`FallbackScript::MathSymbol`]), with ①-⑳ and ❶-❿ (⑬-⑲ not measured: as their neighbours).
+const MATH_SYMBOLS: &str = "⇐⇑⇒⇓⇔⇧⇨↺↻∀∃∅∈∉∙∩∪∴≡⊂⊕⊖⊗⋅⌘⌥⏎▷▸▽▾△◁◆◇◈◉◎◯";
+
+/// The lines a text falls back to MS Gothic for there ([`FallbackScript::BoxLine`]).
+const BOX_LINES: &str = "━│┃┌┏┐┓└┗┘┛├┣┤┫┬┳┴┻┼╋";
 
 /// The script a character falls back by, `None` for one the tables do not cover.
 #[must_use]
@@ -78,6 +97,10 @@ pub fn fallback_script(ch: char) -> Option<FallbackScript> {
         0x0E00..=0x0E7F => FallbackScript::Thai,
         0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => FallbackScript::Hangul,
         0x2190..=0x25FF if TIMES_SYMBOLS.contains(ch) => FallbackScript::TimesSymbol,
+        0x2190..=0x25FF if BOX_LINES.contains(ch) => FallbackScript::BoxLine,
+        0x2190..=0x25FF if MATH_SYMBOLS.contains(ch) => FallbackScript::MathSymbol,
+        0x2460..=0x2473 | 0x2776..=0x277F => FallbackScript::MathSymbol,
+        0x2103 | 0x2109 | 0x27F5 | 0x27F6 => FallbackScript::MathSign,
         0x2190..=0x23FF | 0x2460..=0x27BF | 0x2900..=0x2BFF => FallbackScript::Symbol,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
@@ -380,6 +403,10 @@ pub const POWERPOINT: FallbackOrder = FallbackOrder {
         // measured on the Mac only (PowerPoint 16.106, `symbol-fallback.json`), in the run's
         // weight and slant; what Windows PowerPoint draws them in is open
         row(FallbackScript::TimesSymbol, None, "Times New Roman", Probe::Mac),
+        row(FallbackScript::MathSymbol, None, "Cambria Math", Probe::Windows),
+        row(FallbackScript::MathSign, None, "Cambria Math", Probe::Windows),
+        // Yu Gothic for some text faces, as wide: which is open (`windows/symbols.json`)
+        row(FallbackScript::BoxLine, None, "MS Gothic", Probe::Windows),
         emoji(FallbackScript::Emoji, 2200),
         emoji(FallbackScript::EmojiSequence, 2010),
         emoji(FallbackScript::EmojiFlag, 1560),
@@ -404,6 +431,8 @@ pub const WORD: FallbackOrder = FallbackOrder {
         row(FallbackScript::Symbol, None, "Segoe UI Symbol", Probe::Mac),
         // not measured in Word: as its other symbols
         row(FallbackScript::TimesSymbol, None, "Segoe UI Symbol", Probe::Mac),
+        row(FallbackScript::MathSymbol, None, "Segoe UI Symbol", Probe::Mac),
+        row(FallbackScript::BoxLine, None, "Segoe UI Symbol", Probe::Mac),
         emoji_unmeasured(FallbackScript::Emoji),
         emoji_unmeasured(FallbackScript::EmojiSequence),
         emoji_unmeasured(FallbackScript::EmojiFlag),
@@ -573,6 +602,28 @@ mod tests {
         assert_eq!(POWERPOINT.drawn_face('あ', Some("No Such Face")), None);
     }
 
+    /// What PowerPoint for Windows takes from Cambria Math and MS Gothic; Word's answers stay.
+    #[test]
+    fn symbols_of_cambria_math_and_ms_gothic_are_powerpoints_alone() {
+        for ch in "⇒⇔↻◆▸①⑮⑳❶❿≡".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
+        }
+        for ch in "℃℉⟵⟶".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
+            assert_eq!(
+                (WORD.face(ch, Slot::Stated), WORD.drawn_families(ch)),
+                (None, vec![]),
+                "{ch}"
+            );
+        }
+        for ch in "│┌┼━".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("MS Gothic"), "{ch}");
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
+        }
+        assert_eq!(POWERPOINT.face('➀', Slot::Stated), Some("Segoe UI Symbol"));
+    }
+
     /// PowerPoint: Windows' faces where Windows and the Mac differ (Yu Gothic, Aptos, Segoe UI
     /// Emoji; fallback-follows-windows-2026-12-03); Word: the Mac's.
     #[test]
@@ -597,13 +648,17 @@ mod tests {
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Times New Roman"));
             assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"));
         }
-        assert_eq!(POWERPOINT.face('⇒', Slot::Stated), Some("Segoe UI Symbol"));
         assert_eq!(POWERPOINT.drawn_families('→'), ["Times New Roman", "Tinos"]);
         assert_eq!(
             POWERPOINT.drawn_families('漢'),
             ["Yu Gothic", "Noto Sans JP", "MS Gothic"]
         );
         assert!(POWERPOINT.drawn_families('a').is_empty());
+    }
+
+    /// An emoji is a cluster of Segoe UI Emoji, as wide as Windows draws it; one shown as text is a symbol.
+    #[test]
+    fn emoji_fall_back_by_the_cluster() {
         let segoe = |advance| {
             Some(Fallback::Measured {
                 face: "Segoe UI Emoji",

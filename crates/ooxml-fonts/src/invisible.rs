@@ -1,6 +1,7 @@
 //! Owns: the characters PowerPoint gives no room (word joiner, zero width space, joiner and
 //! no-break space, soft hyphen) and the no-break hyphen it sets as the hyphen, whatever a face's
-//! table says ([`unseen`], [`NO_BREAK_HYPHEN`]); and what PowerPoint does with those of them a face
+//! table says ([`unseen`], [`NO_BREAK_HYPHEN`]), the narrow no-break space's room, one in every
+//! face ([`NARROW_NO_BREAK_SPACE`]); and what PowerPoint does with those of them a face
 //! lacks, in words ([`measured`]). Measured in Open Sans, Calibri and Aptos, U+FEFF in six more
 //! (`crates/ooxml-oracle/powerpoint/observations/no-room.json`: PowerPoint for the Mac 16.106;
 //! decision no-room-characters-2026-12-29).
@@ -17,6 +18,17 @@ pub const NO_BREAK_HYPHEN: char = '\u{2011}';
 const WORD_JOINER: char = '\u{2060}';
 /// The zero width no-break space.
 const NO_BREAK_SPACE: char = '\u{FEFF}';
+/// The narrow no-break space: PowerPoint for Windows gives it 0.2 em in all 48 cuts measured, also
+/// in Calibri and Verdana, whose own is wider and narrower
+/// (`powerpoint/observations/windows/symbols.json`, `nnbsp`).
+pub const NARROW_NO_BREAK_SPACE: char = '\u{202F}';
+/// Its advance, that of Arial, Times New Roman and Cambria Math; which face PowerPoint takes it from
+/// is not known.
+const NARROW: ScriptAdvance = ScriptAdvance {
+    advance: 410,
+    units_per_em: 2048,
+    bold_cut: true,
+};
 const SOFT_HYPHEN: char = '\u{AD}';
 const ZERO_WIDTH_SPACE: char = '\u{200B}';
 const ZERO_WIDTH_JOINER: char = '\u{200D}';
@@ -42,7 +54,8 @@ fn shows_nothing(ch: char) -> bool {
 }
 
 /// The advance PowerPoint gives `ch`, a character that shows nothing, in a text in `family`, and
-/// the face it draws it in where that is another; `None` for any other character.
+/// the face it draws it in where that is another; `None` for any other character. An application's
+/// own file of the face does not change it.
 #[must_use]
 pub fn unseen(ch: char, family: Option<&str>) -> Option<(Option<&'static str>, ScriptAdvance)> {
     let advance = |advance| ScriptAdvance {
@@ -52,6 +65,9 @@ pub fn unseen(ch: char, family: Option<&str>) -> Option<(Option<&'static str>, S
     };
     if family.is_some_and(|f| is_dotted(ch, f)) {
         return Some((Some("Courier New"), advance(6)));
+    }
+    if ch == NARROW_NO_BREAK_SPACE {
+        return Some((None, NARROW));
     }
     shows_nothing(ch).then(|| (None, advance(0)))
 }
@@ -108,6 +124,16 @@ mod tests {
             }
         }
         assert_eq!(unseen('\u{2060}', None).unwrap().1.advance, 0);
+        // one room in every face, the face's own or not
+        for family in [
+            Some("Open Sans"),
+            Some("Calibri"),
+            Some("Verdana"),
+            Some("No Such Face"),
+            None,
+        ] {
+            assert_eq!(unseen('\u{202F}', family), Some((None, NARROW)), "{family:?}");
+        }
     }
 
     /// Only what was measured is said, and only two of them are seen.

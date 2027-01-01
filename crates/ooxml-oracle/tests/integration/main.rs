@@ -47,6 +47,7 @@ cfg_select! {
         mod slides_line_count;
         mod slides_look_readable;
         mod slides_face_lines;
+        mod slides_fallback_symbols;
         mod slides_faces;
         mod slides_field_face;
         mod slides_follow;

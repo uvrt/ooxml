@@ -96,7 +96,11 @@ fn as_one(script: FallbackScript) -> Option<&'static str> {
         FallbackScript::Greek => "Greek",
         FallbackScript::Cyrillic => "Cyrillic",
         FallbackScript::Emoji | FallbackScript::EmojiSequence | FallbackScript::EmojiFlag => "emoji",
-        FallbackScript::Symbol | FallbackScript::TimesSymbol => return None,
+        FallbackScript::Symbol
+        | FallbackScript::TimesSymbol
+        | FallbackScript::MathSymbol
+        | FallbackScript::BoxLine
+        | FallbackScript::MathSign => return None,
     })
 }
 

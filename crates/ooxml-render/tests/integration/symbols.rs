@@ -18,11 +18,11 @@ const PT: f64 = 12_700.0;
 const PX: f64 = 4.0 / 3.0;
 /// The box's width, px.
 const WIDTH: f64 = 800.0;
-/// The advances measured, ems: Wingdings' square (its code 6E) and arrow (E8), and what Segoe UI
-/// Symbol gives ⇒ and ★.
+/// The advances measured, ems: Wingdings' square (its code 6E) and arrow (E8), and what Cambria Math
+/// gives ⇒ and Segoe UI Symbol ★.
 const SQUARE: f64 = 1529.0 / 2048.0;
 const ARROW: f64 = 2186.0 / 2048.0;
-const IMPLIES: f64 = 1767.0 / 2048.0;
+const IMPLIES: f64 = 1773.0 / 2048.0;
 const STAR: f64 = 1706.0 / 2048.0;
 
 fn run(text: &str, size: f64) -> TextRun {
@@ -217,7 +217,8 @@ fn a_run_of_symbols_is_one_span() {
 
 /// Each symbol of a symbol face says the box Wingdings' own glyph fills, from the start of its
 /// advance on the baseline, y down, at its size: once for a row of one symbol, else for each.
-/// A symbol its text's font lacks says none, and neither does a deck that holds the face.
+/// Of the symbols its text's font lacks an upright one of Cambria Math says the box PowerPoint fills
+/// (fallback-symbols-2027-01-01), and no other; a deck that holds the face says none.
 #[test]
 fn a_symbol_says_the_box_its_own_face_fills() {
     let boxes = |svg: &str| -> Vec<Vec<f64>> {
@@ -252,7 +253,12 @@ fn a_symbol_says_the_box_its_own_face_fills() {
     let small = ooxml_fonts::symbols::ink("wingdings", '\u{F0A7}').unwrap();
     let small = [small.left, -small.top, small.right, -small.bottom].map(|v| v * em);
     same(&found[0], &[square, small].concat());
-    assert!(boxes(&SLIDE.svg(paragraph("l", vec![run("a⇒★", 20.0)]))).is_empty());
+    let mut lacked = run("a⇒★⊕", 20.0);
+    let found = boxes(&SLIDE.svg(paragraph("l", vec![lacked.clone()])));
+    assert_eq!(found.len(), 1);
+    same(&found[0], &[0.055, -0.539, 0.805, -0.033].map(|v| v * em));
+    lacked.properties.italic = true;
+    assert!(boxes(&SLIDE.svg(paragraph("l", vec![lacked]))).is_empty());
     let held = Drawing {
         rules: POWERPOINT,
         held: &["wingdings"],
@@ -356,7 +362,7 @@ fn a_marker_stands_on_its_own_advance() {
     let arrow = listed("⇒", "Arial");
     assert_eq!(
         (arrow[0].text.as_str(), arrow[0].family.as_str()),
-        ("⇒", "Segoe UI Symbol")
+        ("⇒", "Cambria Math")
     );
     assert!(near(arrow[0].x[0], IMPLIES * 12.0), "{arrow:?}");
     let dot = listed("•", "Arial");
@@ -377,18 +383,18 @@ fn symbols_the_face_lacks_stand_as_measured() {
         .iter()
         .map(|s| (s.family.as_str(), s.text.as_str(), s.advance.len()))
         .collect();
-    let (own, times, symbols) = ("Calibri", "Times New Roman", "Segoe UI Symbol");
+    let (own, times, math, symbols) = ("Calibri", "Times New Roman", "Cambria Math", "Segoe UI Symbol");
     // Calibri has → of its own; Open Sans neither → nor ■
     let expected = [
         (own, "a", 0),
-        (symbols, "⇒⇒★", 3),
+        (math, "⇒⇒", 1),
+        (symbols, "★", 1),
         (own, " b→", 0),
         (times, "■", 0),
         (own, " c", 0),
     ];
     assert_eq!(parts, expected, "{found:?}");
-    let told = &found[1].advance;
-    for (told, own) in told.iter().zip([IMPLIES, IMPLIES, STAR]) {
+    for (told, own) in [(found[1].advance[0], IMPLIES), (found[2].advance[0], STAR)] {
         assert!((told - own * 40.0).abs() < 0.03, "{found:?}");
     }
     let mut sans = run("a→■ b", 30.0);
@@ -482,7 +488,7 @@ fn blocks_and_lines_fill_their_advance() {
     let filled: Vec<&Span> = found.iter().filter(|s| s.length.is_some()).collect();
     let texts: Vec<&str> = filled.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(texts, ["━━━", "┼┼", "▅▆▇"]);
-    for (span, em) in filled.iter().zip([1.5, 1.0, 3.0 * 1921.0 / 2048.0]) {
+    for (span, em) in filled.iter().zip([3.0, 2.0, 3.0 * 1921.0 / 2048.0]) {
         assert!((span.length.unwrap() - em * 40.0).abs() < 0.05, "{span:?}");
         assert_eq!((span.x.len(), span.anchor.as_deref()), (1, Some("start")), "{span:?}");
         assert!(span.advance.is_empty());
@@ -500,7 +506,7 @@ fn blocks_and_lines_fill_their_advance() {
     let spaced = spans(&SLIDE.svg(paragraph("l", vec![text])));
     assert_eq!(spaced.len(), 2);
     assert!(
-        near(spaced[1].x[0], 24.0) && near(spaced[1].length.unwrap(), 20.0),
+        near(spaced[1].x[0], 44.0) && near(spaced[1].length.unwrap(), 40.0),
         "{spaced:?}"
     );
 }
@@ -526,7 +532,7 @@ fn nothing_else_is_placed() {
     };
     let held = Drawing {
         rules: POWERPOINT,
-        held: &["wingdings", "segoe ui symbol"],
+        held: &["wingdings", "cambria math"],
     };
     let symbols = || {
         vec![run("a ⇒ ", 18.0)]
