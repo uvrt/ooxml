@@ -21,7 +21,7 @@ use ooxml_drawingml::look_words::{edge, fill, line};
 use ooxml_drawingml::read::tree::{node, Compatibility};
 use ooxml_drawingml::source::{Fill, Outline};
 use ooxml_drawingml::tree::Node;
-use ooxml_slides::looks::kept;
+use ooxml_slides::looks::{default_look, home, kept};
 use ooxml_slides::new_shapes::DEFAULT_TABLE_STYLE;
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::stamp::properties_of;
@@ -144,6 +144,11 @@ fn one(name: &str, value: impl Into<Value>) -> Map<String, Value> {
 /// A part that cannot be read.
 pub(super) fn template_json(deck: &Deck, ids: &[u32]) -> Result<Value, SlidesError> {
     let mut found = Found::new(deck)?;
+    let home = home(deck)?
+        .map(|home| deck.package().tree(&home))
+        .transpose()?
+        .flatten();
+    let default = home.and_then(|home| default_look(home.root()));
     let mut defaults: HashMap<Option<&str>, Defaults> = HashMap::new();
     for (at, entry) in deck
         .slides()
@@ -157,7 +162,7 @@ pub(super) fn template_json(deck: &Deck, ids: &[u32]) -> Result<Value, SlidesErr
         let theme = entry.master.as_deref().and_then(|master| deck.theme_of(master));
         if let Entry::Vacant(place) = defaults.entry(theme) {
             let tree = theme.map(|theme| deck.package().tree(theme)).transpose()?.flatten();
-            place.insert(Defaults::of(tree.as_ref().map(|tree| &**tree.root())));
+            place.insert(Defaults::of(tree.as_ref().map(|tree| &**tree.root()), default.as_ref()));
         }
         let Some(defaults) = defaults.get(&theme) else { continue };
         let root = tree.root();

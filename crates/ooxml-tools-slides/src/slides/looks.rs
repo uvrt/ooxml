@@ -6,6 +6,7 @@
 //!
 //! Must not: read a look's words (`crate::looks::words`), or keep them (`ooxml_slides::looks`).
 
+use super::default_shape;
 use super::edit_master::Again;
 use super::table_style::themed;
 use crate::args::SetThemeLook;
@@ -13,7 +14,7 @@ use crate::edit::Working;
 use crate::looks::follow::{follow, Change, Reach};
 use crate::looks::words::{LookChange, LookWords, EXAMPLE};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_slides::looks::{home, looks_in, with_looks, KeptLook};
+use ooxml_slides::looks::{default_in, default_look, home, looks_in, with_looks, KeptLook};
 use ooxml_tools::{Done, NameOr, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -79,18 +80,22 @@ impl<'a> Given<'a> {
         Ok(Given { looks })
     }
 
-    /// The looks made, changed or taken away in `working`, and the shapes that have them with them; what
-    /// the reply says of it.
+    /// The looks made, changed or taken away in `working`, the one new shapes get by default (`default`:
+    /// the call's) and the shapes that have them with them; what the reply says of it, and of the default.
     ///
     /// # Errors
     /// More looks than a deck keeps; one that would say nothing; one there whose words are not read
-    /// here, changed.
-    pub(super) fn write(&self, working: &mut Working) -> Result<Value, ToolError> {
+    /// here, changed; as [`default_shape::write`].
+    pub(super) fn write(
+        &self,
+        working: &mut Working,
+        default: Option<&str>,
+    ) -> Result<(Value, Option<Value>), ToolError> {
         let deck = working.deck_now()?;
         let theme = home(&deck).map_err(|e| internal(&e))?;
         let theme = theme.ok_or_else(|| internal(&"the deck has no theme"))?;
         let tree = working.tree(&theme)?;
-        let mut kept = looks_in(tree.root());
+        let (mut kept, before) = (looks_in(tree.root()), default_look(tree.root()));
         let (mut said, mut made, mut changed) = (Map::new(), Vec::new(), Vec::new());
         let (mut removed, mut absent, mut follows) = (Vec::new(), Vec::new(), Vec::new());
         let mut icons = false;
@@ -148,9 +153,11 @@ impl<'a> Given<'a> {
         }
         few_enough(&kept, &made)?;
         if !made.is_empty() || !changed.is_empty() || !removed.is_empty() {
-            let root = with_looks(tree.root(), &kept);
+            let root = with_looks(tree.root(), &kept, default_in(tree.root()));
             working.put(&theme, tree.with_root(Arc::new(root)));
         }
+        // (before the shapes: a piece that goes back to the template's default has that as it is now)
+        let default = default_shape::write(working, default, before.as_ref())?;
         let Reach {
             shapes,
             sheets,
@@ -158,10 +165,11 @@ impl<'a> Given<'a> {
             freed,
             unread,
         } = follow(working, &follows)?;
-        Ok(
+        Ok((
             json!({"said": said, MADE: made, CHANGED: changed, REMOVED: removed, ABSENT: absent, ICONS: icons, SHAPES: shapes,
             ON: sheets, OWN: own, FREED: freed, UNREAD: unread}),
-        )
+            default,
+        ))
     }
 }
 
@@ -298,7 +306,7 @@ fn places(sheets: &[&str]) -> String {
 }
 
 /// Whether two names are one look's.
-fn same(one: &str, other: &str) -> bool {
+pub(super) fn same(one: &str, other: &str) -> bool {
     one.to_lowercase() == other.to_lowercase()
 }
 

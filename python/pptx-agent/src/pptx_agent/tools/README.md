@@ -457,7 +457,11 @@ calls need not repeat them:
   gives its text to the texts inside, which are measured in it; a plain `g` has the look on its rearmost filled shape and its texts. A text that
   says nothing itself and stands wholly on a shape with a look has that shape's text. What the element, its class or its style says goes over
   the look. `ppt_tiles` takes `look` for its new shapes, not beside `like` or `targets`, whose format they would have.
-- **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
+- **The one new shapes get**: `default_shape: "card"` in `ppt_set_theme`. `ppt_add_shape` and `ppt_tiles` give it to each new shape that names no `look`;
+  `"look": "none"` gives the template's own default. It is also the default of every master's theme, so a shape a person draws in
+  PowerPoint has its fill, line, shadow and text. It has no corner there, and does not follow the look later. Text boxes and lines do not get it.
+  `none` puts the template's default back. A default a person sets in PowerPoint since stays until `default_shape` is given again.
+- **Reading them.** `describe` gives `theme.looks`, each in the words that make it, and `theme.default_shape`.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 
 ### Angles of arcs, pies and circular arrows
