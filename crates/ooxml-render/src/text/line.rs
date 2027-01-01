@@ -5,7 +5,7 @@
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
-//! ([`GlyphPositions`]), and a slide's text always ([`super::eighths`]); a line's highlights; a
+//! ([`GlyphPositions`]), and a slide's text always ([`super::eighths`]); a
 //! character the run's face lacks drawn in the face the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
 //! [`super::symbols`] draws them.
 //!
@@ -19,7 +19,6 @@ use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
 use ooxml_drawingml::layout::justify::is_space;
-use ooxml_drawingml::layout::line_box::split;
 use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
@@ -30,7 +29,7 @@ use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, Fa
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::{clusters, is_cjk, kept_joined};
-use ooxml_text::{kerning_on_line, letters, widths_on_line, DrawingMeasure, Faces, Setting};
+use ooxml_text::{kerning_on_line, letters, DrawingMeasure, Faces, Setting};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -57,7 +56,7 @@ pub struct Segment<'a> {
 
 impl Segment<'_> {
     /// How it is set where a run that states no size has `default` points, each times `scale`.
-    fn setting(&self, default: f64, scale: f64) -> Setting<'_> {
+    pub(super) fn setting(&self, default: f64, scale: f64) -> Setting<'_> {
         setting(self.properties, size_or(self.properties, default) * scale)
     }
 }
@@ -224,23 +223,6 @@ fn drawn_spaced(segment: &Segment<'_>) -> bool {
     segment.properties.spacing != 0.0
         && !segment.text.is_empty()
         && !segment.text.chars().all(|c| c == ' ' || kept_joined(c))
-}
-
-/// Each segment's text after the line's last tab: what a spread widens.
-fn spread_parts<'s>(segments: &'s [Segment<'_>]) -> Vec<&'s str> {
-    let mut out = vec![""; segments.len()];
-    for (i, s) in segments.iter().enumerate().rev() {
-        if let Some(k) = s.text.rfind('\t') {
-            if let Some(part) = out.get_mut(i) {
-                *part = s.text.get(k + 1..).unwrap_or("");
-            }
-            break;
-        }
-        if let Some(part) = out.get_mut(i) {
-            *part = &s.text;
-        }
-    }
-    out
 }
 
 fn needs_script_split(p: &RunProperties) -> bool {
@@ -792,6 +774,21 @@ pub struct LineContext<'a> {
     pub spread: Option<Spread>,
 }
 
+/// The kerning over the edge that follows each of a line's `pieces`, px; none over a tab (`None`).
+fn kerning_after(pieces: &[Option<Segment<'_>>], line: &LineContext<'_>, painter: &Painter<'_>) -> Vec<f64> {
+    let mut kerning = Vec::with_capacity(pieces.len());
+    for part in pieces.split_inclusive(Option::is_none) {
+        let texts = part.iter().flatten();
+        let set = texts.map(|s| (s.setting(line.default_size, line.scale), s.text.as_str()));
+        kerning.extend(kerning_on_line(set, painter.measurer));
+        kerning.resize(
+            kerning.len() + usize::from(part.last().is_some_and(Option::is_none)),
+            0.0,
+        );
+    }
+    kerning
+}
+
 /// One line's spans, starting a chunk at every tab and at a change of face.
 pub fn render_line(
     segments: &[Segment<'_>],
@@ -818,17 +815,7 @@ pub fn render_line(
     let last_tab = pieces.iter().rposition(Option::is_none);
     let end = pieces.len().saturating_sub(1);
     let whole = segments.iter().any(|s| s.text.chars().any(right_to_left));
-    // the kerning over the edge that follows each piece; none over a tab, a piece of its own here
-    let kerning: Vec<f64> = pieces
-        .split_inclusive(Option::is_none)
-        .flat_map(|part| {
-            let texts = part.iter().flatten();
-            let set = texts.map(|s| (s.setting(line.default_size, line.scale), s.text.as_str()));
-            let mut kerning = kerning_on_line(set, painter.measurer);
-            kerning.resize(part.len(), 0.0);
-            kerning
-        })
-        .collect();
+    let kerning = kerning_after(&pieces, line, painter);
     let planned: Vec<Option<(Segment<'_>, Vec<Span>)>> = pieces
         .into_iter()
         .zip(kerning)
@@ -1029,110 +1016,6 @@ fn chunked(
         spacer.attrs = leading(left, Some(dy), "start");
         spacer.push_text(" ");
         out.insert(0, spacer);
-    }
-    out
-}
-
-/// A run's highlight, positioned against the body's first baseline.
-#[derive(Debug, Clone)]
-pub struct Highlight {
-    x: f64,
-    baseline: f64,
-    width: f64,
-    ascent: f64,
-    descent: f64,
-    colour: Colour,
-}
-
-impl Highlight {
-    /// The highlight as a rectangle.
-    pub fn element(&self, y_start: f64) -> Element {
-        let y = y_start + self.baseline - self.ascent;
-        let mut r = Element::empty(Tag::Rect)
-            .num("x", self.x)
-            .num("y", y)
-            .num("width", self.width)
-            .num("height", self.ascent + self.descent)
-            .word("fill", &self.colour.hex);
-        if self.colour.alpha < 1.0 {
-            r = r.num("fill-opacity", self.colour.alpha);
-        }
-        r
-    }
-}
-
-/// Rectangles behind the highlighted runs of a line anchored at `x`, `spread` widening its
-/// text after its last tab (the last character's gap, past the line's end, left out).
-pub fn line_highlights(
-    segments: &[Segment<'_>],
-    (x, anchor): (f64, &str),
-    baseline: f64,
-    sizes: (f64, f64),
-    spread: Option<Spread>,
-    painter: &Painter<'_>,
-) -> Vec<Highlight> {
-    if !segments.iter().any(|s| s.properties.highlight.is_some()) {
-        return Vec::new();
-    }
-    let (default, scale) = sizes;
-    let parts = spread_parts(segments);
-    let last = segments.len().saturating_sub(1);
-    let on_line = segments.iter().map(|s| (s.setting(default, scale), s.text.as_str()));
-    let widths: Vec<f64> = widths_on_line(on_line, painter.measurer)
-        .into_iter()
-        .zip(&parts)
-        .enumerate()
-        .map(|(i, (width, part))| {
-            let extra = spread.map_or(0.0, |spread| {
-                let trailing = if i == last && !part.is_empty() {
-                    spread.letter
-                } else {
-                    0.0
-                };
-                spread.extra(part) - trailing
-            });
-            width + extra
-        })
-        .collect();
-    let total: f64 = widths.iter().sum();
-    let mut left = match anchor {
-        "middle" => x - total / 2.0,
-        "end" => x - total,
-        _ => x,
-    };
-    let extent = |p: &RunProperties| {
-        let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let (above, below) = split(
-            faces(p),
-            p.style(),
-            painter.rules.line_heights.share(),
-            painter.measurer,
-        );
-        (size * above, size * below)
-    };
-    let mut out = Vec::new();
-    for (s, width) in segments.iter().zip(widths) {
-        if let (Some(colour), true) = (&s.properties.highlight, width > 0.0) {
-            // superscript's and subscript's is as high as the line, where it is
-            // (powerpoint/observations/text-superscript.json, `mark-highlight-30000`)
-            let (ascent, descent) = if s.properties.raised().is_some() {
-                segments
-                    .iter()
-                    .map(|s| extent(s.properties))
-                    .fold((0.0, 0.0), |(a, d), (b, e)| (f64::max(a, b), f64::max(d, e)))
-            } else {
-                extent(s.properties)
-            };
-            out.push(Highlight {
-                x: left,
-                baseline,
-                width,
-                ascent,
-                descent,
-                colour: colour.clone(),
-            });
-        }
-        left += width;
     }
     out
 }
