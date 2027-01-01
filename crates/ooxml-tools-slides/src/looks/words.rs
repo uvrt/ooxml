@@ -631,16 +631,16 @@ fn width_added(said: &str) -> Option<String> {
         angle => (angle, 0.75),
     };
     colour.angle = Some(angle);
-    let line = LookWords {
-        line: Some(Said::Is(LineWords {
-            colour: Some(colour),
-            width: Some(width),
-            dash: None,
-        })),
+    let mut said = String::new();
+    put_colours(&mut said, &colour);
+    let said = format!("{said} {width} {}", dash.join(" "));
+    // (read by [`line`] alone: [`LookChange::read`] asks here)
+    let line = line(&said).ok()?;
+    let look = LookWords {
+        line: Some(Said::Is(line)),
         ..LookWords::default()
     };
-    let said = [&[line.to_string().as_str()], dash].concat().join(" ");
-    LookWords::kept(&said).map(|line| line.to_string())
+    Some(look.to_string())
 }
 
 fn corner(said: &str) -> Result<f64, ToolError> {
