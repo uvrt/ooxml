@@ -35,6 +35,7 @@ mod host_facts;
 mod identity_tests;
 mod labels;
 mod like_shapes;
+mod looks;
 mod minimum;
 mod place;
 pub mod placeholders;

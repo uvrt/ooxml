@@ -3,7 +3,7 @@
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
 //! comment threads. The size and font new text gets only where they are not 18 pt and the
-//! theme's body font ([`default_text`]). A master, layout or slide that states its own background gives it as
+//! theme's body font ([`default_text`]); the deck's looks for shapes, where it has any, each in its words. A master, layout or slide that states its own background gives it as
 //! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
 //! layout's name more than one layout has gives the background it shows, which its layout's
 //! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).
@@ -56,7 +56,10 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
         defaults.push(default_text(call, &master.part)?);
     }
     let first = defaults.first().cloned().flatten();
-    data.insert("theme".into(), theme(deck, first.clone())?);
+    data.insert(
+        "theme".into(),
+        theme(deck, masters.first().map(|m| m.part.as_str()), first.clone())?,
+    );
     let master_items = masters
         .iter()
         .zip(&master_sheets)
@@ -335,8 +338,8 @@ fn background_gradient(root: &ooxml_xml::Element) -> Option<Value> {
     }
 }
 
-/// `describe`'s `theme`, its `default_text` ([`default_text`]) where it has one.
-fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError> {
+/// `describe`'s `theme`, of a deck whose first master is `master`; its `default_text` ([`default_text`]) where it has one.
+fn theme(deck: &Deck, master: Option<&str>, default_text: Option<Value>) -> Result<Value, SlidesError> {
     let design = deck.design()?;
     let colours = design
         .colours
@@ -369,6 +372,11 @@ fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError>
     out.insert("roles".into(), Value::Object(roles));
     out.insert("tints".into(), Value::Object(tints));
     out.insert("table_styles".into(), Value::Object(styles));
+    let looks = ooxml_slides::looks::kept_under(deck, master)?;
+    if !looks.is_empty() {
+        let said = looks.into_iter().map(|look| (look.name, Value::from(look.words)));
+        out.insert("looks".into(), Value::Object(said.collect()));
+    }
     if let Some(default) = default_text {
         out.insert("default_text".into(), default);
     }

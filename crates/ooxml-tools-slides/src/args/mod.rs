@@ -52,7 +52,7 @@ pub use read_slides::{ReadSlides, ReadSlidesDetail};
 pub use set_shape::{SetShape, SetShapeItem};
 pub use set_text::{SetText, SetTextItem};
 pub use set_theme::{
-    SetTheme, SetThemeBorder, SetThemeColors, SetThemeDefaultText, SetThemeFonts, SetThemeRegion, SetThemeRegionLook,
-    SetThemeSide, SetThemeSlot, SetThemeTableStyle,
+    SetTheme, SetThemeBorder, SetThemeColors, SetThemeDefaultText, SetThemeFonts, SetThemeLook, SetThemeRegion,
+    SetThemeRegionLook, SetThemeSide, SetThemeSlot, SetThemeTableStyle,
 };
 pub use tiles::{Tiles, TilesGrid};

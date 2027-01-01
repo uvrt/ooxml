@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><g transform="translate(90 9) rotate(9) scale(-0 2)" style="display:flex; gap:8px; width:90px"><image href="icon" width="24" style="flex:1; border-radius:50%"/><image href="key" width="9" height="9" fill="red" preserveAspectRatio="xMidYMid slics" x1="60" y1="270" x2="900" y2="270" stroke="#94A3B8" stroke-width="4" stroke-linecap="round"/>
+<circle cx="130" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="5"/>
+<text x="130" y="225" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2027</text>
+<text x="130" y="200" text-anchor="middle" font-size="15" fill="#334155">First site</text>
+<circle cx="365" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="4"/>
+<text x="365" y="330" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2028</text>
+<text x="365" y="355" text-anchor="middle" font-size="e"/><text font-size="14">Access</text></g><image href="icon" x="4" height="40%" opacity=".5"/></svg>

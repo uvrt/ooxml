@@ -201,6 +201,12 @@ pub(crate) fn fit_rows(
     Ok(heights)
 }
 
+/// The placeholders an edit's answer `out` says it removed.
+fn removed(out: &Value) -> Vec<String> {
+    let ids = out.get("removed").and_then(Value::as_array).into_iter().flatten();
+    ids.filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
 /// `shape` (a graphic frame, opened) with `change` made to its `a:tbl`.
 pub(crate) fn with_table(shape: &mut Owned, change: impl FnOnce(&mut Owned)) {
     if let Some(table) = shape

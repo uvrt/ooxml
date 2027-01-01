@@ -9,6 +9,7 @@
 
 use ooxml_session::each_declared;
 use ooxml_slides::given::{Given, Moved, Sent};
+use ooxml_tools::written::{InMarkup, Says};
 use ooxml_tools::{Holding, Outcome, Refusal, Tool, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 
@@ -24,6 +25,8 @@ pub(crate) struct Addressed {
     pub(crate) arguments: Map<String, Value>,
     /// The addresses a changing call sent without one, each with its argument.
     pub(crate) sent: Vec<(String, String)>,
+    /// What its markup's references say, the addresses among them read so too.
+    pub(crate) markup: Vec<InMarkup>,
 }
 
 impl Addressed {
@@ -38,7 +41,7 @@ impl Addressed {
         given: &Given,
         source: Option<&Given>,
         tool: &dyn Tool,
-        arguments: &Map<String, Value>,
+        (arguments, markup): (&Map<String, Value>, &[InMarkup]),
     ) -> Result<Addressed, ToolError> {
         let spec = tool.spec();
         let mut paths = spec.paths(Holding::Refs);
@@ -69,7 +72,25 @@ impl Addressed {
             }
             Ok(())
         })?;
+        let mut markup = markup.to_vec();
+        for one in &mut markup {
+            if let Says::Address { address, .. } = &mut one.says {
+                *address = match named(given, address, &one.field) {
+                    Ok(read) => {
+                        if read == *address {
+                            sent.push((read.clone(), one.field.clone()));
+                        }
+                        read
+                    }
+                    Err(error) => {
+                        one.says = Says::Refused(error);
+                        continue;
+                    }
+                };
+            }
+        }
         Ok(Addressed {
+            markup,
             arguments: match read {
                 Value::Object(read) => read,
                 _ => Map::new(),
