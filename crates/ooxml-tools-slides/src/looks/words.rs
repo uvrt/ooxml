@@ -191,7 +191,13 @@ impl LookChange {
                 return Err(refused(format!("{} is said twice; say each piece once", piece.name())));
             }
             seen.push(piece);
-            change.piece(piece, rest)?;
+            change.piece(piece, rest).map_err(|error| {
+                let mended = (piece == Piece::Line).then(|| width_added(rest)).flatten();
+                match mended {
+                    Some(line) => error.with_way_out(WayOut::one(Value::from(given.replacen(said, &line, 1)))),
+                    None => error,
+                }
+            })?;
         }
         if seen.is_empty() {
             return Err(refused("say what the look is".to_owned()));
@@ -609,6 +615,32 @@ fn line(said: &str) -> Result<LineWords, ToolError> {
         }
     }
     Ok(line)
+}
+
+/// `said`, a line of several colours with one number, which could be its angle or its width, as the
+/// piece that says both: a number a line is as wide as its width, another its angle. `None` for
+/// another line, or one wrong beyond that.
+fn width_added(said: &str) -> Option<String> {
+    const WIDEST: f64 = 20.0;
+    let (colour, words) = colours(Piece::Line, said, &DASHES).ok()?;
+    let mut colour = colour.filter(|colours| colours.stops.len() > 1)?;
+    let rest: Vec<&str> = words.left.collect();
+    let (first, dash) = rest.split_first()?;
+    let (angle, width) = match number(first)? {
+        width if width > 0.0 && width <= WIDEST => (ANGLE, width),
+        angle => (angle, 0.75),
+    };
+    colour.angle = Some(angle);
+    let line = LookWords {
+        line: Some(Said::Is(LineWords {
+            colour: Some(colour),
+            width: Some(width),
+            dash: None,
+        })),
+        ..LookWords::default()
+    };
+    let said = [&[line.to_string().as_str()], dash].concat().join(" ");
+    LookWords::kept(&said).map(|line| line.to_string())
 }
 
 fn corner(said: &str) -> Result<f64, ToolError> {

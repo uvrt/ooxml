@@ -13,7 +13,7 @@
 //!
 //! Must not: read a look's words ([`super::words`]), or choose which look a shape has.
 
-use super::words::{colour_words, Colours, LineWords, LookWords, Piece, Said, ShadowWords, TextWords};
+use super::words::{colour_words, Colours, LineWords, LookWords, Piece, Said, ShadowWords, TextWords, ANGLE};
 use crate::args::look::Shadow as ShadowArg;
 use crate::edit::Working;
 use crate::shapes::look::{effects_of, looked, Look};
@@ -330,7 +330,7 @@ fn gradient(colours: &Colours) -> Gradient {
     let stops = stops.map(|(k, (colour, _))| (py_round(place(k) * 1000.0), colour.clone()));
     Gradient {
         stops: stops.collect(),
-        angle: rotation_of(colours.angle.unwrap_or(90.0)),
+        angle: rotation_of(colours.angle.unwrap_or(ANGLE)),
         rings: colours.rings.map(|rings| match rings {
             "circle" => Rings::Circle,
             "rect" => Rings::Rect,

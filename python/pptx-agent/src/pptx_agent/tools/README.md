@@ -442,6 +442,9 @@ calls need not repeat them:
 - **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
   `inherit` takes it out of the look: what lies under it, the template's default, shows. Shapes that have the look keep what it
   gave them; new ones get it as it is now, as the reply says.
+- **Giving a shape one**: `look` in an item of `ppt_add_shape`, `{"preset": "rect", "box": {"x": 40, "y": 90, "w": 200, "h": 80}, "look": "card"}`.
+  What the item states itself goes over the look, piece by piece, and the look over the template's default for new shapes. Only a
+  rectangle takes the corner, as many points on any size; a line takes the look's line and shadow alone.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 
