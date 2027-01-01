@@ -7,9 +7,8 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use ooxml_fonts::office::KerningSource;
 use ooxml_fonts::testing::repo_office_tables;
-use ooxml_render::{DrawingRules, TableMeasurer, POWERPOINT};
+use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_text::{Advances, Faces, Setting, Style};
 use serde_json::Value;
 
@@ -113,15 +112,11 @@ fn drawn_size(case: &str) -> Option<f64> {
 
 /// Every letter of a line in each cut of the faces a collection holds several of, on Windows: each
 /// cut's own advances (decision text-cut-widths-2027-01-01). Another cut's were 1 to 28 pt off
-/// over a line, Papyrus's 249. Kerned by the `kern` feature, as Windows kerns these faces; PowerPoint for Mac, which the
-/// drawing follows, takes a static face's `kern` table.
+/// over a line, Papyrus's 249. Kerned by the pairs of the `kern` tables of Windows' files, which the Mac's lack
+/// some of (decision text-kerning-windows-2027-01-01).
 #[test]
 fn letters_of_each_cut_stand_where_powerpoint_for_windows_sets_them() {
-    let rules = DrawingRules {
-        kerning: KerningSource::FEATURE,
-        ..POWERPOINT
-    };
-    let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let seen = observed(include_str!("../../powerpoint/observations/windows/cut-widths.json"));
     let (mut checked, mut wrong) = (0, Vec::new());
     for line in seen["cases"].as_array().unwrap() {
@@ -132,13 +127,11 @@ fn letters_of_each_cut_stand_where_powerpoint_for_windows_sets_them() {
         let style = Style::new(cut.starts_with("bold"), cut.ends_with("italic"));
         let set = set(face, number(&seen["size"]), style, true);
         let places = line["places"].as_array().unwrap();
-        // (Windows' PT Serif kerns a few pairs the Mac's does not: XY, yz, a full stop and comma)
-        let near = if face.starts_with("PT Serif") { 0.85 } else { 0.45 };
         let (mut before, mut off) = (0.0, 0.0);
         for (i, (at, _)) in text.char_indices().enumerate().skip(1) {
             let through = width(&text[..=at], &set, &measure) - width(&text[at..=at], &set, &measure);
             off = through - number(&places[i]);
-            if f64::abs(off - before) > near {
+            if f64::abs(off - before) > 0.45 {
                 wrong.push(format!("{face} {cut} {}: {:.2}", &text[at - 1..=at], off - before));
             }
             before = off;
@@ -150,6 +143,52 @@ fn letters_of_each_cut_stand_where_powerpoint_for_windows_sets_them() {
     }
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
     assert!(checked > 2_000, "{checked}");
+}
+
+/// Pairs as PowerPoint for Windows kerns them, beside what their kerning adds here: by the `kern`
+/// table, where the `GPOS` feature says otherwise too (Aptos, Segoe UI; Lato has the feature alone and is not
+/// kerned), and of the characters that share a glyph the last alone (decision text-kerning-windows-2027-01-01).
+#[test]
+fn pairs_are_kerned_as_powerpoint_for_windows_kerns_them() {
+    let (tables, measure) = (repo_office_tables(), measure());
+    let seen = observed(include_str!("../../powerpoint/observations/windows/kerning.json"));
+    let (mut wrong, mut checked) = (Vec::new(), 0);
+    for (key, size) in [("pairs", 24.0), ("shared", 32.0)] {
+        for case in seen[key].as_array().unwrap() {
+            let [face, cut] = [0, 1].map(|i| case[i].as_str().unwrap());
+            let style = Style::new(cut.starts_with("bold"), cut.ends_with("italic"));
+            let table = tables.own_face(face).or_else(|| tables.metrics_for(face));
+            // no table, or another face's widths (Meiryo UI), or no such cut of Segoe UI here
+            let Some(table) =
+                table.filter(|_| face != "Meiryo UI" && (face, cut.ends_with("italic")) != ("Segoe UI", true))
+            else {
+                continue;
+            };
+            for (pair, theirs) in case[2].as_object().unwrap() {
+                if pair.chars().any(|ch| table.advance(ch, style).is_none()) {
+                    continue; // U+2010, U+037E: in no table of ours
+                }
+                let [with, without] = [true, false].map(|kern| width(pair, &set(face, size, style, kern), &measure));
+                let (ours, theirs) = ((with - without) / size * 1000.0, number(theirs));
+                // (one reading of a place is up to 0.3 pt off: 5 of them by more than 0.009 em)
+                if (ours - theirs).abs() > 14.0 {
+                    wrong.push(format!("{key} {face} {cut} {pair:?}: {ours:.0}, there {theirs}"));
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 2_400, "{checked}");
+    // the hyphen drawn at a soft one kerns as a hyphen
+    for case in seen["soft_hyphen"].as_array().unwrap() {
+        let [face, pair] = [0, 1].map(|i| case[i].as_str().unwrap());
+        let [with, without] = [true, false].map(|kern| width(pair, &set(face, 20.0, Style::REGULAR, kern), &measure));
+        let (ours, theirs) = ((with - without) / 20.0 * 1000.0, number(&case[2]));
+        if (ours - theirs).abs() > 9.0 {
+            wrong.push(format!("soft {face} {pair}: {ours:.0}, there {theirs}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// Superscript (two thirds) and small capitals (four fifths) from 1 to 60 pt: what is rounded is
