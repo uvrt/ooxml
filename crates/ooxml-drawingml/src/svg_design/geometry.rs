@@ -5,8 +5,9 @@
 
 use super::affine::{Affine, Turned};
 use super::dash::Walk;
+use super::looks::{Boxed, Own};
 use super::paint::Effect;
-use super::{Alt, Around, Form, Item, Made, Place, Reader, Shape, Stroke};
+use super::{Alt, Around, Fill, Form, Item, Made, Place, Reader, Shape, Stroke};
 use crate::freeform::{Freeform, PathError, Point, Step, MAX_COORDINATE, MAX_STEPS};
 use svgtypes::PointsParser;
 
@@ -97,10 +98,19 @@ impl Reader<'_, '_> {
         for form in forms {
             let form = blur.map_or(form.clone(), |deviation| blurred(&form, deviation));
             let area = !matches!(form, Form::Line(..));
+            let open = matches!(&form, Form::Path(path) if !path.closed());
+            let area = area && !(open && own.boxed.as_ref().is_some_and(Boxed::unfilled));
             let fill = area.then(|| self.fill(&drawn.extent(), &form, own, label)).flatten();
             let outline = (&form, &drawn.extent(), walk.as_ref());
             let (stroke, arc) = self.stroke(at, outline, own, label);
             if fill.is_none() && stroke.is_none() {
+                if own.boxed.is_some() {
+                    self.note(
+                        label,
+                        "neither it nor its look says a fill or a line: nothing shows",
+                        true,
+                    );
+                }
                 continue;
             }
             let form = match (form, &stroke) {
@@ -109,7 +119,14 @@ impl Reader<'_, '_> {
             };
             // one shadow, from the rearmost part
             let shadow = shadow.clone().filter(|_| items.is_empty());
-            let mut push = |form, fill, stroke, shadow| {
+            let mut push = |form, fill: Option<Fill>, stroke: Option<Stroke>, shadow, split: Own| {
+                let worn = own.boxed.as_ref().map(|boxed| {
+                    let mut worn = boxed.worn.clone();
+                    worn.own.fill |= split.fill;
+                    worn.own.line |= split.line;
+                    worn.own.shadow |= !items.is_empty();
+                    worn
+                });
                 items.push(Item {
                     ids: Vec::new(),
                     label: label.to_owned(),
@@ -120,18 +137,20 @@ impl Reader<'_, '_> {
                         stroke,
                         shadow,
                         soft_edge: blur.map(|deviation| deviation * SOFT_EDGE),
+                        worn,
                     })),
                     place: Place::default(),
                 });
             };
+            let split = Own::default();
             match arc {
                 // an arc is no area to fill
                 Some(arc) if fill.is_some() => {
-                    push(form, fill, None, shadow);
-                    push(arc, None, stroke, None);
+                    push(form, fill, None, shadow, Own { line: true, ..split });
+                    push(arc, None, stroke, None, Own { fill: true, ..split });
                 }
-                Some(arc) => push(arc, None, stroke, shadow),
-                None => push(form, fill, stroke, shadow),
+                Some(arc) => push(arc, None, stroke, shadow, split),
+                None => push(form, fill, stroke, shadow, split),
             }
         }
         items

@@ -8,7 +8,7 @@
 
 use super::geometry::FAR;
 use super::values::cut;
-use super::{flow, Alt, Around, Filled, Item, Made, Place, Reader, Run, TextBlock};
+use super::{flow, Alt, Around, Filled, Item, Made, Place, Reader, Run, RunLook, TextBlock};
 use crate::freeform::{Point, MAX_COORDINATE};
 use ooxml_xml::Node;
 
@@ -33,6 +33,8 @@ struct Line {
     y: f64,
     side: i8,
     size: f64,
+    /// How far its baseline is below its place, times its size.
+    hang: f64,
     runs: Vec<Run>,
 }
 
@@ -111,6 +113,7 @@ impl Reader<'_, '_> {
                     pitch: leading.or(second),
                     width,
                     degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
+                    hang: first.hang,
                     lines: lines.into_iter().map(|l| l.runs).collect(),
                 });
                 // (where its group puts it too)
@@ -280,8 +283,7 @@ impl Reader<'_, '_> {
             return;
         }
         let size = own.font_size();
-        let colour = self.flat("fill", own, label);
-        let Some(colour) = colour else {
+        let Some(colour) = self.ink(own, label) else {
             return self.note(label, "text without a fill does not show", true);
         };
         if own.get("stroke").is_some_and(|s| s != "none") {
@@ -305,12 +307,25 @@ impl Reader<'_, '_> {
                     _ => -1,
                 },
                 size,
+                hang: below / size.max(1e-9),
                 runs: Vec::new(),
             });
             pen.going = true;
         }
         if let Some(line) = pen.lines.last_mut() {
             line.runs.push(run);
+        }
+    }
+
+    /// The colour of a text in `own`: its look's, or its fill's; `None` where it has none.
+    fn ink(&mut self, own: &Around, label: &str) -> Option<super::Colour> {
+        let looks = own.word_colour().and_then(|colour| self.colour(&colour, own));
+        match looks {
+            Some(colour) => Some(super::Colour {
+                alpha: colour.alpha * own.opacity,
+                ..colour
+            }),
+            None => self.flat("fill", own, label),
         }
     }
 
@@ -353,6 +368,11 @@ impl Reader<'_, '_> {
             spacing: spacing.map(|v| v.clamp(-4000.0, 4000.0)),
             colour,
             values: Vec::new(),
+            stated: ["font-size", "font-weight", "font-style"].map(|name| own.get(name).is_some()),
+            look: own.words.clone().map(|look| RunLook {
+                colour: look.colour && own.opacity >= 1.0,
+                ..look
+            }),
         }
     }
 

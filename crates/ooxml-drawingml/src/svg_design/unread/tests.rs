@@ -148,11 +148,14 @@ fn a_name_nobody_knows_is_said() {
     let read = super::super::read(
         tree.root(),
         (0.0, 0.0, 9.0, 9.0),
-        &|_| None,
+        super::super::Given {
+            theme: &|_| None,
+            images: &images,
+            values: &|_| None,
+            objects: super::super::Objects::NONE,
+            looks: &|_, _| Ok(None),
+        },
         &mut |_| None,
-        &images,
-        &|_| None,
-        super::super::Objects::NONE,
     )
     .unwrap();
     assert_eq!(read.notes[0].what, "a background is not made: draw a rect first");
@@ -162,11 +165,14 @@ fn a_name_nobody_knows_is_said() {
     assert!(super::super::read(
         tree.root(),
         (0.0, 0.0, 9.0, 9.0),
-        &|_| None,
+        super::super::Given {
+            theme: &|_| None,
+            images: &images,
+            values: &|_| None,
+            objects: super::super::Objects::NONE,
+            looks: &|_, _| Ok(None),
+        },
         &mut |_| None,
-        &images,
-        &|_| None,
-        super::super::Objects::NONE,
     )
     .is_err());
 }

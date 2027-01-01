@@ -453,6 +453,10 @@ calls need not repeat them:
   A shape resized by a tool, or a member of a resized group, keeps the corner's points.
 - **A shape from another deck**, imported or following a sample there, takes this deck's look of the same name, but for what
   is its own; the reply counts them in `looks`. Without one here, or on a slide that keeps its own master, the formatting stays.
+- **In a drawing**: `look="card"` on an element of `ppt_add_svg` or on a `g`. With `display:flex` or `grid` the `g` draws its box in the look and
+  gives its text to the texts inside, which are measured in it; a plain `g` has the look on its rearmost filled shape and its texts. A text that
+  says nothing itself and stands wholly on a shape with a look has that shape's text. What the element, its class or its style says goes over
+  the look. `ppt_tiles` takes `look` for its new shapes, not beside `like` or `targets`, whose format they would have.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 

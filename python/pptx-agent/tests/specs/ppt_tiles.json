@@ -70,6 +70,10 @@
     "description": "New shapes copy this one: geometry, fill, outline, text format line by line. Default a plain rectangle.",
     "type": "string"
    },
+   "look": {
+    "description": "New shapes: one of the deck's looks (describe).",
+    "type": "string"
+   },
    "preview": {
     "description": "Report only, write nothing.",
     "type": "boolean"

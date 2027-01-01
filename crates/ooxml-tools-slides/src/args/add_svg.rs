@@ -1,6 +1,6 @@
 //! Owns: `ppt_add_svg`'s definition (new since 0.1: decisions svg-to-shapes-2026-12-25, svg-text-wraps-2026-12-25,
 //! svg-reply-lists-2026-12-26, svg-places-children-2026-12-28, svg-images-2026-12-29,
-//! svg-places-shapes-2026-12-31).
+//! svg-places-shapes-2026-12-31, looks-in-drawings-2027-01-01).
 //!
 //! Must not: hold a handler.
 

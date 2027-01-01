@@ -6,6 +6,7 @@
 //! Must not: read a property (its reader does), or say more of a value than whether it is the
 //! default or cannot be read.
 
+use super::looks::takes;
 use super::picture::is_image;
 use super::{flow, Reader};
 use std::borrow::Cow;
@@ -221,7 +222,11 @@ pub(super) fn said_of(tag: &str, name: &str, value: &str) -> Option<(Said, bool)
     if among(QUIET, name) || QUIET_FAMILIES.iter().any(|f| name.starts_with(f)) {
         return None;
     }
+    if name == "look" && takes(tag) {
+        return None;
+    }
     let words = match (tag, name) {
+        (_, "look") => "a look is for a shape, a text or a g".into(),
         ("text" | "tspan", "width" | "inline-size") => "a text's width is its inline-size, stated on the text".into(),
         _ => {
             let name: String = name.chars().take(40).collect();

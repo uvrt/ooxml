@@ -1,5 +1,5 @@
 //! Owns: the shape each of `ppt_tiles`' is made like ([`Pattern`]): a plain rectangle as
-//! `ppt_add_shape` makes one (in the look the theme defines for shapes), or a copy of
+//! `ppt_add_shape` makes one (in the look the theme defines for shapes, and one of the deck's over it), or a copy of
 //! the shape `like` names -- its geometry, fill, outline, effects and text frame, line k of the text in its paragraph k's format (the
 //! paragraph's and its first run's; later lines in its last paragraph's) -- never its id,
 //! alt text, link, kept values, turn or autofit: a tile's size is its cell's; and a shape
@@ -10,23 +10,26 @@
 
 use super::WHERE;
 use crate::edit::Working;
+use crate::looks::wear::{DeckLook, Wearer, Wears};
 use crate::place::Host;
 use crate::read::compact::kind_word;
 use crate::shapes::glued::drawingml_like;
-use crate::shapes::new_look::{begun, theme_part};
-use crate::text::resolve_at;
+use crate::shapes::new_look::{begun_under, theme_part};
+use crate::text::{resolve_at, Found};
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::text_edit::{blank_like, paragraph_like};
 use ooxml_drawingml::text_format::shape_body;
 use ooxml_drawingml::transform::{of_properties, set_extent, set_offset};
 use ooxml_slides::copies::{renumbered, with_relationships_from, Origin};
 use ooxml_slides::default_text::Made;
-use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, with_shape_added, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::reshape::shape_at;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
 use serde_json::Value;
+use std::sync::Arc;
 
 /// What each tile is a copy of.
 pub(super) struct Pattern {
@@ -56,7 +59,7 @@ impl Pattern {
     pub(super) fn of(
         working: &mut Working,
         host: &Host,
-        like: Option<&str>,
+        (like, look): (Option<&str>, Option<&DeckLook>),
         language: &str,
     ) -> Result<Pattern, ToolError> {
         let plain = autoshape(
@@ -71,7 +74,8 @@ impl Pattern {
         );
         let Some(like) = like else {
             let theme = theme_part(working, &host.part);
-            let (plain, _) = begun(working, &host.part, theme.as_deref(), Made::Shape, &plain)?;
+            let said = look.map(DeckLook::of_runs).unwrap_or_default();
+            let (plain, _) = begun_under(working, &host.part, theme.as_deref(), (Made::Shape, &said), &plain)?;
             return Ok(Pattern::from(&plain, &plain, shape_name("rect")));
         };
         let source = resolve_at(working.deck(), like, "like")?;
@@ -150,6 +154,46 @@ impl Pattern {
             lines,
             name,
         }
+    }
+
+    /// It in `look`, as the tile `id` of `size` has it, which is put on `host`'s part for that.
+    ///
+    /// # Errors
+    /// The part.
+    pub(super) fn wear(
+        &mut self,
+        working: &mut Working,
+        host: &Host,
+        (look, id, size): (&DeckLook, u64, (i64, i64)),
+        warnings: &mut Vec<String>,
+    ) -> Result<(), ToolError> {
+        let lost = || ToolError::internal("a tile went missing", WHERE);
+        let frame = Transform {
+            cx: size.0,
+            cy: size.1,
+            ..Transform::default()
+        };
+        let tree = working.tree(&host.part)?;
+        let root = with_shape_added(tree.root(), self.tile(id, &frame, "")).ok_or_else(lost)?;
+        working.put(&host.part, tree.with_root(Arc::new(root)));
+        let found = Found {
+            part: host.part.clone(),
+            sheet: host.sheet.clone(),
+            local: id.to_string(),
+        };
+        let wearer = Wearer {
+            found: &found,
+            size,
+            line: false,
+            own: &[],
+            of: Wears::Shape,
+        };
+        look.worn(working, &wearer, (&host.address(&found.local), warnings))?;
+        let tree = working.tree(&host.part)?;
+        let place = working.index(&tree).find(&found.local).map(|one| one.path.clone());
+        let made = place.and_then(|path| shape_at(tree.root(), &path)).ok_or_else(lost)?;
+        self.shape = without_paragraphs(made);
+        Ok(())
     }
 
     /// How many lines have a format of their own.

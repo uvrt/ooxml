@@ -37,11 +37,14 @@ pub(super) fn read_with(inner: &str, measure: Measure<'_>) -> Result<Design, Svg
     read(
         parse_svg(svg.as_bytes())?.root(),
         (0.0, 0.0, 400.0, 200.0),
-        &theme,
+        Given {
+            theme: &theme,
+            images: &images,
+            values: &|_| None,
+            objects: super::used::tests::SLIDE,
+            looks: &super::looks::tests::looks,
+        },
         measure,
-        &images,
-        &|_| None,
-        super::used::tests::SLIDE,
     )
 }
 
@@ -582,11 +585,14 @@ fn a_transform_onto_a_line_draws_nothing() {
     let read = read(
         root.root(),
         (0.0, 0.0, 960.0, 540.0),
-        &theme,
+        Given {
+            theme: &theme,
+            images: &known,
+            values: &|_| None,
+            objects: Objects::NONE,
+            looks: &|_, _| Ok(None),
+        },
         &mut measure,
-        &known,
-        &|_| None,
-        Objects::NONE,
     );
     let made = read.unwrap();
     assert!(matches!(

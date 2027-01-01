@@ -364,11 +364,14 @@ fn slips_of_the_pen_are_followed() {
     let made = super::super::read(
         tree.root(),
         area,
-        &|_| None,
+        super::super::Given {
+            theme: &|_| None,
+            images: &images,
+            values: &|_| None,
+            objects: Objects::NONE,
+            looks: &|_, _| Ok(None),
+        },
         &mut |b| Some(sized(b)),
-        &images,
-        &|_| None,
-        Objects::NONE,
     )
     .unwrap();
     assert_eq!(boxes(&made)[0].1, [190.0, 95.0, 20.0, 10.0]);

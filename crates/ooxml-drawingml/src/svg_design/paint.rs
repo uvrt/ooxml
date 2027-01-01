@@ -6,6 +6,7 @@
 use super::affine::Affine;
 use super::dash::{Dashes, Left, Walk};
 use super::geometry::UNBLURRED;
+use super::looks::OF_LOOK;
 use super::style::Node;
 use super::{theme_name, Around, Colour, Fill, Form, Head, Reader, Shadow, Stroke, Way};
 use crate::freeform::Point;
@@ -213,6 +214,9 @@ impl Reader<'_, '_> {
                 Some(colour) => self.colour(colour, own),
                 None => Some(Colour::plain([0; 3], 1.0, false)),
             };
+        }
+        if let Some(words) = text.strip_prefix(OF_LOOK) {
+            return self.look_colour(words);
         }
         let (name, modifiers) = text.split_once(' ').unwrap_or((text, ""));
         if let Some(name) = theme_name(name) {

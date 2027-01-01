@@ -90,6 +90,7 @@ mod slides_table_plain;
         mod slides_text;
         mod slides_table_styles;
         mod slides_tiles;
+        mod slides_tiles_look;
         mod slides_word_runs;
     }
     _ => {}
