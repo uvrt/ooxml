@@ -24,12 +24,15 @@ fn reaches() -> &'static Rows<3> {
     REACHES.get_or_init(|| rows(include_str!("../data/reaches.tsv")))
 }
 
+/// Each family's cuts, by table key, with what a row of [`reaches`] says of each.
+type CutReaches = HashMap<String, Vec<(Cut, [u32; 3])>>;
+
 /// The bold, italic and bold italic cuts' of the families whose cuts do not all reach as far, as
 /// [`reaches`]: every cut such a family has.
-fn cut_reaches() -> &'static HashMap<String, Vec<(Cut, [u32; 3])>> {
-    static CUTS: OnceLock<HashMap<String, Vec<(Cut, [u32; 3])>>> = OnceLock::new();
+fn cut_reaches() -> &'static CutReaches {
+    static CUTS: OnceLock<CutReaches> = OnceLock::new();
     CUTS.get_or_init(|| {
-        let mut out: HashMap<String, Vec<(Cut, [u32; 3])>> = HashMap::new();
+        let mut out = CutReaches::new();
         for line in include_str!("../data/reach-cuts.tsv").lines() {
             let mut cells = line.split('\t');
             let (Some(name), Some(cut)) = (cells.next(), cells.next().and_then(cut_named)) else {

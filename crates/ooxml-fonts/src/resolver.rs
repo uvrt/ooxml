@@ -305,12 +305,16 @@ impl FaceResolver {
                 supplied: false,
             };
         }
+        self.stood_in(family, names)
+    }
+
+    /// The face that stands in for `family`, which nothing knows, after the `names` it has itself.
+    fn stood_in(&self, family: &str, mut names: Vec<String>) -> NamedFace {
         let stand_in = stand_in_for(family);
         let embedded = self.embedded.get(&family_key(stand_in)).cloned().map(Table::Held);
         let supplied = self.office.supplied(stand_in).filter(|_| embedded.is_none());
         let file = supplied.map(|file| Table::Held(Arc::clone(&file.table)));
         let table = embedded.or(file).or_else(|| self.measured(stand_in));
-        let mut names = names;
         names.extend(drawn_names(stand_in));
         NamedFace {
             apart: supplied.is_none() && table.as_ref().is_some_and(|t| self.drawn_wider(t, &names)),
