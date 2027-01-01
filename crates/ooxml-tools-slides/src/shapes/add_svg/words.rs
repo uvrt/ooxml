@@ -156,7 +156,7 @@ impl Words {
                     italic: stated(run.italic, text.and_then(|t| t.italic), look.is_some_and(|l| l.italic)),
                     underline: run.underline.then_some(true),
                     strike: run.strike.then_some(true),
-                    size: Some(run.size).filter(|_| !look.is_some_and(|l| l.size)),
+                    size: (!look.is_some_and(|l| l.size)).then_some(run.size),
                     // (none is what the shape's text has anyway)
                     spacing: run.spacing.filter(|s| *s != 0.0),
                     font: run.families.first().or(unnamed).cloned(),

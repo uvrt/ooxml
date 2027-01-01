@@ -283,15 +283,7 @@ impl Reader<'_, '_> {
             return;
         }
         let size = own.font_size();
-        let looks = own.word_colour().and_then(|colour| self.colour(&colour, own));
-        let colour = match looks {
-            Some(colour) => Some(super::Colour {
-                alpha: colour.alpha * own.opacity,
-                ..colour
-            }),
-            None => self.flat("fill", own, label),
-        };
-        let Some(colour) = colour else {
+        let Some(colour) = self.ink(own, label) else {
             return self.note(label, "text without a fill does not show", true);
         };
         if own.get("stroke").is_some_and(|s| s != "none") {
@@ -322,6 +314,18 @@ impl Reader<'_, '_> {
         }
         if let Some(line) = pen.lines.last_mut() {
             line.runs.push(run);
+        }
+    }
+
+    /// The colour of a text in `own`: its look's, or its fill's; `None` where it has none.
+    fn ink(&mut self, own: &Around, label: &str) -> Option<super::Colour> {
+        let looks = own.word_colour().and_then(|colour| self.colour(&colour, own));
+        match looks {
+            Some(colour) => Some(super::Colour {
+                alpha: colour.alpha * own.opacity,
+                ..colour
+            }),
+            None => self.flat("fill", own, label),
         }
     }
 

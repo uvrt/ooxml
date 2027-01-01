@@ -22,10 +22,13 @@ use std::sync::Arc;
 /// How far past a shape's edge a text may reach and still be on it, points.
 const PAST: f64 = 0.5;
 
+/// A look as the SVG's reader needs it, and as it is written.
+type Both = (Arc<Dress>, DeckLook);
+
 /// The looks a drawing asked for, by the name it asked with.
 #[derive(Default)]
 pub(super) struct Known {
-    named: RefCell<HashMap<String, Option<(Arc<Dress>, DeckLook)>>>,
+    named: RefCell<HashMap<String, Option<Both>>>,
     failed: RefCell<Option<ToolError>>,
 }
 

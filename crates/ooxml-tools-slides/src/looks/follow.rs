@@ -292,6 +292,16 @@ struct Came {
     kept: bool,
 }
 
+/// What a shape whose record is `of` such a kind has of a look; `None` for a kind not known here.
+fn pieces(of: &str, made: Made) -> Option<&'static [Piece]> {
+    Some(match (of, made) {
+        (Worn::TEXT, _) => &[Piece::Text],
+        ("" | Worn::DRAWN, Made::Line) => &[Piece::Line, Piece::Shadow],
+        ("" | Worn::DRAWN, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
+        _ => return None,
+    })
+}
+
 /// `shape`, whose look said `was` and now `is`, following it, its record written anew. `None` where its record is not read here.
 fn followed(
     shape: &Element,
@@ -304,12 +314,7 @@ fn followed(
         words => LookWords::kept(words)?,
     };
     let mut own: Vec<Piece> = worn.own.split_whitespace().map(Piece::named).collect::<Option<_>>()?;
-    let pieces: &[Piece] = match (worn.of.as_str(), under.made) {
-        (Worn::TEXT, _) => &[Piece::Text],
-        ("" | Worn::DRAWN, Made::Line) => &[Piece::Line, Piece::Shadow],
-        ("" | Worn::DRAWN, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
-        _ => return None,
-    };
+    let pieces = pieces(&worn.of, under.made)?;
     let told = |piece: &Piece| was.said(*piece) != is.said(*piece);
     let properties = child(shape, "spPr")?;
     let a = drawingml_like(shape);

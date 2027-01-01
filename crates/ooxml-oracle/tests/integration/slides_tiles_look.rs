@@ -1,6 +1,8 @@
 //! `ppt_tiles`' new shapes in one of the deck's named looks (made-up data; production round 89, request 2,
 //! part 3a): over the template's default, its text measured in it, each with the record a changed look finds it by.
 
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
 use crate::slides_tiles::{host, ok, part, tiles, TWO_MASTERS};
 use serde_json::{json, Value};
 
