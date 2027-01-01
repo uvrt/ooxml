@@ -602,6 +602,28 @@ mod tests {
         assert_eq!(POWERPOINT.drawn_face('あ', Some("No Such Face")), None);
     }
 
+    /// What PowerPoint for Windows takes from Cambria Math and MS Gothic; Word's answers stay.
+    #[test]
+    fn symbols_of_cambria_math_and_ms_gothic_are_powerpoints_alone() {
+        for ch in "⇒⇔↻◆▸①⑮⑳❶❿≡".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
+        }
+        for ch in "℃℉⟵⟶".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
+            assert_eq!(
+                (WORD.face(ch, Slot::Stated), WORD.drawn_families(ch)),
+                (None, vec![]),
+                "{ch}"
+            );
+        }
+        for ch in "│┌┼━".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("MS Gothic"), "{ch}");
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
+        }
+        assert_eq!(POWERPOINT.face('➀', Slot::Stated), Some("Segoe UI Symbol"));
+    }
+
     /// PowerPoint: Windows' faces where Windows and the Mac differ (Yu Gothic, Aptos, Segoe UI
     /// Emoji; fallback-follows-windows-2026-12-03); Word: the Mac's.
     #[test]
@@ -626,30 +648,17 @@ mod tests {
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Times New Roman"));
             assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"));
         }
-        // what PowerPoint for Windows takes from Cambria Math and MS Gothic: Word's answers stay
-        for ch in "⇒⇔↻◆▸①⑮⑳❶❿≡".chars() {
-            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
-            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
-        }
-        for ch in "℃℉⟵⟶".chars() {
-            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
-            assert_eq!(
-                (WORD.face(ch, Slot::Stated), WORD.drawn_families(ch)),
-                (None, vec![]),
-                "{ch}"
-            );
-        }
-        for ch in "│┌┼━".chars() {
-            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("MS Gothic"), "{ch}");
-            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
-        }
-        assert_eq!(POWERPOINT.face('➀', Slot::Stated), Some("Segoe UI Symbol"));
         assert_eq!(POWERPOINT.drawn_families('→'), ["Times New Roman", "Tinos"]);
         assert_eq!(
             POWERPOINT.drawn_families('漢'),
             ["Yu Gothic", "Noto Sans JP", "MS Gothic"]
         );
         assert!(POWERPOINT.drawn_families('a').is_empty());
+    }
+
+    /// An emoji is a cluster of Segoe UI Emoji, as wide as Windows draws it; one shown as text is a symbol.
+    #[test]
+    fn emoji_fall_back_by_the_cluster() {
         let segoe = |advance| {
             Some(Fallback::Measured {
                 face: "Segoe UI Emoji",
