@@ -74,10 +74,11 @@ def test_the_text_tools_are_never_strict_and_what_is_stays_within_the_limits() -
 
 
 def test_what_a_definition_no_longer_shows_is_still_read() -> None:
-    # `target` made room for `shadow` under the 24: not sent, taken as before (round 75)
+    # `target` made room for `shadow` under the 24: not sent, taken as before (round 75);
+    # `flip` says what `flip_h` and `flip_v` did one each, which made room for `look` (round 89)
     (tool,) = (tool for tool in TOOLS if tool.name == "ppt_set_shape")
     item = tool.schema["properties"]["items"]["items"]["properties"]
     sent = tool.canonical["properties"]["items"]["items"]
-    assert set(item) - set(sent["properties"]) == {"target"}
-    assert item["target"]["notSent"] is True
+    assert set(item) - set(sent["properties"]) == {"target", "flip_h", "flip_v"}
+    assert all(item[name]["notSent"] is True for name in ("target", "flip_h", "flip_v"))
     assert sent["required"] == ["targets"]
