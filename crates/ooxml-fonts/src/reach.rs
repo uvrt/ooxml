@@ -1,9 +1,10 @@
 //! Owns: how far a face reaches above and below its baseline as Windows reads it (`reach`, asked through
 //! [`crate::OfficeTables::reach`]), from `data/reaches.tsv` (written by
-//! `crates/ooxml-fonts/tools/extract_font_metrics.py`): the `OS/2` win ascent and descent, or, where the
+//! `crates/ooxml-fonts/tools/extract_font_metrics.py`) and `data/reach-cuts.tsv` (read on Windows): the `OS/2` win ascent and descent, or, where the
 //! face sets USE_TYPO_METRICS, the typographic ascender with its line gap, and the descender -- what
 //! PowerPoint stands a picture bullet by (decision text-bullets-2026-12-30) and shares a line's box
-//! by (text-reaches-2026-12-30).
+//! by (text-reaches-2026-12-30). A family's bold and italic cuts have rows of their own where they
+//! say otherwise than its upright (text-reach-cuts-2027-01-01).
 //!
 //! And the same of a face whose file is at hand ([`of_file`]): an application's, a document's.
 //!
@@ -11,27 +12,71 @@
 
 use crate::be::{i16_at, u16_at};
 use crate::cap::{family_row, rows, Rows};
-use crate::office::OfficeFace;
+use crate::office::{Cut, OfficeFace};
 use crate::substitutes::{family_key, substitution_for};
+use ooxml_base::Style;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// The reaches, by table key: up, down, units per em.
+/// The uprights' reaches, by table key: up, down, units per em.
 fn reaches() -> &'static Rows<3> {
     static REACHES: OnceLock<Rows<3>> = OnceLock::new();
     REACHES.get_or_init(|| rows(include_str!("../data/reaches.tsv")))
 }
 
-/// How far the face `family` reaches up and down, in ems: by its own row, else that of the face its
-/// substitution row names (Arial, not the Arimo it is drawn with, whose numbers may be others), else
-/// as [`crate::cap::cap_ratio`] finds its table; `None` for one without a row.
+/// The bold, italic and bold italic cuts' of the families whose cuts do not all reach as far, as
+/// [`reaches`]: every cut such a family has.
+fn cut_reaches() -> &'static HashMap<String, Vec<(Cut, [u32; 3])>> {
+    static CUTS: OnceLock<HashMap<String, Vec<(Cut, [u32; 3])>>> = OnceLock::new();
+    CUTS.get_or_init(|| {
+        let mut out: HashMap<String, Vec<(Cut, [u32; 3])>> = HashMap::new();
+        for line in include_str!("../data/reach-cuts.tsv").lines() {
+            let mut cells = line.split('\t');
+            let (Some(name), Some(cut)) = (cells.next(), cells.next().and_then(cut_named)) else {
+                continue;
+            };
+            let numbers: Vec<u32> = cells.filter_map(|cell| cell.parse().ok()).collect();
+            if let Ok(numbers) = numbers.try_into() {
+                out.entry(family_key(name)).or_default().push((cut, numbers));
+            }
+        }
+        out
+    })
+}
+
+/// The cut a row of `data/reach-cuts.tsv` names.
+fn cut_named(name: &str) -> Option<Cut> {
+    match name {
+        "bold" => Some(Cut::Bold),
+        "italic" => Some(Cut::Italic),
+        "bold_italic" => Some(Cut::BoldItalic),
+        _ => None,
+    }
+}
+
+/// The row of the face with the table `name` in `style`: that cut's, else the nearest's the family
+/// has ([`Cut::order`]: Windows draws a bold italic it lacks from the bold, and stands it so), else
+/// the upright's. `None` where the upright has none.
+fn row(name: &str, style: Style) -> Option<[u32; 3]> {
+    let key = family_key(name);
+    let upright = reaches().get(&key).copied()?;
+    let own = cut_reaches().get(&key);
+    let cut = |cut: &Cut| own?.iter().find(|(c, _)| c == cut).map(|(_, numbers)| *numbers);
+    Some(Cut::of(style).order().iter().find_map(cut).unwrap_or(upright))
+}
+
+/// How far the face `family` reaches up and down in `style`, in ems: by its own row, else that of
+/// the face its substitution row names (Arial, not the Arimo it is drawn with, whose numbers may be
+/// others), else as [`crate::cap::cap_ratio`] finds its table; `None` for one without a row.
 pub(crate) fn reach<'t>(
     family: &str,
+    style: Style,
     metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<(f64, f64)> {
-    let own = |name: &str| reaches().get(&family_key(name)).copied();
-    let named = own(family).or_else(|| own(&substitution_for(family)?.office));
-    let found = named.or_else(|| family_row(reaches(), family, metrics_for, own_face));
+    let row = |name: &str| row(name, style);
+    let named = row(family).or_else(|| row(&substitution_for(family)?.office));
+    let found = named.or_else(|| family_row(row, family, metrics_for, own_face));
     let [up, down, em] = found?.map(f64::from);
     (em > 0.0).then_some((up / em, down / em))
 }
@@ -59,10 +104,11 @@ pub(crate) fn of_file(os2: &[u8], variable: bool) -> Option<(u32, u32)> {
 #[allow(clippy::indexing_slicing)]
 mod tests {
     use crate::office::{office_metrics_for, office_own_face};
+    use ooxml_base::Style;
 
     #[test]
     fn a_face_reaches_as_windows_reads_it() {
-        let reach = |family: &str| super::reach(family, office_metrics_for, office_own_face);
+        let reach = |family: &str| super::reach(family, Style::REGULAR, office_metrics_for, office_own_face);
         // USE_TYPO_METRICS: the typographic ascender (2800) and line gap (2867); win is 4880 and 2660
         assert_eq!(reach("Gabriola"), Some((5667.0 / 4096.0, 1296.0 / 4096.0)));
         // win: its hhea ascender and descender are 1521 and 527
@@ -80,6 +126,30 @@ mod tests {
         // variable on Windows: without the line gap (563)
         assert_eq!(reach("Sitka Text"), Some((1703.0 / 2250.0, 547.0 / 2250.0)));
         assert_eq!(reach("No Such Face 123"), None);
+    }
+
+    #[test]
+    fn a_cut_reaches_by_numbers_of_its_own() {
+        let reach = |family: &str, style| super::reach(family, style, office_metrics_for, office_own_face);
+        let [regular, bold, italic, both] = [Style::REGULAR, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC];
+        let heavy = Some((885.0 / 1000.0, 198.0 / 1000.0));
+        assert_eq!(reach("NanumGothic", bold), heavy);
+        // it has a bold and no italics
+        assert_eq!(reach("NanumGothic", both), heavy);
+        assert_eq!(reach("NanumGothic", italic), reach("NanumGothic", regular));
+        // all four
+        let cordia = [regular, bold, italic, both].map(|style| reach("cordia new", style).unwrap().1 * 4096.0);
+        assert_eq!(cordia, [2000.0, 1708.0, 1876.0, 1634.0]);
+        // a name in another language
+        assert_eq!(reach("游ゴシック", bold), reach("Yu Gothic", bold));
+        assert_ne!(reach("游ゴシック", bold), reach("游ゴシック", regular));
+        // no rows of its own: its cuts reach as its upright
+        assert_eq!(reach("Arial", bold), reach("Arial", regular));
+        assert_eq!(reach("No Such Face 123", bold), None);
+        // every row is of a family with an upright
+        for name in super::cut_reaches().keys() {
+            assert!(super::reaches().contains_key(name), "{name}");
+        }
     }
 
     #[test]

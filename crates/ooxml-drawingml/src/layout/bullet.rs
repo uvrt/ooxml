@@ -272,7 +272,8 @@ impl PictureBox {
     /// As PowerPoint for Windows draws one of `props`, its text of `text_size` points and beginning
     /// with the run `first` (`powerpoint/observations/windows/bullets.json`): 0.7 times the bullet's
     /// size high, as wide as the picture's own proportion makes it, its middle as far above the
-    /// baseline as the middle of what the bullet's face reaches up and down.
+    /// baseline as the middle of what the upright of the bullet's face reaches up and down, also
+    /// before bold or italic text (`windows/cuts.json`).
     pub(super) fn measured(
         props: &ParagraphProperties,
         text_size: f64,
@@ -290,7 +291,9 @@ impl PictureBox {
         PictureBox {
             width: height * proportion,
             height,
-            raised: m.reach(set.faces).map_or(0.0, |reach| middle(reach) - height / 2.0),
+            raised: m
+                .reach(set.faces, set.style)
+                .map_or(0.0, |reach| middle(reach) - height / 2.0),
         }
     }
 }

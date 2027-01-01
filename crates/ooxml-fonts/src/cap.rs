@@ -28,17 +28,16 @@ pub(crate) fn rows<const N: usize>(text: &str) -> Rows<N> {
         .collect()
 }
 
-/// The row of the face `family` is drawn with: the face's own table's, else the table's its
-/// substitution row measures it with (Calibri's Carlito, the face the raster draws), else the table's
-/// of its own cut with weight qualifiers peeled (`metrics_for` and `own_face`:
-/// [`crate::OfficeTables`]').
+/// The row, as `row` finds one by a table's name, of the face `family` is drawn with: the face's own
+/// table's, else the table's its substitution row measures it with (Calibri's Carlito, the face the
+/// raster draws), else the table's of its own cut with weight qualifiers peeled (`metrics_for` and
+/// `own_face`: [`crate::OfficeTables`]').
 pub(crate) fn family_row<'t, const N: usize>(
-    rows: &Rows<N>,
+    row: impl Fn(&str) -> Option<[u32; N]>,
     family: &str,
     metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<[u32; N]> {
-    let row = |name: &str| rows.get(&family_key(name)).copied();
     row(family)
         .or_else(|| metrics_for(family).and_then(|t| row(&t.name)))
         .or_else(|| own_face(family).and_then(|t| row(&t.name)))
@@ -57,7 +56,8 @@ pub(crate) fn cap_ratio<'t>(
     metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<f64> {
-    let [cap, em] = family_row(caps(), family, metrics_for, own_face)?;
+    let row = |name: &str| caps().get(&family_key(name)).copied();
+    let [cap, em] = family_row(row, family, metrics_for, own_face)?;
     (em > 0).then(|| f64::from(cap) / f64::from(em))
 }
 

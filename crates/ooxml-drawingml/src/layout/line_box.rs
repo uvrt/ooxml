@@ -1,8 +1,10 @@
 //! Owns: a line's box as PowerPoint makes it, and where in it its letters stand
 //! (`powerpoint/observations/text-baselines.json` and `windows/faces.json`, decisions
-//! text-baselines-2026-12-29 and text-reaches-2026-12-30):
-//! - each text has a box 1.2 times its size, shared above and below the baseline as its face
-//!   reaches up and down as Windows reads it ([`split`], [`DrawingMeasure::reach`]);
+//! text-baselines-2026-12-29 and text-reaches-2026-12-30; `windows/cuts.json`,
+//! text-reach-cuts-2027-01-01):
+//! - each text has a box 1.2 times its size, shared above and below the baseline as its face's own
+//!   cut, bold or italic, reaches up and down as Windows reads it ([`split`],
+//!   [`DrawingMeasure::reach`]);
 //! - a line reaches as far up as the text on it that reaches furthest, and as far down as the one
 //!   that does so most, which may be another; it is as high as its largest text, both reaches made
 //!   smaller together where they add up to more;
@@ -21,16 +23,16 @@
 use super::metrics::{faces, size_or};
 use crate::drawable::{LineShare, Paragraph, RunProperties};
 use crate::units::PX_PER_PT;
-use ooxml_text::{DrawingMeasure, Faces, Wrapped};
+use ooxml_text::{DrawingMeasure, Faces, Style, Wrapped};
 
 /// How much of a line higher or much lower than its text stands above the baseline.
 const SPACED: f64 = 0.75;
 
-/// How far a text in `faces` reaches above its baseline and below it, in ems: its line box, shared
+/// How far a text in `faces`, set in `style`, reaches above its baseline and below it, in ems: its line box, shared
 /// as `share` says.
-pub fn split(faces: Faces<'_>, share: LineShare, m: &dyn DrawingMeasure) -> (f64, f64) {
+pub fn split(faces: Faces<'_>, style: Style, share: LineShare, m: &dyn DrawingMeasure) -> (f64, f64) {
     let line = m.line_height_ratio(faces);
-    let above = match m.reach(faces) {
+    let above = match m.reach(faces, style) {
         Some((up, down)) if share == LineShare::Faces && up + down > 0.0 => line * up / (up + down),
         _ => m.ascender_ratio(faces),
     };
@@ -58,7 +60,7 @@ impl LineBox {
         let mut line = LineBox::default();
         for (properties, size) in texts {
             let size = properties.line_size(size);
-            let (above, below) = split(faces(properties), share, m);
+            let (above, below) = split(faces(properties), properties.style(), share, m);
             line.height = line.height.max(size * m.line_height_ratio(faces(properties)));
             line.above = line.above.max(size * above);
             line.below = line.below.max(size * below);
@@ -184,8 +186,6 @@ impl<'p> LineBoxes<'p> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ooxml_text::Style;
-
     /// Three faces: `High` nine parts above to one below, `Short` three to two, any other three to one.
     struct Two;
 
@@ -208,6 +208,13 @@ mod tests {
                 Some("Short") => (0.6, 0.4),
                 _ => (0.75, 0.25),
             })
+        }
+        /// Its bold one part above to one below.
+        fn reach(&self, faces: Faces<'_>, style: Style) -> Option<(f64, f64)> {
+            if style.bold {
+                return Some((0.5, 0.5));
+            }
+            self.em_box(faces)
         }
     }
 
@@ -239,6 +246,20 @@ mod tests {
             alone
         );
         near(LineBox::around([(&high, 10.0)], LineShare::Descender, &Two).above, 10.0);
+    }
+
+    #[test]
+    fn a_bold_word_reaches_as_its_own_cut() {
+        let high = set("High");
+        let bold = RunProperties {
+            bold: true,
+            ..set("High")
+        };
+        near(LineBox::around([(&bold, 10.0)], LineShare::Faces, &Two).above, 6.0);
+        // 10.8 above and 6 below are 16.8 of the 12 there are, whichever comes first
+        for runs in [[(&high, 10.0), (&bold, 10.0)], [(&bold, 10.0), (&high, 10.0)]] {
+            near(LineBox::around(runs, LineShare::Faces, &Two).above, 10.8 * 12.0 / 16.8);
+        }
     }
 
     #[test]

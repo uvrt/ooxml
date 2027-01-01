@@ -9,7 +9,8 @@
 //! application-fonts-first-2026-12-29: before the bundle's and before the Office tables, by face,
 //! as [`OfficeTables`] holds them); the font bundle's, a weight of its variable faces included;
 //! the table measured from Office; the family's upright, for a weight nothing holds; Calibri, for
-//! a family nothing knows (`powerpoint/observations/named-weights.json`).
+//! a family nothing knows (`powerpoint/observations/named-weights.json`), or Arial for the one
+//! PowerPoint for Windows draws in it ([`stand_in_for`]).
 //!
 //! Must not: read a font file (the bundle's and the folders' readers do), or serve Word,
 //! whose order is [`crate::WordFonts`]'.
@@ -28,6 +29,20 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 /// The family PowerPoint draws a face it does not know in.
 const STAND_IN: &str = "Calibri";
+/// The families PowerPoint for Windows, which has none of them, draws in Arial instead, all four
+/// cuts (`powerpoint/observations/windows/cuts.json`, decision text-reach-cuts-2027-01-01), by key.
+/// Here and not in the substitution table, which Word and Excel read too: they are not measured.
+const IN_ARIAL: [&str; 1] = ["helvetica neue"];
+
+/// The family that stands in for `family`, which nothing knows.
+fn stand_in_for(family: &str) -> &'static str {
+    if IN_ARIAL.contains(&family_key(family).as_str()) {
+        "Arial"
+    } else {
+        STAND_IN
+    }
+}
+
 /// A cut asked for by its style alone.
 const PLAIN: [CutName; 4] = {
     const fn cut(weight: u16, italic: bool) -> CutName {
@@ -83,7 +98,7 @@ pub enum Standing {
     Drawn,
     /// The family's upright, its widths and its shapes: the weight named is held nowhere.
     Upright,
-    /// Calibri: the family is not known.
+    /// Calibri, or for a few Arial ([`NamedFace::stand_in`]): the family is not known.
     Missing,
 }
 
@@ -134,7 +149,8 @@ impl NamedFace {
     /// cut of its own, or its substitute): the characters it has are that face's.
     #[must_use]
     pub fn stand_in(&self) -> Option<&'static str> {
-        (self.standing == Standing::Missing).then_some(STAND_IN)
+        let asked = self.names.first().filter(|_| self.standing == Standing::Missing)?;
+        Some(stand_in_for(asked))
     }
 
     /// Whether its text is laid out with the widths of the face named, or its substitute's.
@@ -289,12 +305,13 @@ impl FaceResolver {
                 supplied: false,
             };
         }
-        let calibri = self.embedded.get(&family_key(STAND_IN)).cloned().map(Table::Held);
-        let supplied = self.office.supplied(STAND_IN).filter(|_| calibri.is_none());
+        let stand_in = stand_in_for(family);
+        let embedded = self.embedded.get(&family_key(stand_in)).cloned().map(Table::Held);
+        let supplied = self.office.supplied(stand_in).filter(|_| embedded.is_none());
         let file = supplied.map(|file| Table::Held(Arc::clone(&file.table)));
-        let table = calibri.or(file).or_else(|| self.measured(STAND_IN));
+        let table = embedded.or(file).or_else(|| self.measured(stand_in));
         let mut names = names;
-        names.extend(drawn_names(STAND_IN));
+        names.extend(drawn_names(stand_in));
         NamedFace {
             apart: supplied.is_none() && table.as_ref().is_some_and(|t| self.drawn_wider(t, &names)),
             table,

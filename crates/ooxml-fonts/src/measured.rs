@@ -20,6 +20,7 @@ use crate::reach::of_file;
 use crate::recorded::recorded_face;
 use crate::symbols::code_of;
 use crate::FontError;
+use ooxml_base::Style;
 use read_fonts::tables::{avar::Avar, fvar::Fvar, hvar::Hvar};
 use read_fonts::types::{F2Dot14, Fixed, GlyphId, Tag};
 use read_fonts::{FontData, FontRead};
@@ -328,10 +329,20 @@ pub(crate) fn metrics_from_files(name: &str, faces: &[((bool, bool), &[u8])]) ->
     build(name, &whole(faces), Reading::Bundle)
 }
 
+/// The `(bold, italic)` slots `style`'s rows of a table built from faces are read from, first to
+/// last: of the faces there are, the first of these is the one whose numbers it has.
+pub(crate) fn read_from(style: Style) -> &'static [(bool, bool); 4] {
+    match (style.bold, style.italic) {
+        (false, false) => &[(false, false), (false, true), (true, false), (true, true)],
+        (true, false) => &[(true, false), (true, true), (false, false), (false, true)],
+        (false, true) => &[(false, true), (false, false), (true, false), (true, true)],
+        (true, true) => &[(true, true), (true, false), (false, true), (false, false)],
+    }
+}
+
 fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFace, FontError> {
     let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|f| f.slot == *s));
-    let upright = slot(&[(false, false), (false, true), (true, false), (true, true)])
-        .ok_or_else(|| FontError::malformed(name, "no face"))?;
+    let upright = slot(read_from(Style::REGULAR)).ok_or_else(|| FontError::malformed(name, "no face"))?;
     let bold = slot(&[(true, false), (true, true)]).filter(|f| f.slot != upright.slot);
     let italic = slot(&[(false, true)]).filter(|f| f.slot != upright.slot);
     let bold_italic = slot(&[(true, true)]).filter(|f| f.slot != upright.slot && bold.is_none_or(|b| b.slot != f.slot));
@@ -343,7 +354,6 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
         descender: i32::from(face.descender),
         line_gap: (reading != Reading::InPlace).then_some(i32::from(face.line_gap)),
         variable: face.variable,
-        reach: face.reach,
         ..OfficeFace::default()
     };
     *out.rows_mut(Cut::Upright) = cut_rows(&face, face.units_per_em, reading);
@@ -376,10 +386,13 @@ fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
         }
     };
     let width = |v: u32| u32::try_from(rescale(i64::from(v))).unwrap_or(0);
+    let hhea = (face.ascender.unsigned_abs(), face.descender.unsigned_abs());
+    let (up, down) = face.reach.unwrap_or((hhea.0.into(), hhea.1.into()));
     let mut rows = CutRows {
         widths: widths.into_iter().map(|(k, v)| (k, width(v))).collect(),
         default_width: width(default_width),
         cjk_width: width(cjk_width),
+        reach: Some((width(up), width(down))),
         ..CutRows::default()
     };
     if reading != Reading::Bundle {

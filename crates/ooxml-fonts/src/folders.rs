@@ -19,10 +19,11 @@ use crate::application::{drawn, merged, said, DrawnFile, Entry};
 use crate::bold::thickened;
 use crate::catalogue::{Folder, FontScan, Location};
 use crate::drawing::{css_match, css_stretch, reaching_weight, CssFace};
-use crate::measured::{metrics_from_sources, metrics_supplied, Source};
+use crate::measured::{metrics_from_sources, metrics_supplied, read_from, Source};
 use crate::office::OfficeFace;
 use crate::store::FontStore;
 use crate::substitutes::{family_key, substitution_for};
+use ooxml_base::Style;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
@@ -90,9 +91,9 @@ pub struct FileCuts {
     pub family: String,
     /// Each style's cut, by [`style_slot`].
     pub cuts: [CutName; 4],
-    /// Whether the upright face is from these folders, not the font package's beside another cut
-    /// of theirs.
-    pub(crate) own_upright: bool,
+    /// Whether each style's numbers are of a face from these folders, not of the font package's
+    /// beside another cut of theirs, by [`style_slot`].
+    pub(crate) own: [bool; 4],
 }
 
 /// A `(bold, italic)` style's place in a family's cuts.
@@ -488,11 +489,16 @@ impl FolderTables {
         };
         let table = Arc::new(metrics(family, &sources).ok()?);
         let upright = &nearest(faces, false, false)?.1.face;
+        let own = [Style::REGULAR, Style::ITALIC, Style::BOLD, Style::BOLD_ITALIC].map(|style| {
+            let mut slots = read_from(style).iter();
+            let read = slots.find_map(|slot| faces.iter().find(|(s, ..)| s == slot));
+            read.is_some_and(|(_, located, _)| !located.face.package)
+        });
         Some(Arc::new(FileCuts {
             table,
             family: upright.families().next()?.to_owned(),
             cuts,
-            own_upright: !upright.package,
+            own,
         }))
     }
 
