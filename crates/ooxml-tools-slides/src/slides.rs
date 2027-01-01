@@ -777,6 +777,7 @@ pub(crate) mod empty_placeholders;
 pub mod follow_sample;
 mod import;
 mod news;
+mod restyled;
 mod set_layout;
 mod set_theme;
 pub use set_theme::set_theme;

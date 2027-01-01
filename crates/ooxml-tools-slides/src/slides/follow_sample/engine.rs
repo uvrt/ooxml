@@ -16,6 +16,7 @@
 //!
 //! Must not: settle the sample or the copies (`super`), or word the reply (`super::reply`).
 
+use super::super::restyled::tell_styles;
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
@@ -35,12 +36,15 @@ use crate::place::slide_again;
 use ooxml_slides::copies_of::{identities, telling, Found, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::reshape::shape_at;
+use ooxml_slides::table::{style_id, table_of};
+use ooxml_slides::table_style_import::{holds_table, Look, Restyled, StyleImport};
 use ooxml_slides::{Deck, ShapeIndex};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
@@ -69,6 +73,8 @@ pub struct CopyFollow {
     pub colours: Colouring,
     /// Whether it took colours the sample changed with no other copy's to compare.
     pub alone: bool,
+    /// Its tables put in another style by a sample of another deck.
+    pub restyled: Vec<Restyled>,
 }
 
 impl CopyFollow {
@@ -160,6 +166,7 @@ impl CopyFollow {
                 data.insert(key.into(), Value::from(items.clone()));
             }
         }
+        tell_styles(&mut data, &self.restyled);
         Value::Object(data)
     }
 }
@@ -298,14 +305,14 @@ impl DeckEdit for Follow<'_> {
             .iter()
             .map(|(entry, _, _)| slide_problems(&deck, entry, self.measuring))
             .collect();
-        let elsewhere = self.other.is_some();
         let memory = Memory::read(
             working,
-            (sample_deck, sample, elsewhere),
+            (sample_deck, sample, self.other.is_some()),
             self.was,
             &self.copies,
             self.take.clone(),
         )?;
+        let styles = self.styles(working, &sample_shapes)?;
         let mut reports = Vec::new();
         for (index, (entry, shapes, _)) in copies.iter().enumerate() {
             let others: Vec<&HashSet<Telling>> = copies
@@ -319,6 +326,7 @@ impl DeckEdit for Follow<'_> {
                 (sample_deck.package(), &sample.part, self.other.is_none()),
                 package,
                 &entry.part,
+                styles.as_ref(),
             )
             .map_err(|e| internal(&e))?;
             let locals = unique_locals(&working.tree(&entry.part)?.root().clone());
@@ -364,6 +372,21 @@ impl DeckEdit for Follow<'_> {
 }
 
 impl Follow<'_> {
+    /// Which style a table of the sample's has in the copies' deck; `None` where the sample is in
+    /// that deck, or has no table.
+    fn styles(&self, working: &mut Working, sample: &Shapes) -> Result<Option<RefCell<StyleImport<'_>>>, ToolError> {
+        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        let Some(other) = self.other.filter(|_| sample.iter().any(|(_, e)| holds_table(e))) else {
+            return Ok(None);
+        };
+        let deck = working.deck().clone();
+        if let Some(part) = deck.table_styles_part().map_err(|e| internal(&e))? {
+            working.depends_on(&part);
+        }
+        let styles = StyleImport::new(&deck, other, Look::Target).map_err(|e| internal(&e))?;
+        Ok(Some(RefCell::new(styles)))
+    }
+
     /// A follow refused where a piece of the sample cannot be brought to a copy (0.1's
     /// `ArgumentError`), the copies listed.
     fn refused(&self, why: &Unbrought) -> ToolError {
@@ -479,7 +502,7 @@ impl Copy<'_> {
             );
         }
         for t in adds {
-            plan.adds.push(self.add(sides, t)?);
+            plan.adds.push(self.add(sides, t, &mut report.restyled)?);
         }
         let mut names = HashMap::new();
         for (shape, element) in self.shapes {
@@ -533,6 +556,12 @@ impl Copy<'_> {
             report.changed.push(Value::Object(changed));
         }
         let new = owned.close();
+        if let (Some(styles), Some(before), Some(after)) = (sides.styles, table_of(element), table_of(&new)) {
+            let id = style_id(after);
+            if let Some(id) = id.filter(|id| style_id(before).as_ref() != Some(id)) {
+                report.restyled.push(styles.borrow().told(after, &id));
+            }
+        }
         Ok(shape
             .local
             .clone()
@@ -579,14 +608,17 @@ impl Copy<'_> {
     }
 
     /// The sample's shape at `t` to add: brought, with the names of the shapes below it, a
-    /// placeholder made a plain shape where the copy is on another layout.
-    fn add(&self, sides: &Sides<'_>, t: usize) -> Result<Add, Unbrought> {
+    /// placeholder made a plain shape where the copy is on another layout; a table of another deck's
+    /// in its style here, added to `restyled`.
+    fn add(&self, sides: &Sides<'_>, t: usize, restyled: &mut Vec<Restyled>) -> Result<Add, Unbrought> {
         let (shape, element) = self
             .sample_shapes
             .get(t)
             .ok_or_else(|| Unbrought(format!("no sample shape {t}")))?;
+        let element = sides.bring(element)?;
+        let styled = sides.styles.and_then(|s| s.borrow_mut().restyled(&element, restyled));
         Ok(Add {
-            element: sides.bring(element)?,
+            element: styled.unwrap_or(element),
             from: self.address(self.sample, shape),
             below: self.sample_shapes.iter().take(t).map(|(s, _)| s.name.clone()).collect(),
             loose: (shape.placeholder.is_some() && !self.same_layout).then_some(shape.bounds),
