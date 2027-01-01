@@ -79,6 +79,7 @@ struct Settled<'d> {
 fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> Result<Done, ToolError> {
     let preview = args.preview.unwrap_or(false);
     let edit = Follow {
+        pictures: call.pictures,
         sample: settled.sample.entry.id,
         other: (!settled.sample.here).then_some(settled.sample.deck),
         copies: settled.copies,

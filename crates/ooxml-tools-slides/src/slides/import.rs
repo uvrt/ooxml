@@ -27,6 +27,7 @@ use ooxml_slides::table_style_import::{holds_table, Look, Restyled, StyleImport}
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
 use ooxml_tools::news::News;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -56,6 +57,7 @@ pub(super) fn import(
         index,
         notes,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
+        pictures: call.pictures,
     };
     let edited = call.editor()?.run(&edit)?;
     let out = &edited.out;
@@ -268,6 +270,8 @@ struct ImportEdit<'a> {
     index: Option<usize>,
     notes: Option<&'a str>,
     language: &'a str,
+    /// What an icon that takes a look here is drawn with.
+    pictures: PictureInputs<'a>,
 }
 
 impl DeckEdit for ImportEdit<'_> {
@@ -449,6 +453,7 @@ impl ImportEdit<'_> {
             if let Some(root) = arrival.dressed(tree.root(), told) {
                 working.put(&part, tree.with_root(Arc::new(root)));
             }
+            arrival.icons(working, &part, (self.pictures, true), told)?;
         }
         Ok(told)
     }

@@ -38,7 +38,7 @@ use geometry::taken;
 pub use geometry::turned_box;
 pub use given::{Given, Theme};
 use looks::{Boxed, Dressings};
-pub use looks::{Dress, DressText, Looks, Own, RunLook, Worn};
+pub use looks::{Dress, DressIcon, DressText, IconLook, Looks, Own, RunLook, Worn};
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
 pub use picture::{addresses, Images, Known, Picture};

@@ -24,6 +24,7 @@ mod links;
 mod look_default;
 mod look_drawings;
 mod look_follow;
+mod look_icons;
 mod look_import;
 mod look_shapes;
 mod looks;

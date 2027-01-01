@@ -6,7 +6,7 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Dress, DressText, Fill, Filled, Form, Given, Item, Known, Made, Measured, Object, Objects, Sizing, Span, TextBlock, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_design::{read, Dress, DressIcon, DressText, Fill, Filled, Form, Given, Item, Known, Made, Measured, Object, Objects, Sizing, Span, TextBlock, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::{parse_svg, SvgError};
 use std::sync::Arc;
 
@@ -101,7 +101,7 @@ fuzz_target!(|text: &str| {
         Some(Object { id: href.to_owned(), size: (href.len() as f64 * 20.0, 30.0), sizing: *sizing })
     };
     let objects = Objects { known: &known, tall: &|_, width| Some(9_000.0 / width.max(1.0)) };
-    // a look by how long its name is: none, no such look, a fill, a line, a text
+    // a look by how long its name is: none, no such look, a fill, a line, a text, an icon
     let looks = |name: &str, _: &str| {
         let on = |n: usize| name.len() & n != 0;
         let text = DressText { colour: Some("tx1 alpha=50%".into()), size: Some(name.len() as f64), bold: Some(on(1)), italic: None };
@@ -112,6 +112,7 @@ fuzz_target!(|text: &str| {
             width: on(8).then_some(3.0),
             dash: on(8).then_some("dashDot"),
             text: on(1).then_some(text),
+            icon: on(16).then(|| DressIcon { colour: on(1).then(|| "bg1".to_owned()), size: on(2).then_some(name.len() as f64) }),
         };
         if name.len() == 7 { Err(SvgError("no such look".to_owned())) } else { Ok((name != "none").then(|| Arc::new(dress))) }
     };

@@ -331,7 +331,8 @@ impl Reader<'_, '_> {
         let back = whole(child.width) && whole(child.height) || same && child.height.points().is_some();
         let kind = if self.document.node(at).is_some_and(|n| is_image(n.tag())) {
             self.seen += 1;
-            let ((w, h), scale) = (self.own_size(at)?, own.matrix.scale());
+            let scale = own.matrix.scale();
+            let (w, h) = self.own_size(at, scale)?;
             Kind::Picture((w * scale, h * scale))
         } else {
             Kind::Bar

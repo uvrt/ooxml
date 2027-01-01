@@ -103,8 +103,7 @@ pub(super) fn recoloured(
     working.depends_on(&found.part);
     working.depends_on(&rels_for(&found.part));
     working.reads_design(&found.part);
-    let tree = working.tree(&found.part)?;
-    let vector = vector_of(working, found, &tree)?;
+    let vector = vector_of(working, found)?;
     let Some(frame) = resolved_frame(working.deck(), working.office(), &found.part, &found.local) else {
         return Err(refused(format!(
             "{address}: the picture has no size to draw the SVG at"
@@ -231,23 +230,30 @@ fn blips(pic: &Element) -> Option<(&Element, Option<&Element>)> {
 }
 
 /// The picture's element in `tree`.
-fn picture<'t>(tree: &'t Tree, found: &Found) -> Option<&'t Element> {
+fn picture<'t>(tree: &'t Tree, local: &str) -> Option<&'t Element> {
     let index = ShapeIndex::of_part(tree.root());
-    shape_at(tree.root(), &index.find(&found.local)?.path)
+    shape_at(tree.root(), &index.find(local)?.path)
 }
 
 /// The bytes of the SVG the picture shows.
-fn vector_of(working: &mut Working, found: &Found, tree: &Tree) -> Result<Arc<[u8]>, ToolError> {
+fn vector_of(working: &mut Working, found: &Found) -> Result<Arc<[u8]>, ToolError> {
+    svg_of(working, (&found.part, &found.local))?
+        .ok_or_else(|| ToolError::internal(format!("{}.{} shows no SVG", found.sheet, found.local), WHERE))
+}
+
+/// The bytes of the SVG the picture `local` of `part` shows; `None` where it shows none.
+///
+/// # Errors
+/// The part, or the SVG's.
+pub(crate) fn svg_of(working: &mut Working, (part, local): (&str, &str)) -> Result<Option<Arc<[u8]>>, ToolError> {
     let internal = |m: String| ToolError::internal(m, WHERE);
+    let tree = working.tree(part)?;
     let package = working.package_now()?;
-    let id = picture(tree, found)
-        .and_then(blips)
-        .and_then(|(_, svg)| svg)
-        .and_then(|svg| svg.attribute(Some(R), "embed"))
-        .ok_or_else(|| internal(format!("{}.{} shows no SVG", found.sheet, found.local)))?;
-    let rels = package
-        .relationships(&found.part)
-        .map_err(|e| internal(e.to_string()))?;
+    let svg = picture(&tree, local).and_then(blips).and_then(|(_, svg)| svg);
+    let Some(id) = svg.and_then(|svg| svg.attribute(Some(R), "embed")) else {
+        return Ok(None);
+    };
+    let rels = package.relationships(part).map_err(|e| internal(e.to_string()))?;
     let part = rels
         .get(id)
         .and_then(|r| r.target_part.clone())
@@ -256,6 +262,7 @@ fn vector_of(working: &mut Working, found: &Found, tree: &Tree) -> Result<Arc<[u
     package
         .read(&part)
         .map_err(|e| internal(e.to_string()))?
+        .map(Some)
         .ok_or_else(|| internal(format!("the deck has no part {part}")))
 }
 
