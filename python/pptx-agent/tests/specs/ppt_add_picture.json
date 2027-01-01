@@ -73,6 +73,10 @@
        ],
        "type": "string"
       },
+      "look": {
+       "description": "One of the deck's looks (describe): an icon's colour and size, on a tile if it has a fill or line; a photo's line, corner and shadow. What you state goes over it.",
+       "type": "string"
+      },
       "ref": {
        "description": "Ref name: later arguments write $name; with a tile also $name_icon and $name_tile.",
        "type": "string"
