@@ -200,7 +200,7 @@ impl Cut {
     /// a bold italic from the bold, then the italic, then the upright; an italic or a bold
     /// from the upright (decision italic-advances-2026-12-16; the fallbacks are not
     /// measured from PowerPoint: an italic laid out from the upright is drawn slanted).
-    fn order(self) -> &'static [Cut] {
+    pub(crate) fn order(self) -> &'static [Cut] {
         match self {
             Cut::Upright => &[Cut::Upright],
             Cut::Bold => &[Cut::Bold, Cut::Upright],
