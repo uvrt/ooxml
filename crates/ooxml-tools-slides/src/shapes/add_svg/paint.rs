@@ -8,7 +8,7 @@
 use super::super::emu;
 use super::{Kind, Node, WHERE};
 use crate::text::spec::{colour_refusal, deck_colour};
-use ooxml_colour::spec::ColourSpec;
+use ooxml_colour::spec::{ColourSpec, SpecKind};
 use ooxml_colour::wcag::luminance;
 use ooxml_colour::{SourceColour, Transform as Transformed, TransformKind};
 use ooxml_drawingml::connectors::straight_frame;
@@ -95,9 +95,17 @@ impl<'d> Palette<'d> {
                 value: value.unwrap_or(0) as f64,
             })
         });
-        let colour = SourceColour::Scheme {
-            slot: spec.value().to_owned(),
-            transforms: transforms.collect(),
+        let transforms = transforms.collect();
+        let colour = match spec.kind() {
+            SpecKind::Scheme => SourceColour::Scheme {
+                slot: spec.value().to_owned(),
+                transforms,
+            },
+            SpecKind::Rgb => SourceColour::Srgb {
+                hex: spec.value().to_owned(),
+                transforms,
+                linear: None,
+            },
         };
         self.context.colours().resolve(&colour).ok()?.map(|c| c.rgb)
     }
@@ -110,7 +118,8 @@ impl<'d> Palette<'d> {
                 colour.theme = Some((*slot).to_owned());
             }
         }
-        self.themed += usize::from(colour.theme.is_some());
+        // (a look's colour is as the look says it, which may be a hex)
+        self.themed += usize::from(colour.theme.as_ref().is_some_and(|theme| !theme.starts_with('#')));
     }
 
     /// `nodes` in the slide's colours and fonts. Text the SVG gives no colour is `tx1`, as new

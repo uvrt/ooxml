@@ -23,11 +23,14 @@ fn with(inner: &str, value: &str) -> Result<Design, SvgError> {
     read(
         parse_svg(svg.as_bytes())?.root(),
         area,
-        &|_| None,
+        super::super::Given {
+            theme: &|_| None,
+            images: &images,
+            values: &put,
+            objects: super::super::Objects::NONE,
+            looks: &|_, _| Ok(None),
+        },
         &mut sized,
-        &images,
-        &put,
-        super::super::Objects::NONE,
     )
 }
 

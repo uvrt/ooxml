@@ -1,4 +1,5 @@
-//! Owns: `ppt_tiles`' definition (new since 0.1: decision tiles-from-rows-2026-12-23) and
+//! Owns: `ppt_tiles`' definition (new since 0.1: decision tiles-from-rows-2026-12-23; with
+//! `look`: looks-in-drawings-2027-01-01) and
 //! which of its calls only read (`preview`).
 //!
 //! Must not: hold a handler.
@@ -49,6 +50,9 @@ pub struct Tiles {
     /// New shapes copy this one: geometry, fill, outline, text format line by line. Default a plain rectangle.
     #[arg(refs)]
     pub like: Option<String>,
+    /// New shapes: one of the deck's looks (describe).
+    #[arg(empty_is_absent)]
+    pub look: Option<String>,
     /// Equal cells, row by row.
     pub grid: Option<TilesGrid>,
     /// Column; each group starts a new line.

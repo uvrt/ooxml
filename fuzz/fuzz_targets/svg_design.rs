@@ -6,8 +6,9 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Fill, Filled, Form, Item, Known, Made, Measured, Object, Objects, Sizing, Span, TextBlock, Way, MAX_ELEMENTS};
-use ooxml_drawingml::svg_picture::parse_svg;
+use ooxml_drawingml::svg_design::{read, Dress, DressText, Fill, Filled, Form, Given, Item, Known, Made, Measured, Object, Objects, Sizing, Span, TextBlock, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_picture::{parse_svg, SvgError};
+use std::sync::Arc;
 
 /// A gradient's stops are in order within it, its angle or its rings' box a number.
 fn painted(fill: &Fill) {
@@ -100,7 +101,22 @@ fuzz_target!(|text: &str| {
         Some(Object { id: href.to_owned(), size: (href.len() as f64 * 20.0, 30.0), sizing: *sizing })
     };
     let objects = Objects { known: &known, tall: &|_, width| Some(9_000.0 / width.max(1.0)) };
-    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image, &filled, objects) {
+    // a look by how long its name is: none, no such look, a fill, a line, a text
+    let looks = |name: &str, _: &str| {
+        let on = |n: usize| name.len() & n != 0;
+        let text = DressText { colour: Some("tx1 alpha=50%".into()), size: Some(name.len() as f64), bold: Some(on(1)), italic: None };
+        let dress = Dress {
+            name: name.to_owned(),
+            fill: on(2).then(|| "accent1".to_owned()),
+            line: on(4).then(|| "none".to_owned()),
+            width: on(8).then_some(3.0),
+            dash: on(8).then_some("dashDot"),
+            text: on(1).then_some(text),
+        };
+        if name.len() == 7 { Err(SvgError("no such look".to_owned())) } else { Ok((name != "none").then(|| Arc::new(dress))) }
+    };
+    let given = Given { theme: &|_| Some([1, 2, 3]), images: &image, values: &filled, objects, looks: &looks };
+    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), given, &mut measure) {
         Ok(design) => {
             for (n, moved) in design.moved.iter().enumerate() {
                 assert!(moved.frame.iter().all(|v| v.abs() <= MAX_COORDINATE) && moved.frame[2] > 0.0 && moved.frame[3] > 0.0);

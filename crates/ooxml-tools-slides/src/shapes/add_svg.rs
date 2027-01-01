@@ -3,7 +3,8 @@
 //! thing gets its id, its name (the SVG's id) and its ref, its colours the theme's where they
 //! are the same ([`paint`]), its text laid out, put where the SVG has it and moved into the
 //! shape it stands in ([`words`]), the images it names found and placed as pictures ([`pictures`]), its
-//! `title` and `desc` the alternative text, the values its text names by reference put in ([`values`]), the shapes
+//! `title` and `desc` the alternative text, the values its text names by reference put in ([`values`]),
+//! the looks of the deck it names put on what was made ([`looks`]), the shapes
 //! of the slide it names given their places in it ([`placed`]); and the reply says
 //! what was made and where ([`listing`]), what was not, and which text stayed apart, with why.
 //!
@@ -11,6 +12,7 @@
 //! change anything the slide has but the place and size of a shape the drawing names.
 
 mod listing;
+mod looks;
 mod once;
 mod paint;
 mod pictures;
@@ -26,9 +28,10 @@ use crate::place::{host_at, Host};
 use crate::shapes::add_picture::Related;
 use crate::shapes::new_look::theme_part;
 use crate::shapes::set_shape::nv_tag;
+use looks::Known;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::svg_design::{
-    self, turned_box, Alt, Design, Form, Item, Made, Note, Objects, Overflow, Picture, Place, Shape, TextBlock,
+    self, turned_box, Alt, Design, Form, Given, Item, Made, Note, Objects, Overflow, Picture, Place, Shape, TextBlock,
 };
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
@@ -251,13 +254,19 @@ impl DeckEdit for SvgEdit<'_> {
         let before = working.tree(&host.part)?;
         let values = Values::of(self.markup, field(self.args));
         let given = (&**self.tree.root(), field(self.args));
+        let looks = Known::default();
         let placed = Placed::of(working, &host, given, self.markup, self.measuring)?;
         let Design {
             items,
             mut notes,
             moved,
             overflow,
-        } = self.read(working, (&host, &before), area, (&mut palette, &values, &placed))?;
+        } = self.read(
+            working,
+            (&host, &before),
+            area,
+            (&mut palette, &values, &placed, &looks),
+        )?;
         // (what is drawn is laid out beside them in their places)
         let (put, before) = match moved.as_slice() {
             [] => (Vec::new(), before),
@@ -273,7 +282,8 @@ impl DeckEdit for SvgEdit<'_> {
             .stored(working, place, self.pictures, &mut nodes, &mut notes)?;
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
-        self.put(working, &host, &before, &nodes)?;
+        self.put(working, &host, &before, (&nodes, true))?;
+        let untaken = looks.put(working, &host, &nodes)?;
         values.keep(working, &host.part, &nodes)?;
         let (mut out, told) = said(
             (&self.args.doc, &host),
@@ -285,7 +295,7 @@ impl DeckEdit for SvgEdit<'_> {
             slide,
         );
         if let Some(warnings) = out.get_mut("warnings").and_then(Value::as_array_mut) {
-            warnings.extend(placed.notes.iter().map(|note| json!(note)));
+            warnings.extend(placed.notes.iter().chain(&untaken).map(|note| json!(note)));
         }
         values.tell(&mut out);
         working.tells(told);
@@ -303,7 +313,7 @@ impl SvgEdit<'_> {
         working: &mut Working,
         (host, before): (&Host, &Tree),
         area: (f64, f64, f64, f64),
-        (palette, values, placed): (&mut Palette<'_>, &Values<'_>, &Placed<'_>),
+        (palette, values, placed, looks): (&mut Palette<'_>, &Values<'_>, &Placed<'_>, &Known),
     ) -> Result<Design, ToolError> {
         let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, host, before, nodes);
         // (what is only measured is not told of)
@@ -320,25 +330,35 @@ impl SvgEdit<'_> {
         let read = svg_design::read(
             self.tree.root(),
             area,
-            &|spec| palette.look(spec),
-            &mut measure,
-            &known,
-            &|text| values.put_in(text),
-            Objects {
-                known: &|code| placed.known(code),
-                tall: &|id, width| placed.tall(&mut working.borrow_mut(), before, id, width),
+            Given {
+                theme: &|spec| palette.look(spec),
+                images: &known,
+                values: &|text| values.put_in(text),
+                objects: Objects {
+                    known: &|code| placed.known(code),
+                    tall: &|id, width| placed.tall(&mut working.borrow_mut(), before, id, width),
+                },
+                looks: &|name, element| looks.dress(&mut working.borrow_mut(), (name, element), field(self.args)),
             },
+            &mut measure,
         );
         let read = read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)));
         values.refused()?;
         placed.failed()?;
+        looks.failed()?;
         read
     }
 
-    /// `nodes` over what the slide had `before`.
-    fn put(&self, working: &mut Working, host: &Host, before: &Tree, nodes: &[Node]) -> Result<(), ToolError> {
+    /// `nodes` over what the slide had `before`; `worn`: what a look gives their texts left to it.
+    fn put(
+        &self,
+        working: &mut Working,
+        host: &Host,
+        before: &Tree,
+        (nodes, worn): (&[Node], bool),
+    ) -> Result<(), ToolError> {
         let lost = || ToolError::internal(format!("{} has no shape tree", host.part), WHERE);
-        let made = nodes.iter().map(|n| self.element(n)).collect::<Result<_, _>>()?;
+        let made = nodes.iter().map(|n| self.element(n, worn)).collect::<Result<_, _>>()?;
         let root = with_shapes_added(before.root(), made).ok_or_else(lost)?;
         working.put(&host.part, before.with_root(Arc::new(root)));
         Ok(())
@@ -352,7 +372,7 @@ impl SvgEdit<'_> {
         before: &Tree,
         nodes: &[Node],
     ) -> Result<HashMap<u64, Laid>, ToolError> {
-        self.put(working, host, before, nodes)?;
+        self.put(working, host, before, (nodes, false))?;
         let deck = working.deck_now()?;
         let root = working.tree(&host.part)?;
         let index = ShapeIndex::of_part(root.root());
@@ -375,8 +395,8 @@ impl SvgEdit<'_> {
 
     /// The element of `node`, with its alternative text: its `desc` and its `title`, or the one
     /// it has as the text PowerPoint shows.
-    fn element(&self, node: &Node) -> Result<Element, ToolError> {
-        let made = self.undescribed(node)?;
+    fn element(&self, node: &Node, worn: bool) -> Result<Element, ToolError> {
+        let made = self.undescribed(node, worn)?;
         let alt = pictures::alt_of(node);
         let (title, text) = match (&alt.title, &alt.desc) {
             (Some(title), Some(desc)) => (Some(title), desc),
@@ -395,17 +415,18 @@ impl SvgEdit<'_> {
         Ok(owned.close())
     }
 
-    fn undescribed(&self, node: &Node) -> Result<Element, ToolError> {
+    fn undescribed(&self, node: &Node, worn: bool) -> Result<Element, ToolError> {
+        let look = worn.then(|| looks::under(node)).flatten();
         let lost = || ToolError::internal(format!("{} has no properties", node.name), WHERE);
         match &node.kind {
             Kind::Shape(shape, words) => {
                 let made = paint::element(node, shape, self.language)?;
                 match words {
-                    Some(words) => words.inside(&made, shape).ok_or_else(lost),
+                    Some(words) => words.inside(&made, shape, look).ok_or_else(lost),
                     None => Ok(made),
                 }
             }
-            Kind::Text(words) => words.text_box(node, self.language).ok_or_else(lost),
+            Kind::Text(words) => words.text_box(node, self.language, look).ok_or_else(lost),
             Kind::Picture(picture, related) => {
                 let related = related.as_ref().ok_or_else(lost)?;
                 Ok(pictures::element(node, picture, related))
@@ -413,7 +434,10 @@ impl SvgEdit<'_> {
             Kind::Group(members) => {
                 let [x, y, right, bottom] = members.iter().map(bounds).fold(NOWHERE, around);
                 let (x, y, right, bottom) = (super::emu(x), super::emu(y), super::emu(right), super::emu(bottom));
-                let members = members.iter().map(|m| self.element(m)).collect::<Result<_, _>>()?;
+                let members = members
+                    .iter()
+                    .map(|m| self.element(m, worn))
+                    .collect::<Result<_, _>>()?;
                 Ok(group(node.id, &node.name, (x, y, right - x, bottom - y), members))
             }
         }

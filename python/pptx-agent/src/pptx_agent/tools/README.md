@@ -450,6 +450,10 @@ calls need not repeat them:
 - **Giving a shape one**: `look` in an item of `ppt_add_shape`, `{"preset": "rect", "box": {"x": 40, "y": 90, "w": 200, "h": 80}, "look": "card"}`.
   What the item states itself goes over the look, piece by piece, and the look over the template's default for new shapes. Only a
   rectangle takes the corner, as many points on any size; a line takes the look's line and shadow alone.
+- **In a drawing**: `look="card"` on an element of `ppt_add_svg` or on a `g`. With `display:flex` or `grid` the `g` draws its box in the look and
+  gives its text to the texts inside, which are measured in it; a plain `g` has the look on its rearmost filled shape and its texts. A text that
+  says nothing itself and stands wholly on a shape with a look has that shape's text. What the element, its class or its style says goes over
+  the look. `ppt_tiles` takes `look` for its new shapes, not beside `like` or `targets`, whose format they would have.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 

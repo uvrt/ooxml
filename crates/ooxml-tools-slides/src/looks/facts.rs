@@ -49,6 +49,11 @@ impl Paint {
         fill_of(properties).map(|fill| Paint::of(fill))
     }
 
+    /// Whether it is the one `colour`, as it is.
+    pub(super) fn is(&self, colour: &str) -> bool {
+        self.way.is_empty() && matches!(self.stops.as_slice(), [(_, one)] if one == colour)
+    }
+
     /// Its colours.
     pub(super) fn colours(self) -> Vec<String> {
         self.stops.into_iter().map(|(_, colour)| colour).collect()

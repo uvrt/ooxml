@@ -5,6 +5,7 @@
 //!
 //! Must not: place anything (`solve`), or know what an element draws.
 
+use super::super::looks::Boxed;
 use super::super::style::Node;
 use super::super::unread::Said;
 use super::super::Around;
@@ -131,7 +132,7 @@ pub(super) fn places(node: &Node<'_>) -> bool {
 
 /// Whether a `g` in such a group is a box as HTML has one, which stacks what is in it.
 pub(super) fn boxed(node: &Node<'_>) -> bool {
-    let says = "flex flex-grow flex-basis width height padding background background-color border";
+    let says = "flex flex-grow flex-basis width height padding background background-color border look";
     node.tag() == "g" && says.split(' ').any(|name| node.get(name).is_some())
 }
 
@@ -335,6 +336,13 @@ impl Look<'_, '_> {
         }
         if !rest.is_empty() {
             border.colour = rest.join(" ");
+        }
+        if let Some((colour, width)) = self.own.boxed.as_ref().and_then(Boxed::edge) {
+            border = Border {
+                width: width / self.own.matrix.scale().max(1e-9),
+                colour,
+                style: "solid".to_owned(),
+            };
         }
         let shows = !matches!(border.style.as_str(), "none" | "hidden") && border.width > 0.0;
         shows.then_some(border)

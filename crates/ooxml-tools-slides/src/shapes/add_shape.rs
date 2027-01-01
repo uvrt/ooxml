@@ -16,7 +16,7 @@ use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
-use crate::looks::wear::{DeckLook, Wearer};
+use crate::looks::wear::{DeckLook, Wearer, Wears};
 use crate::looks::words::Piece;
 use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, pt};
@@ -250,6 +250,7 @@ impl AddShapeEdit<'_> {
                 size: (frame.cx, frame.cy),
                 line: form.made() == Made::Line,
                 own: &stated(item),
+                of: Wears::Shape,
             };
             look.worn(working, &wearer, (&host.address(&local), warnings))?;
         }
