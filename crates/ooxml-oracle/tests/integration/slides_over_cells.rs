@@ -106,3 +106,31 @@ fn an_icon_over_its_cells_text_is_told_once() {
     let alone = run(&s, r#"check {"slides": ["$s"], "include": ["collisions"]}"#);
     assert_eq!(said(&alone, "/data/collisions").as_array().unwrap(), told);
 }
+
+/// `count` texts one below the other, and a card over them all.
+fn covered(count: usize) -> Value {
+    let texts = (0..count).map(|n| {
+        let at = json!({"x": 60, "y": 100 + 30 * n, "w": 300, "h": 24});
+        json!({"preset": "rect", "fill": "none", "box": at, "text": format!("Step {n} of the plan")})
+    });
+    let over = json!({"preset": "rect", "fill": "accent1", "box": {"x": 40, "y": 80, "w": 400, "h": 300}});
+    op(
+        "ppt_add_shape",
+        json!({"slide": "$s", "items": texts.chain([over]).collect::<Vec<_>>()}),
+    )
+}
+
+/// A shape without text that hides another's is told as a pair, and over more than three texts as one entry.
+#[test]
+fn a_card_that_hides_texts_is_told_by_the_batch_that_made_it() {
+    let s = session(DECK);
+    let told = one(&s, &ok(&s, "batch", json!({"ops": [slide(), covered(1)]})));
+    assert_eq!(told["detail"], "text");
+    assert!(told["shape"].is_string() && told["other"].is_string(), "{told}");
+    assert!(told["area"].as_f64().unwrap() > 100.0, "{told}");
+    let s = session(DECK);
+    let told = one(&s, &ok(&s, "batch", json!({"ops": [slide(), covered(5)]})));
+    assert_eq!((&told["detail"], told.get("other")), (&json!("text"), None));
+    assert_eq!(told["others"].as_array().unwrap().len(), 5, "{told}");
+    assert!(told["area"].as_f64().unwrap() > 100.0, "{told}");
+}

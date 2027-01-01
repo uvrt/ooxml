@@ -4,7 +4,7 @@
 //! a line comes to wrapping, the words cut in two), and the slide's problems ([`Problem`]): text taller than its
 //! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
 //! text, a line, a drawn outline or a filled form's edge through text, anything over the text of a
-//! table's cells), shapes drawn past the slide's edge (a table's rows past its
+//! table's cells, a shape that hides another's text), shapes drawn past the slide's edge (a table's rows past its
 //! bottom, with how many fit); the shapes over a text its layout or master draws ([`OnTemplate`]);
 //! and the placeholders that hold nothing ([`empty_placeholders`]).
 //!
@@ -110,6 +110,9 @@ pub enum Overlap {
     Placeholder,
     /// Two shapes' text overlaps; the amount is the area, EMU².
     Text,
+    /// A shape in front hides letters of another's text, where that is told as nothing else; the
+    /// amount is their area, EMU².
+    Hidden,
     /// A line or connector crosses another shape's text area, or the outline of any other form
     /// without a fill its letters; the amount is its length inside, EMU.
     Line,
@@ -130,7 +133,7 @@ impl Overlap {
     pub fn name(self) -> &'static str {
         match self {
             Overlap::Placeholder => "placeholder",
-            Overlap::Text => "text",
+            Overlap::Text | Overlap::Hidden => "text",
             Overlap::Line => "line",
             Overlap::Edge | Overlap::Past => "edge",
             Overlap::Box => "box",
@@ -395,10 +398,9 @@ pub fn slide_report_with(
             fit: fit.clone(),
         })
         .collect();
-    let forms = Forms::new(slide, sheet, &items, &texts);
-    let over_cells = forms.over_cells(fitting);
-    problems.extend(collisions(&items, boxes, Some((&forms, size, over_cells))));
-    let on_template = forms.over_template(fitting, size);
+    let forms = Forms::new(fitting, slide, sheet, &items, &texts);
+    problems.extend(collisions(&items, boxes, Some((&forms, size))));
+    let on_template = forms.over_template(size);
     for item in &items {
         let (_, y0, _, y1) = item.bounds;
         let beyond = |(x0, y0, x1, y1): Rect| (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
@@ -505,14 +507,13 @@ impl Collisions {
 /// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
 /// boxes whose boxes overlap though their text does not too. With the slide's `drawn` forms and its
 /// size, what is turned or no box is judged where it is drawn, and what lies over a table by the letters
-/// in its cells (the third of `drawn`), else a text only where it runs out of the table.
-fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64), Vec<OverCells>)>) -> Vec<Problem> {
+/// in its cells, else a text only where it runs out of the table.
+fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64))>) -> Vec<Problem> {
     let mut found = Collisions::default();
-    let drawn = drawn.map(|(forms, size, over_cells)| {
-        over_cells.into_iter().for_each(|over| found.add_cells(over));
-        (forms, size)
-    });
     let forms = drawn.map(|(forms, _)| forms);
+    for over in forms.into_iter().flat_map(Forms::over_cells) {
+        found.add_cells(over);
+    }
     // (whether what `over` does in front of `table` is told by its cells alone: a text that runs out of
     // the table is half on it and half off, whatever the cells there hold)
     let runs_out = |table: &Item, over: &Item| over.region.is_some_and(|text| !inside(text, table.bounds));
@@ -584,6 +585,10 @@ fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64)
                     found.add(Overlap::Past, panel, item, past);
                 }
             }
+        }
+        // (last: what is told of a pair already says more)
+        for (shape, text, area) in forms.over_texts() {
+            found.add(Overlap::Hidden, shape, text, area);
         }
     }
     found.found

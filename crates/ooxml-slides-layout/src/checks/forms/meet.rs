@@ -27,34 +27,75 @@ fn corners_of((left, top, right, bottom): Rect) -> Letters {
     [(left, top), (right, top), (right, bottom), (left, bottom)]
 }
 
-/// The area of `on` inside `quad`, EMU², counted in squares; none where it is no wider than a
-/// point along either side.
-pub(super) fn area_in(quad: &Letters, most: f64, on: &dyn Fn(Point) -> bool) -> f64 {
-    let &[a, b, c, d] = quad;
-    let (width, height) = (length(a, b), length(a, d));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "400 at most")]
-    let count = |side: f64| (side / SQUARE).ceil().clamp(1.0, most) as u32;
-    let (across, down) = (count(width), count(height));
-    let (wide, high) = (width / f64::from(across), height / f64::from(down));
-    let mut found = 0_u32;
-    let (mut columns, mut rows) = ((u32::MAX, 0), (u32::MAX, 0));
-    for column in 0..across {
-        let u = (f64::from(column) + 0.5) / f64::from(across);
-        let (top, bottom) = (along(a, b, u), along(d, c, u));
-        for row in 0..down {
-            if on(along(top, bottom, (f64::from(row) + 0.5) / f64::from(down))) {
-                found += 1;
-                columns = (columns.0.min(column), columns.1.max(column + 1));
-                rows = (rows.0.min(row), rows.1.max(row + 1));
-            }
+/// The squares a quad is cut in, to count an area.
+pub(super) struct Squares {
+    quad: Letters,
+    across: u32,
+    down: u32,
+}
+
+impl Squares {
+    /// `quad` in squares of half a point, at most `most` along a side.
+    pub fn of(quad: &Letters, most: f64) -> Squares {
+        let &[a, b, _, d] = quad;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "400 at most")]
+        let count = |side: f64| (side / SQUARE).ceil().clamp(1.0, most) as u32;
+        Squares {
+            quad: *quad,
+            across: count(length(a, b)),
+            down: count(length(a, d)),
         }
     }
-    let extent = |(from, to): (u32, u32), side: f64| f64::from(to.saturating_sub(from)) * side;
-    if extent(columns, wide) > CROSSING && extent(rows, high) > CROSSING {
-        f64::from(found) * wide * high
-    } else {
-        0.0
+
+    /// Each one's column, row and middle.
+    pub fn each(&self) -> impl Iterator<Item = (u32, u32, Point)> + '_ {
+        let [a, b, c, d] = self.quad;
+        (0..self.across).flat_map(move |column| {
+            let u = (f64::from(column) + 0.5) / f64::from(self.across);
+            let (top, bottom) = (along(a, b, u), along(d, c, u));
+            let at = move |row: u32| along(top, bottom, (f64::from(row) + 0.5) / f64::from(self.down));
+            (0..self.down).map(move |row| (column, row, at(row)))
+        })
     }
+}
+
+/// The squares counted: how many, and from which column and row to which.
+#[derive(Default)]
+pub(super) struct Counted {
+    found: u32,
+    columns: Option<(u32, u32)>,
+    rows: Option<(u32, u32)>,
+}
+
+impl Counted {
+    pub fn add(&mut self, column: u32, row: u32) {
+        let with = |of: Option<(u32, u32)>, at: u32| of.map_or((at, at), |(from, to)| (from.min(at), to.max(at)));
+        self.found += 1;
+        self.columns = Some(with(self.columns, column));
+        self.rows = Some(with(self.rows, row));
+    }
+
+    /// Their area, EMU²; none where they reach no wider than a point along either side.
+    pub fn area(&self, of: &Squares) -> f64 {
+        let [a, b, _, d] = of.quad;
+        let (wide, high) = (length(a, b) / f64::from(of.across), length(a, d) / f64::from(of.down));
+        let extent = |of: Option<(u32, u32)>, side: f64| of.map_or(0.0, |(from, to)| f64::from(to + 1 - from) * side);
+        if extent(self.columns, wide) > CROSSING && extent(self.rows, high) > CROSSING {
+            f64::from(self.found) * wide * high
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The area of `on` inside `quad` ([`Counted::area`]).
+pub(super) fn area_in(quad: &Letters, most: f64, on: &dyn Fn(Point) -> bool) -> f64 {
+    let squares = Squares::of(quad, most);
+    let mut counted = Counted::default();
+    for (column, row, _) in squares.each().filter(|(_, _, p)| on(*p)) {
+        counted.add(column, row);
+    }
+    counted.area(&squares)
 }
 
 fn within(quads: &[Letters], p: Point) -> bool {

@@ -122,11 +122,10 @@ pub(super) fn told(
             beside && other.place.short != text.place.short && !stays(text.place.stays) && !stays(other.place.stays)
         };
         let apart = |b: Box4| b[0] >= room[2] || b[2] <= room[0] || b[1] >= room[3] || b[3] <= room[1];
-        let texts = all
-            .iter()
-            .filter(|n| matches!(n.kind, Kind::Text(_) | Kind::Shape(_, Some(_))));
-        let texts = texts.filter(|n| moves(n) && apart(bounds(n)));
-        out.extend(texts.map(|other| pair(text, other, true)));
+        // (a text it runs over, or the next card, which hides it)
+        let others = all.iter().filter(|n| !matches!(n.kind, Kind::Group(_)));
+        let others = others.filter(|n| moves(n) && apart(bounds(n)));
+        out.extend(others.map(|other| pair(text, other, true)));
     }
     out
 }

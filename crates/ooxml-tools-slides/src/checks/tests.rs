@@ -3,6 +3,7 @@
 use super::*;
 use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
+use ooxml_slides_layout::fields::Clock;
 use serde_json::json;
 use std::sync::Arc;
 

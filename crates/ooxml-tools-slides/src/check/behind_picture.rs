@@ -16,9 +16,13 @@
 //! by the raster picture saved with it), one that keys or thresholds its pixels
 //! (`a:clrChange`, `a:biLevel`), or one [`ooxml_raster::small`] refuses.
 //!
+//! How opaque a picture is where it lies over a text further back ([`Opacities`]) is read from the same
+//! small picture. One that is not told there, or is refused, is opaque where its header says it has no
+//! see-through pixels (a JPEG, a PNG without alpha), else see-through.
+//!
 //! Must not: draw, or decide what a colour means for the text over it.
 
-use super::contrast::Candidate;
+use super::contrast::{drawn_what, Beneath, Candidate};
 use crate::call::SmallPictures;
 use ooxml_base::Cancel;
 use ooxml_drawingml::resolve::{ResolvedBlipEffects, ResolvedImage};
@@ -30,7 +34,10 @@ use ooxml_render::fill::tile_origin;
 use ooxml_render::image::natural_size_pt;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::items::Rect;
+use ooxml_slides_layout::opacity::{Opacity, PictureOpacity};
 use ooxml_slides_layout::resolve::geometry::{Placement, Point};
+use ooxml_slides_layout::resolve::{Element, Kind};
+use ooxml_slides_layout::{Fitting, SheetContext};
 use ooxml_slides_render::lower::paint::blip_effects;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -218,10 +225,21 @@ impl<'c> Samples<'c> {
         }
     }
 
+    /// The part the picture relationship `rel` of `part` names.
+    fn target(&self, part: &str, rel: &str) -> Option<String> {
+        let relationships = self.deck.package().relationships(part).ok()?;
+        relationships.get(rel)?.target_part.clone()
+    }
+
+    /// Its bytes.
+    fn data(&self, part: &str, rel: &str) -> Option<Arc<[u8]>> {
+        self.deck.package().read(&self.target(part, rel)?).ok().flatten()
+    }
+
     /// The picture relationship `rel` of `part` names, decoded small.
     fn read(&self, part: &str, rel: &str) -> Option<Read> {
         let package = self.deck.package();
-        let target = package.relationships(part).ok()?.get(rel)?.target_part.clone()?;
+        let target = self.target(part, rel)?;
         if let Some(read) = self.read.borrow().get(&target) {
             return read.clone();
         }
@@ -279,6 +297,63 @@ impl<'c> Samples<'c> {
             Seen::Cells(means)
         }
     }
+}
+
+/// Reads how opaque a deck's pictures are, the small ones kept by the deck's session, where it has one.
+#[derive(Clone, Copy)]
+pub struct Opacities<'a>(pub Option<&'a dyn SmallPictures>);
+
+impl std::fmt::Debug for Opacities<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Opacities").field(&self.0.is_some()).finish()
+    }
+}
+
+/// A call that looks at one picture finishes.
+struct Finishes;
+
+impl Cancel for Finishes {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+impl PictureOpacity for Opacities<'_> {
+    fn opacity(&self, fitting: &Fitting<'_>, sheet: &SheetContext<'_>, element: &Element) -> Option<Opacity> {
+        let Beneath::Picture(placed) = drawn_what(element, sheet, fitting.parts.slide?) else {
+            // (a picture that names none draws nothing)
+            return matches!(element.kind, Kind::Picture { .. }).then(|| -> Opacity { Box::new(|_| 0.0) });
+        };
+        let samples = Samples::new(fitting.deck, self.0, &Finishes);
+        let effects = placed.effects.as_ref();
+        let keyed = effects.is_some_and(|e| e.colour_change.is_some());
+        let opacity = effects.and_then(|e| e.alpha).unwrap_or(1.0);
+        let read = samples.read(&placed.part, &placed.blip).filter(|_| !keyed);
+        let Some(Read { small, natural }) = read else {
+            let plain = !keyed
+                && samples
+                    .data(&placed.part, &placed.blip)
+                    .is_some_and(|data| is_plain(&data));
+            let opacity = if plain { opacity } else { 0.0 };
+            return Some(Box::new(move |p| placed.in_picture(p, None).map_or(0.0, |_| opacity)));
+        };
+        Some(Box::new(move |p| {
+            let pixel = placed.in_picture(p, natural).and_then(|(u, v)| small.at(u, v));
+            pixel.map_or(0.0, |[.., alpha]| f64::from(alpha) / 255.0 * opacity)
+        }))
+    }
+}
+
+/// Whether `data` is a picture that has no see-through pixels by its header: a JPEG, or a PNG without
+/// alpha.
+fn is_plain(data: &[u8]) -> bool {
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return data.starts_with(&[0xff, 0xd8]);
+    }
+    // (its colour type, and no colour named see-through before its pixels)
+    let pixels = data.windows(4).position(|tag| tag == b"IDAT").unwrap_or(data.len());
+    let head = data.get(..pixels).unwrap_or_default();
+    matches!(data.get(25), Some(0 | 2 | 3)) && !head.windows(4).any(|tag| tag == b"tRNS")
 }
 
 /// The points looked at in `cell`.
