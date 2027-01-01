@@ -21,7 +21,7 @@
 
 use super::defined::by_default;
 use super::icons::{Icons, Turn};
-use super::wear::{ROUNDED, SQUARE};
+use super::wear::{DeckLook, ROUNDED, SQUARE};
 use super::words::{LookWords, Piece, TextWords};
 use crate::edit::Working;
 use crate::place::Host;
@@ -111,26 +111,8 @@ pub(crate) fn follow(
             if worn.of == Worn::ICON {
                 continue;
             }
-            let made = made_of(shape);
-            let goes_back = is.fill.is_none() && worn.gave.contains(Piece::Fill.name());
-            let base = match bare_of(&worn.of) {
-                Some(bare) => Arc::new(bare),
-                None => defaults.of(working, (&host.part, theme.as_deref()), made, goes_back)?,
-            };
-            let style = match (&theme, styled(shape)) {
-                (Some(theme), true) => Style::stated_by(shape, working.tree(theme)?.root()),
-                _ => None,
-            };
-            let under = Under {
-                made,
-                base: &base,
-                from: &base,
-                style: style.as_ref(),
-                scale: scale(tree.root(), &one.path),
-            };
-            let came = working.change_shape(&host.part, &one.local, |shape| {
-                followed(shape, &worn, (&change.was, is), &under)
-            })?;
+            let sheet = (host.part.as_str(), theme.as_deref());
+            let came = turned(working, &mut defaults, sheet, &one.local, (&worn, (&change.was, is)))?;
             match came {
                 None => reach.unread += 1,
                 Some(came) => {
@@ -153,6 +135,71 @@ pub(crate) fn follow(
         }
     }
     Ok(reach)
+}
+
+/// The shape `local` of the sheet `part`, drawn with `theme`, whose record is `worn` and whose look said
+/// `was`, made to follow what that `is`; `None` where its record is not read here, or it is gone.
+fn turned(
+    working: &mut Working,
+    defaults: &mut Defaults,
+    (part, theme): (&str, Option<&str>),
+    local: &str,
+    (worn, (was, is)): (&Worn, (&LookWords, &LookWords)),
+) -> Result<Option<Came>, ToolError> {
+    let tree = working.tree(part)?;
+    let index = working.index(&tree);
+    let Some(path) = index.find(local).map(|one| &one.path) else {
+        return Ok(None);
+    };
+    let Some(shape) = shape_at(tree.root(), path) else {
+        return Ok(None);
+    };
+    let made = made_of(shape);
+    let goes_back = is.fill.is_none() && worn.gave.contains(Piece::Fill.name());
+    let base = match bare_of(&worn.of) {
+        Some(bare) => Arc::new(bare),
+        None => defaults.of(working, (part, theme), made, goes_back)?,
+    };
+    let style = match (theme, styled(shape)) {
+        (Some(theme), true) => Style::stated_by(shape, working.tree(theme)?.root()),
+        _ => None,
+    };
+    let under = Under {
+        made,
+        base: &base,
+        from: &base,
+        style: style.as_ref(),
+        scale: scale(tree.root(), path),
+    };
+    working.change_shape(part, local, |shape| followed(shape, worn, (was, is), &under))
+}
+
+/// What the look the shape `local` of `part` has gave it and `look` says nothing of, given back: the
+/// template's default, as where a look no longer says it.
+///
+/// # Errors
+/// The part.
+pub(super) fn given_back(working: &mut Working, (part, local): (&str, &str), look: &DeckLook) -> Result<(), ToolError> {
+    let tree = working.tree(part)?;
+    let path = working.index(&tree).find(local).map(|one| one.path.clone());
+    let worn = path.and_then(|path| Worn::of(shape_at(tree.root(), &path)?));
+    let Some((gave, worn)) = worn.and_then(|worn| Some((LookWords::kept(&worn.gave)?, worn))) else {
+        return Ok(());
+    };
+    let stays = look.of_it(&gave);
+    if stays == gave || worn.of == Worn::ICON {
+        return Ok(());
+    }
+    let theme = theme_part(working, part);
+    let sheet = (part, theme.as_deref());
+    turned(
+        working,
+        &mut Defaults::default(),
+        sheet,
+        local,
+        (&worn, (&gave, &stays)),
+    )?;
+    Ok(())
 }
 
 /// The one of `changes` that is of the look `worn` has.
@@ -273,11 +320,12 @@ pub(super) fn bare(made: Made) -> Element {
 }
 
 /// What lies under the look of a shape whose record is `of` a kind that has not the template's default: a
-/// tile's own, nothing for a picture.
+/// tile's own, nothing for a picture or a placeholder.
 pub(super) fn bare_of(of: &str) -> Option<Element> {
     match of {
         Worn::TILE => Some(bare_tile()),
-        Worn::PICTURE => Some(bare(Made::Shape)),
+        // (what states nothing of a fill, a line, a shadow or a text's format)
+        Worn::PICTURE | Worn::PLACEHOLDER => Some(bare(Made::Shape)),
         _ => None,
     }
 }
@@ -356,7 +404,9 @@ fn pieces_of(of: &str, made: Made) -> Option<&'static [Piece]> {
         (Worn::TILE, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow],
         (Worn::PICTURE, _) => &[Piece::Line, Piece::Corner, Piece::Shadow],
         ("" | Worn::DRAWN, Made::Line) => &[Piece::Line, Piece::Shadow],
-        ("" | Worn::DRAWN, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
+        ("" | Worn::DRAWN | Worn::PLACEHOLDER, _) => {
+            &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text]
+        }
         _ => return None,
     })
 }

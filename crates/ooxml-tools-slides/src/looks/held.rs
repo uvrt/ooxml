@@ -155,6 +155,11 @@ impl<'a> Has<'a> {
         child(self.properties, "custGeom").is_some()
     }
 
+    /// Whether it has the record of a look.
+    pub(crate) fn has_record(&self) -> bool {
+        self.worn.is_some()
+    }
+
     pub(crate) fn is_line(&self) -> bool {
         self.made == Made::Line
     }
@@ -409,6 +414,12 @@ impl Looks {
             said.unwrap_or_else(|| format!("{} inherit", piece.name()))
         };
         look_words::joined(&pieces.iter().map(said).collect::<Vec<_>>())
+    }
+
+    /// Whether the look at `at` says all of `pieces`: a shape given it has them so.
+    pub(crate) fn gives(&self, at: usize, pieces: &[Piece]) -> bool {
+        let look = self.0.get(at);
+        look.is_some_and(|look| pieces.iter().all(|piece| look.words.said(*piece).is_some()))
     }
 
     /// How `has` stands to them; `slot` is the theme colour a fixed one is today.

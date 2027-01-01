@@ -774,5 +774,7 @@ fn refused(message: String) -> ToolError {
     ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(EXAMPLE)))
 }
 
+mod within;
+
 #[cfg(test)]
 mod tests;

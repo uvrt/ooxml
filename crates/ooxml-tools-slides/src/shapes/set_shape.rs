@@ -1,5 +1,5 @@
-//! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given a
-//! fill, a gradient, an outline, a shadow, a soft edge, a preset geometry, adjustments or a name, item by item in
+//! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given one of the deck's
+//! looks ([`dressed`]), a fill, a gradient, an outline, a shadow, a soft edge, a preset geometry, adjustments or a name, item by item in
 //! 0.1's order, then its alt text, alt text title and click hyperlink (round 61); a table's columns or rows rescaled with its frame (a warning where its rows
 //! changed); and, as 0.1 follows each change, the groups around a moved or sized shape
 //! fitted again and every connector glued to it routed again ([`super::glued`]). The reply
@@ -20,6 +20,7 @@ use super::{adjust, emu, fill_of, nothing_changed, outline_of, outlined, says_no
 use crate::args::{SetShape, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::looks::given::is_icon;
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
 use crate::targets::{named, ItemOf, Named};
@@ -30,7 +31,7 @@ use ooxml_drawingml::adjustments;
 use ooxml_drawingml::shape_effects::EffectsChange;
 use ooxml_drawingml::shape_props::{is_preset, preset_names, set_adjustments, set_fill, set_preset, Fill, Transform};
 use ooxml_drawingml::table_grid::Axis;
-use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
+use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
 use ooxml_tools::news::News;
 use ooxml_tools::unchanged::Judged;
@@ -43,6 +44,8 @@ use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex, PoisonError};
 
 mod background;
+mod dressed;
+mod flips;
 pub(super) mod recolour;
 mod unlike;
 
@@ -122,6 +125,9 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
     let left_out = edited.out.get("left_out").and_then(Value::as_u64).unwrap_or(0);
     if left_out > 0 && args.items.iter().any(|item| item.targets.is_some()) {
         data.insert("boxes_left_out".into(), Value::from(left_out));
+    }
+    if let Some(looks) = edited.out.get(dressed::LOOKS) {
+        data.insert(dressed::LOOKS.into(), looks.clone());
     }
     done.data = Some(Value::Object(data).into());
     let unlike = edited.out.get("unlike").unwrap_or(&Value::Null);
@@ -230,16 +236,19 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut warnings = Vec::new();
         let mut shapes: Vec<String> = Vec::new();
         let mut sent = unlike::Sent::default();
+        let mut looks = dressed::Looks::default();
         for (index, (item, targets)) in self.items.iter().zip(self.targets).enumerate() {
             let field = format!("items[{index}]");
             for target in targets {
-                let applied = self.apply(working, (index, item), &target.address, (&mut judged, &mut warnings));
+                let told = (&mut judged, &mut warnings, &mut looks);
+                let applied = self.apply(working, (index, item), &target.address, told);
                 if let Some(shape) = applied.map_err(|error| target.at(error, &field))? {
                     sent.note(&shape, item);
                     shapes.push(shape);
                 }
             }
         }
+        let looks = looks.told(&mut warnings);
         let deck = working.deck_now()?;
         let mut boxes = Map::new();
         for address in shapes.iter().take(BOXES) {
@@ -254,7 +263,12 @@ impl DeckEdit for SetShapeEdit<'_> {
         *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
         let left_out = shapes.len().saturating_sub(BOXES);
         let unlike = sent.unlike((working.deck(), &deck), working.office());
-        Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out, "unlike": unlike }))
+        let mut out =
+            json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out, "unlike": unlike });
+        if let (Some(looks), Some(out)) = (looks, out.as_object_mut()) {
+            out.insert(dressed::LOOKS.to_owned(), looks);
+        }
+        Ok(out)
     }
 }
 
@@ -266,7 +280,7 @@ impl SetShapeEdit<'_> {
         working: &mut Working,
         (index, item): (usize, &SetShapeItem),
         target: &str,
-        (judged, warnings): (&mut Judged, &mut Vec<String>),
+        (judged, warnings, looks): (&mut Judged, &mut Vec<String>, &mut dressed::Looks),
     ) -> Result<Option<String>, ToolError> {
         let field = format!("items[{index}]");
         if let Some(sheets) = background::sheet_targets(working.deck(), target, &format!("{field}.target"))? {
@@ -305,11 +319,14 @@ impl SetShapeEdit<'_> {
             item,
             field: &field,
             address: address.clone(),
+            given: target,
             found: &found,
             pictures: &self.pictures,
             image: self.images.get(index).and_then(Option::as_ref),
+            call: self,
+            index,
         }
-        .apply(working, judged, warnings)?;
+        .apply(working, (judged, warnings, looks))?;
         Ok(Some(address))
     }
 }
@@ -319,10 +336,15 @@ struct Item<'a> {
     item: &'a SetShapeItem,
     field: &'a str,
     address: String,
+    /// The address as the item gives it.
+    given: &'a str,
     found: &'a Found,
     pictures: &'a PictureInputs<'a>,
     /// The image its `fill` names (a picture fill).
     image: Option<&'a Arc<[u8]>>,
+    /// The call, for the way out of a look's refusal, and the item's place in it.
+    call: &'a SetShapeEdit<'a>,
+    index: usize,
 }
 
 /// What a change did to the shape's geometry, which decides what follows it (a move or a
@@ -335,9 +357,15 @@ struct Followed {
 
 impl Item<'_> {
     /// The item's changes in 0.1's order, then what follows them.
-    fn apply(&self, working: &mut Working, judged: &mut Judged, warnings: &mut Vec<String>) -> Result<(), ToolError> {
+    fn apply(
+        &self,
+        working: &mut Working,
+        (judged, warnings, looks): (&mut Judged, &mut Vec<String>, &mut dressed::Looks),
+    ) -> Result<(), ToolError> {
         let kind = self.kind(working)?;
         let followed = self.geometry(working, kind, (judged, warnings))?;
+        // (its corner is for the size the shape has now)
+        self.dressed(working, judged, looks)?;
         self.look(working, kind, (judged, warnings))?;
         if followed.reroute {
             moving::followed(working, self.found, false)?;
@@ -395,17 +423,7 @@ impl Item<'_> {
             })?;
             followed.reroute = true;
         }
-        for (name, horizontal, wanted) in [("flip_h", true, item.flip_h), ("flip_v", false, item.flip_v)] {
-            let Some(on) = wanted else { continue };
-            judged.note(&self.address, name, self.flipped(working, horizontal)? != on);
-            if self.flipped(working, horizontal)? != on {
-                self.change(working, |shape, a| {
-                    set_flip(transform_of(shape, a)?, a, horizontal, on, &inherited);
-                    Some(())
-                })?;
-                followed.reroute = true;
-            }
-        }
+        followed.reroute |= self.mirrored(working, judged, &inherited)?;
         if let Some(preset) = &item.preset {
             followed.reroute |= self.judged(working, judged, "preset", |working| self.preset(working, preset, kind))?;
         }
@@ -737,7 +755,7 @@ impl Item<'_> {
     /// with a dash or arrowheads (0.1's words).
     fn graphic(&self, working: &mut Working) -> Result<recolour::Graphic, ToolError> {
         let tree = working.tree(&self.found.part)?;
-        if !self.element(tree.root()).is_some_and(is_svg_picture) {
+        if !self.element(tree.root()).is_some_and(is_icon) {
             return Ok(recolour::Graphic::default());
         }
         let item = self.item;
@@ -772,20 +790,6 @@ impl Item<'_> {
         })
     }
 
-    /// Whether the shape is flipped as the edit has left it.
-    fn flipped(&self, working: &mut Working, horizontal: bool) -> Result<bool, ToolError> {
-        let tree = working.tree(&self.found.part)?;
-        let transform = self.element(tree.root()).and_then(|shape| match local(shape) {
-            "graphicFrame" => child(shape, "xfrm"),
-            "grpSp" => child(shape, "grpSpPr").and_then(|p| child(p, "xfrm")),
-            _ => child(shape, "spPr").and_then(|p| child(p, "xfrm")),
-        });
-        Ok(transform.is_some_and(|t| {
-            let name = if horizontal { "flipH" } else { "flipV" };
-            matches!(attr(t, name), Some("1" | "true"))
-        }))
-    }
-
     /// The shape's element in `root`.
     fn element<'r>(&self, root: &'r Element) -> Option<&'r Element> {
         let index = ooxml_slides::ShapeIndex::of_part(root);
@@ -801,14 +805,6 @@ impl Item<'_> {
     ) -> Result<Option<R>, ToolError> {
         super::change_shape(working, &self.found.part, &self.found.local, change)
     }
-}
-
-/// Whether `shape` is a picture of an SVG image (a blip with Office's SVG extension).
-fn is_svg_picture(shape: &Element) -> bool {
-    fn has_svg(element: &Element) -> bool {
-        local(element) == "svgBlip" || element.child_elements().any(|c| has_svg(c))
-    }
-    local(shape) == "pic" && child(shape, "blipFill").is_some_and(has_svg)
 }
 
 /// The non-visual properties' tag of a shape element.
