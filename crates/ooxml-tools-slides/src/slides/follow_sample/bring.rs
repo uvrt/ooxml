@@ -12,6 +12,7 @@ use ooxml_opc::Package;
 use ooxml_slides::copies::{with_relationships_from, Origin};
 use ooxml_slides::sample_colours::Painted;
 use ooxml_slides::sample_text::Texts;
+use ooxml_slides::table_style_import::StyleImport;
 use ooxml_xml::{Element, Node};
 use std::cell::{Ref, RefCell};
 use std::collections::BTreeSet;
@@ -39,6 +40,9 @@ pub(super) struct Sides<'s> {
     sample_part: &'s str,
     /// Where the sample's pieces come from, as the copy's package sees it.
     origin: Origin<'s>,
+    /// Which style a table from the sample's deck has in the copy's; `None`: they are one deck, or
+    /// the sample has no table.
+    pub styles: Option<&'s RefCell<StyleImport<'s>>>,
     copy: RefCell<Copy>,
 }
 
@@ -52,6 +56,7 @@ impl<'s> Sides<'s> {
         (sample_package, sample_part, here): (&'s Package, &'s str, bool),
         package: Package,
         part: &str,
+        styles: Option<&'s RefCell<StyleImport<'s>>>,
     ) -> Result<Sides<'s>, ooxml_opc::OpcError> {
         let sample = Targets::of(&sample_package.relationships(sample_part)?);
         let targets = Targets::of(&package.relationships(part)?);
@@ -65,6 +70,7 @@ impl<'s> Sides<'s> {
             sample_package,
             sample_part,
             origin,
+            styles,
             copy: RefCell::new(Copy {
                 package,
                 part: part.to_owned(),

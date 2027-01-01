@@ -9,12 +9,13 @@
 //! Must not: read a deck, or decide which shapes are paired.
 
 use super::boxes::Settled;
-use super::bring::{first, Unbrought};
+use super::bring::{first, Sides, Unbrought};
 use super::colours::{Kept, Place};
 use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
 use super::text::{cell_settings, follow_body, Spot};
 use super::whose::Choice;
 use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
+use ooxml_slides::table::{format::set_style_id, style_id};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children};
 use ooxml_xml::{Element, QName};
@@ -96,6 +97,20 @@ fn merges(row: &Element) -> Vec<[Option<&str>; 4]> {
         .collect()
 }
 
+/// The sample's `a:tblPr` for the copy's table `mine`: its flags, and its style as the copy's deck
+/// has it where that is another deck.
+fn properties(sides: &Sides<'_>, theirs: &Element, mine: &Owned) -> Option<Arc<Element>> {
+    let mut table = Owned::open(theirs);
+    if let Some(styles) = sides.styles {
+        let ours = style_id(&mine.clone().close());
+        let style = styles.borrow().followed(style_id(theirs).as_deref(), ours.as_deref());
+        if let Some(style) = style {
+            set_style_id(&mut table, &style);
+        }
+    }
+    table.read_child("tblPr")
+}
+
 /// The sample's table on the copy's frame `target`.
 ///
 /// # Errors
@@ -113,8 +128,8 @@ pub(super) fn follow_table(pair: &mut Pair<'_, '_>, sample: &Element, target: &m
         return Ok(());
     };
     let sides = pair.sides;
-    let properties = child(theirs, "tblPr");
-    if replace(sides, mine, "tblPr", properties, TABLE)? {
+    let properties = properties(sides, theirs, mine);
+    if replace(sides, mine, "tblPr", properties.as_deref(), TABLE)? {
         pair.changed("table style");
     }
     let count = |name: &str| mine.places(name).len();

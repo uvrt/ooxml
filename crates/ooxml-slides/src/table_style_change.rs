@@ -197,17 +197,24 @@ pub fn with_new_style(root: &Element, name: &str, changes: &[RegionChange], bare
         whole_without_lines(&mut style);
     }
     changed(&mut style, changes, bare);
-    let look = style.clone().close().write();
-    let look = String::from_utf8_lossy(&look);
-    let taken = |id: &str| builtin_name(id).is_some() || style_in(root, id).is_some();
-    let id = (0u32..)
-        .map(|n| braced_upper(&uuid5(&IDS, &format!("{name}\n{look}\n{n}"))))
-        .find(|id| !taken(id))
-        .unwrap_or_default();
+    let id = id_for(root, name, &style.clone().close(), |_| false);
     style.set_attr("styleId", &id);
     let mut root = Owned::open(root);
     root.push(style);
     (root.close(), id)
+}
+
+/// The GUID for a new style `name` of the look `look` (its `a:tblStyle`, its `styleId` empty) in
+/// `root` (an `a:tblStyleLst`): of its name and look, one no style there has, nor PowerPoint, but
+/// the one of `root` that `is_it`.
+pub(crate) fn id_for(root: &Element, name: &str, look: &Element, is_it: impl Fn(&Element) -> bool) -> String {
+    let look = look.write();
+    let look = String::from_utf8_lossy(&look);
+    let taken = |id: &str| builtin_name(id).is_some() || style_in(root, id).is_some_and(|there| !is_it(there));
+    (0u32..)
+        .map(|n| braced_upper(&uuid5(&IDS, &format!("{name}\n{look}\n{n}"))))
+        .find(|id| !taken(id))
+        .unwrap_or_default()
 }
 
 /// `root` (an `a:tblStyleLst`) with `changes` made in its style `id`, wherever it defines it.

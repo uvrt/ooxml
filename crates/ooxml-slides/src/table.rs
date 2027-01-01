@@ -20,6 +20,7 @@ pub mod structure;
 use ooxml_base::pystr::py_int;
 use ooxml_drawingml::drawable::Table;
 use ooxml_drawingml::read::text::paragraph_text;
+use ooxml_drawingml::shape_props::fill_of;
 use ooxml_drawingml::text_format::{cell_body, paragraph_places, size_paragraph};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
@@ -139,6 +140,15 @@ pub fn style_id(table: &Element) -> Option<String> {
     let text = id.text_content();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// How many of the table's cells state a fill or a line of their own, also none: what a table style
+/// does not reach.
+#[must_use]
+pub fn own_format_cells(table: &Element) -> usize {
+    let own = |p: &Element| fill_of(p).is_some() || format::Side::ALL.iter().any(|side| child(p, side.tag()).is_some());
+    let cells = rows(table).flat_map(cells);
+    cells.filter_map(|cell| child(cell, "tcPr")).filter(|p| own(p)).count()
 }
 
 /// Every region the table's cells spell (0.1's `_regions`): each cell that no merge covers
