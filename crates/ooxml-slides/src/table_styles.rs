@@ -3,15 +3,20 @@
 //! first, then PowerPoint's built-in ones it does not define, its `def` marked); a style id
 //! named back ([`Deck::table_style_of`]); and a style a call gives, by id or name, found
 //! ([`Deck::find_table_style`]: case, runs of spaces and the dash's kind not mattering, the
-//! deck's own style winning over a built-in of the same name).
+//! deck's own style winning over a built-in of the same name); and how the table of an id is
+//! drawn ([`Deck::table_style_drawn`]).
+//!
+//! A table has the style its `a:tableStyleId` names and no other: the deck's default (`def`) is a
+//! new table's alone (measured in PowerPoint for Windows, `table-plain.json`).
 //!
 //! Must not: draw a style (`ooxml_drawingml::table_styles`' catalogue), word a refusal (the
 //! tool's), or change a part (`table_style_change`).
 
 use crate::deck::{Deck, SlidesError};
-use ooxml_drawingml::table_styles::{builtin_name, BUILTIN};
+use ooxml_drawingml::table_styles::{builtin, builtin_name, plain, TableStyle, BUILTIN};
 use ooxml_xml::view::{attr, elements, local};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 const REL_TABLE_STYLES: &str = "/tableStyles";
 
@@ -150,6 +155,18 @@ impl Deck {
             .table_style_entries()?
             .into_iter()
             .find(|e| e.id.eq_ignore_ascii_case(id)))
+    }
+
+    /// The style a table that names `id` is drawn in: the deck's own of that id, else
+    /// PowerPoint's; [`plain`] for none, for one neither has, and where the deck's cannot be read.
+    #[must_use]
+    pub fn table_style_drawn(&self, id: Option<&str>) -> Arc<TableStyle> {
+        let named = |id: &str| {
+            let list = self.table_style_list().ok().flatten();
+            let own = list.and_then(|list| list.get(id).map(Arc::clone));
+            own.or_else(|| builtin(id))
+        };
+        id.and_then(named).unwrap_or_else(plain)
     }
 
     /// Every style `style` names, to change one: the one of that id, or the deck's own ones of that

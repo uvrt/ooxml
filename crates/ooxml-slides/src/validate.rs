@@ -5,7 +5,8 @@
 //! no relationship of its part (`unknown-relationship-id`), an `mc:Ignorable` prefix not
 //! declared, children out of their sequence in a slide, layout or master (`child-order`, the
 //! generated orders of `ooxml_schema::orders::checked::DECK`), a table whose rows or merges
-//! do not fit its grid (`table-grid`), and a slide list or sections that do not resolve or
+//! do not fit its grid (`table-grid`), one whose style id is no GUID (`table-style`, not in
+//! 0.1: PowerPoint does not open the file), and a slide list or sections that do not resolve or
 //! partition (`slide-list`). Each a [`PackageProblem`], sorted, once each.
 //!
 //! A deck's problems found again after an edit ([`Validator`]): the last version's part and
@@ -16,6 +17,7 @@
 //! Must not: change a part, or word a problem otherwise than 0.1 does (`describe` prints them).
 //! A `not-well-formed` problem's detail is this parser's message, not libxml2's.
 
+use crate::table::format::has_broken_style_id;
 use crate::Deck;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_opc::name::rels_owner;
@@ -157,6 +159,7 @@ fn part_problems(package: &Package, name: &str) -> Vec<PackageProblem> {
     out.extend(ignorable_problems(name, root));
     if ORDERED_PARTS.iter().any(|p| name.starts_with(p)) {
         order_problems(name, root, &mut out);
+        style_problems(name, root, &mut out);
     }
     if name.starts_with("ppt/slides/") {
         table_problems(name, root, &mut out);
@@ -227,6 +230,17 @@ fn table_problems(name: &str, root: &Element, out: &mut Vec<PackageProblem>) {
                     out.push(problem("table-grid", name, "a merge runs past the table"));
                 }
             }
+        }
+    });
+}
+
+/// `table-style`: a table whose style id is no GUID, as an empty one.
+fn style_problems(name: &str, root: &Element, out: &mut Vec<PackageProblem>) {
+    every_element(root, &mut |table| {
+        if table.name().is(Some(DRAWINGML), "tbl") && has_broken_style_id(table) {
+            let detail = "a table whose a:tableStyleId is no {GUID}, which PowerPoint does not open: take the element \
+                          away or give the table a style (ppt_edit_table set_style)";
+            out.push(problem("table-style", name, detail));
         }
     });
 }

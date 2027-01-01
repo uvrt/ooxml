@@ -8,6 +8,7 @@
 use super::edges::{Axis, Lines, Place};
 use super::structure::tc;
 use super::FLAGS;
+use crate::table_styles::is_guid;
 use ooxml_drawingml::shape_props::{line_fill, put_line_fill, set_fill_in, set_line, Fill, Outline, OutlineColour};
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
@@ -104,6 +105,27 @@ pub fn set_style_id(table: &mut Owned, id: &str) {
         Some(schema::TABLE_PROPERTIES),
         Owned::like(&like, "tableStyleId").with_text(id),
     );
+}
+
+/// Whether `table` has an `a:tableStyleId` that is no `{GUID}`, as an empty one: PowerPoint does not
+/// open the file (`table-plain.json`).
+#[must_use]
+pub fn has_broken_style_id(table: &Element) -> bool {
+    let id = child(table, "tblPr").and_then(|p| child(p, "tableStyleId"));
+    id.is_some_and(|id| !is_guid(id.text_content().trim()))
+}
+
+/// `table` without a [broken](has_broken_style_id) `a:tableStyleId`; whether it had one.
+pub fn drop_broken_style_id(table: &mut Owned) -> bool {
+    let broken = has_broken_style_id(&table.clone().close());
+    if broken {
+        if let Some(properties) = table.child("tblPr") {
+            for at in properties.places("tableStyleId").into_iter().rev() {
+                properties.remove(at);
+            }
+        }
+    }
+    broken
 }
 
 /// `table` with the Table Design flags `changes` names (`first_row`...) on or off, the others

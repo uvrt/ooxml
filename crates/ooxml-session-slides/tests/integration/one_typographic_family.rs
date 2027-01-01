@@ -102,7 +102,9 @@ fn each_cut_of_a_typographic_family_is_drawn_as_itself() {
             // (letters advance by whole eighths of a point)
             assert!((laid - ink).abs() < laid / 50.0, "{turned} {asked}: {laid:.2} {ink:.2}");
         }
-        let cell = picture(&s, slide(&table("Harbour")));
+        // (in "No Style, No Grid": a table without a style has lines, which are ink too)
+        let bare = "<a:tblPr><a:tableStyleId>{2D5ABB26-0587-4C30-8999-92F81FD0307C}</a:tableStyleId></a:tblPr>";
+        let cell = picture(&s, slide(&table("Harbour").replace("<a:tblPr/>", bare)));
         // (its first line)
         let high = heights(&cell, &[("Harbour", false, [20, 382, 515, 18])]);
         assert!(
