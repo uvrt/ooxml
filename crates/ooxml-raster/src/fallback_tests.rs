@@ -125,6 +125,31 @@ fn each_missing_character_has_its_own_face() {
     );
 }
 
+/// What no other face has is the maths face's, in every style; what another has is not, nor an
+/// Arabic letter but in a text that names the face.
+#[test]
+fn the_maths_face_draws_only_what_no_other_has() {
+    for (style, own, _) in STYLES {
+        for ch in "⟶⟵⟷↻↺⇑⇓⇕⟹⟸⟲⟳↩↪≔⟨𝑥".chars() {
+            let line = drawn(&format!("a {ch} b"), &format!(r#"font-family="Open Sans" {style}"#));
+            let sign = ch.to_string();
+            let wanted = [(own, "a "), ("NotoSansMath-Regular", sign.as_str()), (own, " b")];
+            assert_eq!(faces(&line), named(&wanted), "{style}");
+        }
+        for ch in "⇒⇔⊆∈ℝ✓①◆".chars() {
+            let line = drawn(&ch.to_string(), &format!(r#"font-family="Open Sans" {style}"#));
+            assert_ne!(line[0].1, "NotoSansMath-Regular", "{ch}");
+            assert_ne!(line[0].2, 0, "{ch}");
+        }
+    }
+    for ch in ["س", "\u{1EE00}"] {
+        let line = drawn(&format!("a{ch}"), r#"font-family="Open Sans""#);
+        assert!(line.iter().any(|g| g.0 == ch && g.2 == 0), "{line:?}");
+        let asked = drawn(ch, r#"font-family="Noto Sans Math""#);
+        assert_eq!((asked[0].1.as_str(), asked[0].2 == 0), ("NotoSansMath-Regular", false));
+    }
+}
+
 /// A character no face has is the face's own missing glyph; the letters around it, and a
 /// missing character after it, are drawn as without it.
 #[test]

@@ -14,13 +14,13 @@ Amasis MT Pro	352	788	33672683743.ttf Version 1.00 (Amasis MT Pro) / bold: 28223
 Amatic SC	1808	4578	31606014288.ttf Version 2.505 (Amatic SC) / bold: 15016146037.ttf Version 2.505
 Angsana New	905	2125	angsa.ttf Version 5.02 (DFonts) / bold: angsab.ttf Version 5.02
 AngsanaUPC	918	2140	36280901395.ttf Version 5.05 (AngsanaUPC) / bold: 41619998477.ttf Version 5.05
-Anton	387	826	24635870070.ttf Version 2.116 (Anton)
+Anton	398	850	24635870070.ttf Version 2.116 (Anton)
 Aparajita	1020	2449	39159519292.TTF Version 6.91 (Aparajita) / bold: 40206633876.TTF Version 6.91
-Aptos	4568	11300	Aptos.ttf Version 2.01 (DFonts) / bold: Aptos-Bold.ttf Version 2.01
-Aptos Mono	385	763	26742764473.ttf Version 2.01 (Aptos Mono) / bold: 29738531134.ttf Version 2.01
-Aptos Narrow	4596	11425	Aptos-Narrow.ttf Version 2.01 (DFonts) / bold: Aptos-Narrow-Bold.ttf Version 2.01
-Aptos Serif	4674	11456	28035971489.ttf Version 2.01 (Aptos Serif) / bold: 29802638159.ttf Version 2.01
-Aptos Slab	4648	11405	28795141158.ttf Version 2.21 (Aptos Slab) / bold: 30265074579.ttf Version 2.21
+Aptos	4587	11368	Aptos.ttf Version 2.01 (DFonts) / bold: Aptos-Bold.ttf Version 2.01
+Aptos Mono	391	773	26742764473.ttf Version 2.01 (Aptos Mono) / bold: 29738531134.ttf Version 2.01
+Aptos Narrow	4621	11477	Aptos-Narrow.ttf Version 2.01 (DFonts) / bold: Aptos-Narrow-Bold.ttf Version 2.01
+Aptos Serif	4693	11524	28035971489.ttf Version 2.01 (Aptos Serif) / bold: 29802638159.ttf Version 2.01
+Aptos Slab	4667	11473	28795141158.ttf Version 2.21 (Aptos Slab) / bold: 30265074579.ttf Version 2.21
 Arabic Typesetting	3539	7916	27140849423.ttf Version 6.84 (Arabic Typesetting)
 Aref Ruqaa	796	2495	25468204143.ttf Version 1.002 (Aref Ruqaa) / bold: 28470172344.ttf Version 1.002
 Arial	9441	25808	arial.ttf Version 6.80i (DFonts) / bold: arialbd.ttf Version 6.80i
@@ -34,9 +34,9 @@ Atkinson Hyperlegible Mono	247	425	19890183116.ttf Version 2.002 (Atkinson Hyper
 Atkinson Hyperlegible Next	398	887	22232122442.ttf Version 2.002 (Atkinson Hyperlegible Next) / bold: 20370493517.ttf Version 2.002
 Avenir Next LT Pro	359	797	26301410506.ttf Version 3.04 (Avenir Next LT Pro) / bold: 25381880192.ttf Version 3.04
 Baguet Script	196	327	21031704035.ttf Version 1.00 (Baguet Script)
-Barlow	367	849	22856254540.ttf Version 1.408 (Barlow) / bold: 20863348236.ttf Version 1.408
-Barlow Condensed	372	849	19840762123.ttf Version 1.408 (Barlow) / bold: 23585178229.ttf Version 1.408
-Barlow Semi Condensed	367	849	26031053280.ttf Version 1.408 (Barlow) / bold: 28964719041.ttf Version 1.408
+Barlow	384	887	22856254540.ttf Version 1.408 (Barlow) / bold: 20863348236.ttf Version 1.408
+Barlow Condensed	384	887	19840762123.ttf Version 1.408 (Barlow) / bold: 23585178229.ttf Version 1.408
+Barlow Semi Condensed	381	887	26031053280.ttf Version 1.408 (Barlow) / bold: 28964719041.ttf Version 1.408
 Baskerville Old Face	228	398	BaskervilleOldFace.ttf Version 1.51 (DFonts)
 Batang	19988	46408	batang.ttc Version 5.00 (DFonts)
 BatangChe	18773	44166	batang.ttc Version 5.00 (DFonts)
@@ -63,8 +63,8 @@ Buxton Sketch	1286	2618	23604574210.ttf Version 2.00 (Buxton Sketch)
 Calibri	12316	31832	Calibri.ttf Version 6.20 (DFonts) / bold: Calibrib.ttf Version 6.20
 Californian FB	364	879	29110430052.ttf Version 1.01 (Californian FB) / bold: 31297596339.ttf Version 1.01
 Calisto MT	292	721	Calisto MT.ttf Version 1.62 (DFonts) / bold: Calisto MT Bold.ttf Version 1.62
-Cambria	9623	22759	Cambria.ttc Version 6.90i (DFonts) / bold: Cambriab.ttf Version 6.90i
-Cambria Math	7141	15773	Cambria.ttc Version 6.90i (DFonts)
+Cambria	9660	22829	Cambria.ttc Version 6.90i (DFonts) / bold: Cambriab.ttf Version 6.90i
+Cambria Math	13775	31438	Cambria.ttc Version 6.90i (DFonts)
 Candara	1956	5311	Candara.ttf Version 5.61i (DFonts) / bold: Candarab.ttf Version 5.61i
 Castellar	238	452	28249279615.ttf Version 1.56 (Castellar)
 Caveat Brush	280	541	22928975828.ttf Version 1.096 (Caveat Brush)
@@ -116,7 +116,7 @@ DotumChe	18775	44165	gulim.ttc Version 5.00 (DFonts)
 Dreaming Outloud Pro	160	232	35231909047.ttf Version 2.00 (Dreaming Outloud Pro)
 Dreaming Outloud Script Pro	164	239	26203666661.ttf Version 2.00 (Dreaming Outloud Script Pro)
 Dubai	2285	6106	Dubai-Regular.ttf Version 1.10 (DFonts) / bold: Dubai-Bold.ttf Version 1.10
-EB Garamond	6425	15957	23857937022.ttf Version 1.000 (EB Garamond) / bold: 21128866111.ttf Version 1.000
+EB Garamond	6447	16023	23857937022.ttf Version 1.000 (EB Garamond) / bold: 21128866111.ttf Version 1.000
 Ebrima	518	1243	34196105169.ttf Version 5.19 (Ebrima) / bold: 34898980822.ttf Version 5.19
 Edwardian Script ITC	283	535	EdwardianScriptITC.ttf Version 1.15 (DFonts)
 Elephant	149	210	23170720746.TTF Version 1.51 (Elephant)
@@ -210,7 +210,7 @@ IBM Plex Sans Condensed	364	788	24495094478.ttf Version 1.1 (IBM Plex Sans) / bo
 IBM Plex Serif	2052	4819	27863311280.ttf Version 2.5 (IBM Plex Serif) / bold: 30488437487.ttf Version 2.5
 Impact	1549	3362	Impact.ttf Version 5.00x (Supplemental)
 Imprint MT Shadow	245	453	ImprintMTShadow.ttf Version 1.51 (DFonts)
-Inconsolata	321	626	25311803971.ttf Version 3.001 (Inconsolata) / bold: 22702759589.ttf Version 3.001
+Inconsolata	324	636	25311803971.ttf Version 3.001 (Inconsolata) / bold: 22702759589.ttf Version 3.001
 Informal Roman	266	511	29909564191.TTF Version 1.05 (Informal Roman)
 Ink Free	1276	2550	19794626264.ttf Version 2.00 (Ink Free)
 IrisUPC	932	2150	35393526279.ttf Version 5.05 (IrisUPC) / bold: 34608684005.ttf Version 5.05
@@ -248,23 +248,23 @@ Leelawadee UI	1064	2557	31932804840.ttf Version 5.05 (Leelawadee UI) / bold: 352
 Levenim MT	1019	2551	27898460535.ttf Version 6.01 (Levenim MT) / bold: 29385427550.ttf Version 6.01
 Libre Baskerville	203	374	35971809881.ttf Version 1.000 (Libre Baskerville) / bold: 34192250849.ttf Version 1.000
 Libre Franklin	365	851	18949476423.ttf Version 2.000 (Libre Franklin) / bold: 24221202722.ttf Version 2.000
-Ligconsolata	322	627	25328122721.ttf Version 3.001 (Ligconsolata) / bold: 22475018993.ttf Version 3.001
+Ligconsolata	325	637	25328122721.ttf Version 3.001 (Ligconsolata) / bold: 22475018993.ttf Version 3.001
 LilyUPC	909	2054	34962827580.ttf Version 5.05 (LilyUPC) / bold: 30860444865.ttf Version 5.05
 Livvic	268	547	29480784685.ttf Version 1.001 (Livvic) / bold: 22235362931.ttf Version 1.001
-Lobster	1371	2842	24713878070.ttf Version 2.100 (Lobster)
+Lobster	1382	2866	24713878070.ttf Version 2.100 (Lobster)
 Lobster Two	160	250	33940712713.ttf Version 1.006 (Lobster Two) / bold: 30412396392.ttf Version 1.006
-Lora	2747	6595	18388012945.ttf Version 3.000 (Lora) / bold: 19700320849.ttf Version 3.000
+Lora	2761	6633	18388012945.ttf Version 3.000 (Lora) / bold: 19700320849.ttf Version 3.000
 Lucida Bright	231	421	LucidaBright.ttf Version 1.69 (DFonts)
 Lucida Fax	236	425	LucidaFaxRegular.ttf Version 1.69 (DFonts)
 Lucida Sans	229	420	Lucida Sans.ttf Version 1.67 (DFonts)
 Lucida Sans Typewriter	217	380	LucidaSansTypewriterRegular.ttf Version 1.69 (DFonts) / bold: LucidaSansTypewriterBold.ttf Version 1.69
-Lucida Sans Unicode	2899	6333	Lucida Sans Unicode.ttf Version 5.00 (DFonts)
-MS Gothic	20798	48403	msgothic.ttc Version 5.30 (DFonts)
-MS Mincho	20798	48403	msmincho.ttc Version 5.30 (DFonts)
-MS PGothic	23939	55667	msgothic.ttc Version 5.30 (DFonts)
-MS PMincho	23916	55593	msmincho.ttc Version 5.30 (DFonts)
-MS Reference Sans Serif	1688	3662	MS Reference Sans Serif.ttf Version 2.00 (DFonts)
-MS UI Gothic	23966	55793	msgothic.ttc Version 5.30 (DFonts)
+Lucida Sans Unicode	2949	6448	Lucida Sans Unicode.ttf Version 5.00 (DFonts)
+MS Gothic	20815	48443	msgothic.ttc Version 5.30 (DFonts)
+MS Mincho	20815	48443	msmincho.ttc Version 5.30 (DFonts)
+MS PGothic	23979	55749	msgothic.ttc Version 5.30 (DFonts)
+MS PMincho	23948	55661	msmincho.ttc Version 5.30 (DFonts)
+MS Reference Sans Serif	1700	3687	MS Reference Sans Serif.ttf Version 2.00 (DFonts)
+MS UI Gothic	24004	55875	msgothic.ttc Version 5.30 (DFonts)
 MV Boli	181	276	29162370688.ttf Version 6.84 (MV Boli)
 Maiandra GD	252	480	28277029587.ttf Version 1.77 (Maiandra GD)
 Malgun Gothic	20410	47913	malgun.ttf Version 6.67 (DFonts) / bold: malgunbd.ttf Version 6.60
@@ -272,10 +272,10 @@ Mangal	651	2292	mangal.ttf Version 6.90 (DFonts) / bold: MangalB.ttf Version 6.9
 Mangal Pro	1214	2913	23391573891.ttf Version 1.05 (Mangal Pro) / bold: 30395395588.ttf Version 1.05
 Matura MT Script Capitals	254	474	MaturaMTScriptCapitals.ttf Version 1.51 (DFonts)
 Meddon	227	404	32651223969.ttf Version 1.000 (Meddon)
-Meiryo	25613	63428	meiryo.ttc Version 6.30 (DFonts) / bold: meiryob.ttc Version 6.30
-Meiryo UI	27701	69037	meiryo.ttc Version 6.30 (DFonts) / bold: meiryob.ttc Version 6.30
+Meiryo	25632	63468	meiryo.ttc Version 6.30 (DFonts) / bold: meiryob.ttc Version 6.30
+Meiryo UI	27721	69077	meiryo.ttc Version 6.30 (DFonts) / bold: meiryob.ttc Version 6.30
 Merriweather	2961	7251	24124201755.ttf Version 2.002 (Merriweather) / bold: 24285140131.ttf Version 2.002
-Merriweather Sans	534	1408	30780615671.ttf Version 2.001 (Merriweather Sans) / bold: 25384482260.ttf Version 2.001
+Merriweather Sans	554	1446	30780615671.ttf Version 2.001 (Merriweather Sans) / bold: 25384482260.ttf Version 2.001
 Microsoft GothicNeo	17476	42068	28511428043.ttf Version 1.01 (Microsoft GothicNeo) / bold: 31625880300.ttf Version 1.01
 Microsoft Himalaya	234	397	himalaya.ttf Version 5.06i (DFonts)
 Microsoft JhengHei	2278	6217	MSJH.ttf Version 6.10i (DFonts) / bold: MSJHBD.ttf Version 6.10i
@@ -302,7 +302,7 @@ Mitr	1144	2811	24187962892.ttf Version 1.003 (Mitr) / bold: 23893874714.ttf Vers
 Modern No. 20	232	426	ModernNo.20.ttf Version 1.51 (DFonts)
 Mongolian Baiti	274	498	monbaiti.ttf Version 5.10i (DFonts)
 Monotype Corsiva	230	418	MonotypeCorsiva.ttf Version 2.35 (DFonts)
-Montserrat	2831	6790	26023618743.ttf Version 7.200 (Montserrat) / bold: 33107994939.ttf Version 7.200
+Montserrat	2845	6828	26023618743.ttf Version 7.200 (Montserrat) / bold: 33107994939.ttf Version 7.200
 MoolBoran	201	337	24909662691.ttf Version 5.05 (MoolBoran)
 Mr Gabe	193	327	28841850578.ttf Version 1.00 (Mr Gabe)
 Myanmar Text	205	386	mmrtext.ttf Version 1.15 (DFonts) / bold: mmrtextb.ttf Version 1.15
@@ -357,7 +357,7 @@ Noto Sans Mandaic	121	136	19351985584.ttf Version 2.001 (Noto Sans Mandaic)
 Noto Sans Manichaean	125	139	20739534661.ttf Version 2.000 (Noto Sans Manichaean)
 Noto Sans Marchen	102	107	22412145195.ttf Version 2.002 (Noto Sans Marchen)
 Noto Sans Masaram Gondi	153	208	25489998122.ttf Version 1.003 (Noto Sans Masaram Gondi)
-Noto Sans Math	3769	8535	27028775525.ttf Version 2.001 (Noto Sans Math)
+Noto Sans Math	9792	23322	27028775525.ttf Version 2.001 (Noto Sans Math)
 Noto Sans Mende Kikakui	107	113	19001568758.ttf Version 2.000 (Noto Sans Mende Kikakui)
 Noto Sans Miao	99	104	20697444953.ttf Version 2.001 (Noto Sans Miao)
 Noto Sans Modi	105	113	18960517617.ttf Version 2.000 (Noto Sans Modi)
@@ -401,14 +401,14 @@ Noto Serif Dogra	129	147	15870258482.ttf Version 1.003 (Noto Serif Dogra)
 Noto Serif Grantha	139	167	24045882923.ttf Version 2.001 (Noto Serif Grantha)
 Noto Serif Myanmar	133	198	NotoSerifMyanmar.ttc 14.0d1e5 (Fonts) / bold: NotoSerifMyanmar.ttc 14.0d1e5
 Noto Traditional Nushu	132	172	18732051365.ttf Version 1.001 (Noto Traditional Nushu)
-Nunito	2607	6170	24226543661.ttf Version 3.601 (Nunito) / bold: 22102149970.ttf Version 3.601
-Nunito Sans	2617	6175	29312428587.ttf Version 3.006 (Nunito Sans) / bold: 20955611749.ttf Version 3.006
+Nunito	2613	6180	24226543661.ttf Version 3.601 (Nunito) / bold: 22102149970.ttf Version 3.601
+Nunito Sans	2631	6199	29312428587.ttf Version 3.006 (Nunito Sans) / bold: 20955611749.ttf Version 3.006
 Nyala	159	252	nyala.ttf Version 5.03 (DFonts)
 OCRB	178	286	23367792599.ttf Version 1.56 (OCRB)
 Old English Text MT	256	472	29615560190.TTF Version 1.55 (Old English Text MT)
 Onyx	226	416	Onyx.ttf Version 1.51 (DFonts)
 Oranienbaum	654	1336	22677665772.ttf Version 1.001 (Oranienbaum)
-Oswald	1596	3755	25844591784.ttf Version 4.100 (Oswald) / bold: 25286035010.ttf Version 4.100
+Oswald	1611	3793	25844591784.ttf Version 4.100 (Oswald) / bold: 25286035010.ttf Version 4.100
 Oxygen	321	703	26106252186.ttf Version Release 0.2.3 webfont (Oxygen) / bold: 22740366504.ttf Version 0.2.3 webfont
 Oxygen Mono	189	297	24135632329.ttf Version 0.201 (Oxygen Mono)
 PMingLiU	565	1216	mingliu.ttc Version 7.05i (DFonts)
@@ -442,7 +442,7 @@ Pristina	279	546	35921879813.ttf Version 1.06 (Pristina)
 Prompt	1153	2841	18871959040.ttf Version 1.001 (Prompt) / bold: 16830502644.ttf Version 1.001
 Quattrocento	204	369	30959758222.ttf Version 2.000 (Quattrocento) / bold: 27813978866.ttf Version 2.000
 Quattrocento Sans	191	322	27209557930.ttf Version 2.000 (Quattrocento Sans) / bold: 30641173691.ttf Version 2.000
-Questrial	361	748	26520935924.ttf Version 2.000 (Questrial)
+Questrial	373	772	26520935924.ttf Version 2.000 (Questrial)
 Quire Sans	2002	4739	22688562378.ttf Version 1.13 (Quire Sans) / bold: 23987389030.ttf Version 1.13
 Raavi	236	451	33085177893.TTF Version 6.90 (Raavi) / bold: 38563016841.TTF Version 6.90
 Rage Italic	222	414	22020931436.ttf Version 1.03 (Rage)
@@ -450,8 +450,8 @@ Raleway	2760	6572	20216754591.ttf Version 4.026 (Raleway) / bold: 24331314877.tt
 Rastanty Cortez	156	219	28271883299.ttf Version 1.00 (Rastanty Cortez)
 Ravie	286	577	37676350246.ttf Version 1.01 (Ravie)
 Reem Kufi	467	908	23476967427.ttf Version 0.004 (Reem Kufi)
-Roboto	6415	16235	29157941112.ttf Version 3.004 (Roboto) / bold: 31996480045.ttf Version 3.004
-Roboto Condensed	6373	16126	27513662512.ttf Version 3.004 (Roboto) / bold: 29915380732.ttf Version 3.004
+Roboto	6481	16403	29157941112.ttf Version 3.004 (Roboto) / bold: 31996480045.ttf Version 3.004
+Roboto Condensed	6449	16306	27513662512.ttf Version 3.004 (Roboto) / bold: 29915380732.ttf Version 3.004
 Roboto Mono	266	484	24156107038.ttf Version 3.000 (Roboto Mono) / bold: 27213449281.ttf Version 3.000
 Roboto Slab	4007	9868	18675008492.ttf Version 2.001 (Roboto Slab) / bold: 29946520270.ttf Version 2.001
 Rockwell	276	672	Rockwell.ttf Version 1.65 (DFonts) / bold: Rockwell Bold.ttf Version 1.65
@@ -482,7 +482,7 @@ Segoe UI	10333	29043	41119599467.ttf Version 5.67 (Segoe UI) / bold: 48155170935
 Segoe UI Emoji	1497	3713	41437126019.ttf Version 1.45 (Segoe UI Emoji)
 Segoe UI Emoji L	1501	3715	41945994879.ttf Version 1.45 (Segoe UI Emoji L)
 Segoe UI Historic	757	1467	seguihis.ttf Version 1.02 (DFonts)
-Segoe UI Symbol	6798	15872	seguisym.ttf Version 6.18 (DFonts)
+Segoe UI Symbol	13444	31559	seguisym.ttf Version 6.18 (DFonts)
 Shadows Into Light Two	170	264	24622865607.ttf Version 1.003 2012 (Shadows Into Two)
 Shonar Bangla	191	316	33615082001.ttf Version 6.90 (Shonar Bangla) / bold: 34698966537.ttf Version 6.90
 Showcard Gothic	297	587	29512285240.TTF Version 1.00 (Showcard Gothic)
@@ -497,18 +497,18 @@ Skeena	170	295	22813529367.ttf Version 1.04 (Skeena) / bold: 26831676451.ttf Ver
 Skeena Display	177	303	22141054618.ttf Version 1.04 (Skeena Display) / bold: 25295610244.ttf Version 1.04
 Skeena Indigenous	280	542	23900852527.ttf Version 0.901 BETA PATCH (Skeena Indigenous) / bold: 20930522940.ttf Version 0.901 BETA PATCH
 Snap ITC	242	456	37617127837.ttf Version 1.06 (Snap ITC)
-Source Code Pro	521	1070	25230874227.ttf Version 2.030 (Source Code Pro) / bold: 30872568494.ttf Version 2.030
-Source Sans Pro	4129	9953	35021733747.ttf Version 2.021 (Source Sans Pro) / bold: 28744608880.ttf Version 2.021
+Source Code Pro	526	1080	25230874227.ttf Version 2.030 (Source Code Pro) / bold: 30872568494.ttf Version 2.030
+Source Sans Pro	4144	9991	35021733747.ttf Version 2.021 (Source Sans Pro) / bold: 28744608880.ttf Version 2.021
 Source Serif Pro	2774	6664	28073699284.ttf Version 3.001 (Source Serif Pro) / bold: 24321940950.ttf Version 3.001
 Staatliches	232	428	27361635235.ttf Version 1.000 (Staatliches)
 Stencil	246	473	Stencil.ttf Version 1.52 (DFonts)
 Suez One	643	1329	30732247441.ttf Version 1.001 (Suez One)
 Sylfaen	1295	2715	40127598111.ttf Version 5.08 (Sylfaen)
 TH SarabunPSK	821	2028	thsarabun.ttf Version 1.21 (DFonts) / bold: thsarabun-bold.ttf Version 1.21
-Tahoma	12418	31760	tahoma.ttf Version 6.98 (DFonts) / bold: tahomabd.ttf Version 6.98
+Tahoma	12493	31950	tahoma.ttf Version 6.98 (DFonts) / bold: tahomabd.ttf Version 6.98
 Tempus Sans ITC	255	483	22990956528.ttf Version 1.06 (Tempus Sans ITC)
 Tenorite	178	307	25543224712.ttf Version 1.04 (Tenorite) / bold: 23768909766.ttf Version 1.04
-Times New Roman	10040	26807	times.ttf Version 7.00 (DFonts) / bold: timesbd.ttf Version 7.00
+Times New Roman	10105	26982	times.ttf Version 7.00 (DFonts) / bold: timesbd.ttf Version 7.00
 Tisa Offc Serif Pro	2031	4635	33099085652.ttf Version 7.55 (Tisa Offc Serif Pro) / bold: 29869932864.ttf Version 7.55
 Titillium Web	211	362	21009127073.ttf Version 1.002 (Titillium Web) / bold: 25306678375.ttf Version 1.002
 Traditional Arabic	3121	8643	41360408994.ttf Version 6.84 (Traditional Arabic) / bold: 37206859522.ttf Version 6.84
@@ -537,7 +537,7 @@ Vladimir Script	244	468	25940660647.ttf Version 1.06 (Vladimir Script)
 Vrinda	197	343	34712615977.TTF Version 6.90 (Vrinda) / bold: 32966094239.TTF Version 6.90
 Wandohope	18140	69876	28176341314.ttf Version 1.00 (Wandohope) / bold: 26702425427.ttf Version 1.00
 Wide Latin	220	397	WideLatin.ttf Version 1.51 (DFonts)
-Work Sans	656	1664	18360006599.ttf Version 2.009 (Work Sans) / bold: 18122793335.ttf Version 2.009
+Work Sans	672	1702	18360006599.ttf Version 2.009 (Work Sans) / bold: 18122793335.ttf Version 2.009
 Yesteryear	184	307	30438712193.ttf Version 1.000 (Yesteryear)
 Yu Gothic	21251	49865	YuGothR.ttc Version 1.85 (DFonts) / bold: YuGothB.ttc Version 1.85
 Yu Gothic UI	25152	59962	YuGothM.ttc Version 1.85 (DFonts) / bold: YuGothB.ttc Version 1.85

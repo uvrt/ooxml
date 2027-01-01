@@ -3,11 +3,11 @@
 //! (`ooxml_fonts::FallbackOrder`, the table the text is measured by), then one in the text's
 //! style, then the nearest weight (a variable face has every weight of its axis), then stretch,
 //! then by family name, face name and file -- never by the order the faces were loaded or
-//! found in. A set's choices are kept with it ([`Choices`]).
+//! found in. [`LAST`] draws only what no other face has. A set's choices are kept with it ([`Choices`]).
 //!
 //! Must not: decide what an application falls back to (`ooxml-fonts` does), or shape text.
 
-use ooxml_fonts::FallbackOrder;
+use ooxml_fonts::{fallback_script, FallbackOrder, FallbackScript};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,6 +15,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 const KEPT: usize = 4096;
 /// How many faces a choice lists: the best, and those after it where that one does not shape it.
 const LISTED: usize = 4;
+
+/// The family asked after every other, which the font package has for the arrows and maths signs none
+/// of its others has (decision maths-font-last-2027-01-01): a character drawn without it stays as it was.
+const LAST: &str = "Noto Sans Math";
+
+/// Whether [`LAST`] is not to draw `ch` in a text that does not name it: it has the Arabic letters of
+/// formulas only, unjoined, so an Arabic word would be drawn in pieces.
+fn left_out(ch: char) -> bool {
+    fallback_script(ch) == Some(FallbackScript::Arabic) || ('\u{1EE00}'..='\u{1EEFF}').contains(&ch)
+}
 
 /// What a choice depends on: the character, and the style, weight and stretch the text asks for.
 type Asked = (char, usvg::FontStyle, u16, usvg::FontStretch);
@@ -56,10 +66,12 @@ fn weight_distance(font: &skrifa::FontRef<'_>, own: u16, asked: u16) -> u16 {
     short
 }
 
-/// A candidate's standing, the least best: its place among the application's families, its
-/// style's, weight's and stretch's distance, and what tells two such faces apart on any machine.
+/// A candidate's standing, the least best: whether it is [`LAST`]'s, its place among the
+/// application's families, its style's, weight's and stretch's distance, and what tells two such
+/// faces apart on any machine.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Standing {
+    last: bool,
     family: usize,
     style: u8,
     weight: u16,
@@ -106,13 +118,18 @@ impl Selector {
         let mut found: Vec<(Standing, fontdb::ID)> = database
             .faces()
             .filter_map(|face| {
+                let named = |f: &str| face.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(f));
+                let last = named(LAST);
+                if last && left_out(ch) {
+                    return None;
+                }
                 let weight = database.with_face_data(face.id, |data, index| {
                     let font = skrifa::FontRef::from_index(data, index).ok()?;
                     skrifa::charmap::Charmap::new(&font).map(ch)?;
                     Some(weight_distance(&font, face.weight.0, weight))
                 })??;
-                let named = |f: &str| face.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(f));
                 let standing = Standing {
+                    last,
                     family: families.iter().position(|f| named(f)).unwrap_or(families.len()),
                     style: style_distance(style, face.style),
                     weight,

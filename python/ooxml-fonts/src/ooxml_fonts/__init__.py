@@ -23,6 +23,8 @@ Open Sans        itself (static Light, Regular, SemiBold and   SIL OFL 1.1
 Noto Sans        Wingdings, Webdings, Symbol: their pictures,  SIL OFL 1.1
 Symbols 2        drawn as the Unicode characters they stand
                  for, when the face itself is absent
+Noto Sans Math   no face: draws the arrows and maths signs     SIL OFL 1.1
+                 none of the others has
 ===============  ============================================  ==============
 
 Every file is redistributed byte-for-byte as published on Google Fonts (Open Sans's static
@@ -63,6 +65,7 @@ FAMILIES = frozenset(
 )
 
 #: Faces shipped only to draw characters no deck names them for: the Unicode equivalents
-#: of a symbol face's glyphs (``ooxml_common.text.symbol_fonts.FALLBACK_FAMILIES``).  Not
+#: of a symbol face's glyphs (``ooxml_common.text.symbol_fonts.FALLBACK_FAMILIES``), and the
+#: arrows and maths signs no other file here has (Noto Sans Math, asked last).  Not
 #: in :data:`FAMILIES`, which are the faces a deck can ask for and be measured in.
-FALLBACK_FAMILIES = frozenset({"Noto Sans Symbols 2"})
+FALLBACK_FAMILIES = frozenset({"Noto Sans Math", "Noto Sans Symbols 2"})
