@@ -342,8 +342,8 @@ fn a_table_without_a_style_does_not_follow_the_default() {
     );
     let flags = json!({"doc": doc, "target": at, "action": "set_flags", "flags": {"first_row": true}});
     let told = ok(&s, "ppt_edit_table", flags);
-    assert_eq!(told["data"]["table"]["style"], Value::Null, "{told}");
-    assert!(told["data"]["table"]["rows"].is_number(), "{told}");
+    assert_eq!(told["data"]["style"], Value::Null, "{told}");
+    assert!(told["data"]["rows"].is_number(), "{told}");
     let picture = drawn(&s, &doc, 0);
     set(&s, &doc, house());
     assert_eq!(drawn(&s, &doc, 0), picture);
