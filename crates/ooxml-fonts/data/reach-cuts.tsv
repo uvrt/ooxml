@@ -1,4 +1,7 @@
-# measured, not generated: the integers of each cut's file on the Windows machine PowerPoint 2612 was measured on, 1 January 2027 (text-reach-cuts-2027-01-01) -- table, cut, up, down, units per em
+# Each bold, italic and bold italic cut of the families whose cuts do not all reach as far as their upright: table, cut, up, down, units per em.
+# From the fonts installed on the machine PowerPoint for Windows 2612 (16.0.20625) was measured on, 1 January 2027: the integers of each file's
+# OS/2 table, read there (win ascent and descent, or the typographic ones where it says USE_TYPO_METRICS). Decision text-reach-cuts-2027-01-01.
+# Written by hand from those numbers: tools/extract_font_metrics.py must not write it, as the Mac has other files and lacks some of these cuts.
 Agency FB	bold	1977	410	2048
 Angsana New	bold	3949	1724	4096
 Angsana New	bold_italic	4066	1725	4096

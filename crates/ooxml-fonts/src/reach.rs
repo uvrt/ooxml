@@ -146,10 +146,24 @@ mod tests {
         // no rows of its own: its cuts reach as its upright
         assert_eq!(reach("Arial", bold), reach("Arial", regular));
         assert_eq!(reach("No Such Face 123", bold), None);
-        // every row is of a family with an upright
-        for name in super::cut_reaches().keys() {
-            assert!(super::reaches().contains_key(name), "{name}");
+    }
+
+    /// Kept by hand: sorted, no cut twice, each read, and each of a family with an upright here.
+    #[test]
+    fn the_rows_of_cuts_are_in_order() {
+        let text = include_str!("../data/reach-cuts.tsv");
+        let rows: Vec<Vec<&str>> = text
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| line.split('\t').collect())
+            .collect();
+        for pair in rows.windows(2) {
+            assert!(pair[0][..2] < pair[1][..2], "{pair:?}");
         }
+        for row in &rows {
+            assert!(super::reaches().contains_key(&super::family_key(row[0])), "{row:?}");
+        }
+        assert_eq!(super::cut_reaches().values().map(Vec::len).sum::<usize>(), rows.len());
     }
 
     #[test]
