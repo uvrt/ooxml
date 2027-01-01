@@ -125,17 +125,33 @@ pub(crate) struct Style {
     colour: Option<SourceColour>,
 }
 
+impl Style {
+    /// Whether a shadow is among its effects.
+    pub(crate) fn drops_shadow(&self) -> bool {
+        let list = child(&self.effects, "effectLst");
+        list.is_some_and(|list| ["outerShdw", "prstShdw"].iter().any(|name| child(list, name).is_some()))
+    }
+}
+
 /// The theme effects the shape `found` follows, where its style names any.
 ///
 /// # Errors
 /// As [`Working::deck_now`] and [`Working::tree`].
 pub(crate) fn style_of(working: &mut Working, found: &Found) -> Result<Option<Style>, ToolError> {
+    let deck = working.deck_now()?;
+    style_in(working, &deck, found)
+}
+
+/// [`style_of`] in `deck`, which holds the shape at the place it has in `working`.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn style_in(working: &mut Working, deck: &Deck, found: &Found) -> Result<Option<Style>, ToolError> {
     let tree = working.tree(&found.part)?;
     let Some(path) = working.index(&tree).find(&found.local).map(|i| i.path.clone()) else {
         return Ok(None);
     };
-    let deck = working.deck_now()?;
-    let context = SheetContext::new(&deck, working.office(), &found.part)
+    let context = SheetContext::new(deck, working.office(), &found.part)
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
     let named = context
         .as_ref()

@@ -1,6 +1,6 @@
 //! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, with `default_text`: decision
 //! default-text-2026-12-27; with `table_style`: table-style-made-2026-12-31; and with
-//! `looks`: shape-looks-2026-12-31).
+//! `looks`: shape-looks-2026-12-31; its shapes following: looks-followed-2027-01-01).
 //!
 //! Must not: hold a handler.
 
@@ -125,7 +125,7 @@ pub struct SetThemeTableStyle {
 pub struct SetThemeLook {
     /// E.g. card.
     pub name: String,
-    /// E.g. fill bg1; line #DDE5DF 0.75; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90; text tx1 32 bold. A gradient: fill accent1 > accent2 90. none: not there; inherit: the template's default.
+    /// E.g. fill bg1; line #DDE5DF 0.75; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90; text tx1 32 bold. A gradient: fill accent1 > accent2 90. none: not there; inherit: the template's default; remove: drops it, its shapes stay as they are.
     // (an object is taken to be refused in this look's own words)
     pub look: NameOr<Map<String, Value>>,
 }
@@ -149,7 +149,7 @@ pub struct SetTheme {
     pub default_text: Option<SetThemeDefaultText>,
     /// Make a table style, or change one: its tables follow, what you leave out stays.
     pub table_style: Option<SetThemeTableStyle>,
-    /// Named looks for shapes, made or changed: what you leave out stays.
+    /// Named looks for shapes, made or changed: what you leave out stays; shapes that have one follow.
     #[arg(map_as_pairs)]
     pub looks: Option<Vec<SetThemeLook>>,
 }

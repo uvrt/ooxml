@@ -4,7 +4,7 @@
 //! reply is the theme after, with its colour roles; and the default size and font of new
 //! text boxes and shapes (`default_text`), in every master's theme, with how many masters
 //! have it now; a table style made, changed or made the default (`table_style`); and named looks for shapes
-//! made or changed (`looks`).
+//! made or changed, with the shapes that have them (`looks`).
 //!
 //! Must not: write the theme's XML (`ooxml_slides::theme_change`, `default_text`), or read the
 //! roles but as `Deck::design` reads them, or know a table style (`super::table_style`) or a look (`super::looks`).
@@ -217,6 +217,12 @@ struct ThemeEdit<'a> {
 }
 
 impl DeckEdit for ThemeEdit<'_> {
+    /// A look reads which shapes each slide, layout and master holds, and those that have it; the rest
+    /// of the edit reads the theme, the master (whole) and the table styles.
+    fn reads_shapes_only(&self) -> bool {
+        self.looks.is_some()
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         // a table style or a look alone leaves the theme's colours, fonts and defaults
         let of_theme = !self.colours.is_empty() || self.major.is_some() || self.minor.is_some();

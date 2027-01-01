@@ -61,7 +61,7 @@ fn looks_are_kept_in_the_first_masters_theme_and_changed_piece_by_piece() {
     );
     assert_eq!(reply["changed"], json!(["looks"]), "{reply}");
     assert!(reply["data"].get("colors").is_none(), "{reply}");
-    // a change says only what it changes; shapes there are not promised to follow
+    // a change says only what it changes
     let reply = done(set(
         &s,
         &doc,
@@ -69,10 +69,6 @@ fn looks_are_kept_in_the_first_masters_theme_and_changed_piece_by_piece() {
     ));
     let card = "fill bg1; line #DDE5DF 0.75; corner 4; shadow none";
     assert_eq!(reply["data"]["looks"], json!({"card": card}));
-    assert!(
-        reply["warnings"].to_string().contains("keep what it gave them"),
-        "{reply}"
-    );
     // kept through a save, in one theme, and nothing else written
     let bytes = saved(&s, &doc);
     assert!(part(&bytes, THEMES[0]).contains("urn:uvrt:pptx-agent:looks:v1"));

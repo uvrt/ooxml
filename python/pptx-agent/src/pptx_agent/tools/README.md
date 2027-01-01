@@ -440,8 +440,13 @@ calls need not repeat them:
 - **The pieces** are `fill`, `line`, `corner` (points), `shadow` and `text`, each with its colour first. `>` between
   colours is a gradient, with its angle after them (a line's width after that). A theme colour follows the theme.
 - **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
-  `inherit` takes it out of the look: what lies under it, the template's default, shows. Shapes that have the look keep what it
-  gave them; new ones get it as it is now, as the reply says.
+  `inherit` takes it out of the look: what lies under it, the template's default, shows.
+- **Shapes that have the look follow it**, on slides, layouts and masters, in groups too, piece by piece. A piece the call that
+  made the shape said itself stays, and so does one changed since, by a call or by a person in PowerPoint: the reply names
+  up to five such shapes. A shape that keeps a fill of its own
+  keeps its text's colour with it. A run that states its own size or colour keeps it. A corner is as many points at the size the
+  shape has now. A shape pasted in PowerPoint with its source's formatting follows nothing.
+- **`"look": "remove"`** takes a look out of the deck: its shapes stay as they are and follow nothing any more.
 - **Giving a shape one**: `look` in an item of `ppt_add_shape`, `{"preset": "rect", "box": {"x": 40, "y": 90, "w": 200, "h": 80}, "look": "card"}`.
   What the item states itself goes over the look, piece by piece, and the look over the template's default for new shapes. Only a
   rectangle takes the corner, as many points on any size; a line takes the look's line and shadow alone.

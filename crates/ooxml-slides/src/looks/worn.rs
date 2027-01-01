@@ -10,8 +10,10 @@ use super::{held, ours, LOOKS_URI, PREFIX};
 use crate::copies::without_extensions;
 use crate::ids::extensions;
 use crate::new_parts::a;
-use crate::reshape::{element_at, replaced_at};
+use crate::reshape::{element_at, replaced_at, shape_at};
 use crate::stamp::{properties_of, properties_place};
+use crate::{Deck, ShapeIndex};
+use ooxml_opc::OpcError;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::attr;
 use ooxml_xml::Element;
@@ -31,6 +33,8 @@ pub struct Worn {
     /// The corner's adjustment it was given, as the shape has it (`adj`), 100,000ths: the shape
     /// resized since has the same one, and another corner in points.
     pub corner: Option<i64>,
+    /// Whether it was made with rounded corners, which it has again without the look's.
+    pub round: bool,
 }
 
 impl Worn {
@@ -46,6 +50,7 @@ impl Worn {
             gave: said("gave"),
             own: said("own"),
             corner: attr(record, "adj").and_then(|adj| adj.parse().ok()),
+            round: attr(record, "round") == Some("1"),
         })
     }
 
@@ -57,6 +62,9 @@ impl Worn {
         }
         if let Some(corner) = self.corner {
             record.set_attr("adj", &corner.to_string());
+        }
+        if self.round {
+            record.set_attr("round", "1");
         }
         record
     }
@@ -75,6 +83,23 @@ pub fn with_worn(shape: &Element, worn: Option<&Worn>) -> Option<Element> {
         properties = owned.close();
     }
     replaced_at(shape, &place, properties)
+}
+
+/// Whether a shape of `deck`'s slide, layout or master `part` may have a look: told from its bytes
+/// where it is not parsed yet, so that a part without one is not parsed for this.
+///
+/// # Errors
+/// The part cannot be read.
+pub fn may_have_worn(deck: &Deck, part: &str) -> Result<bool, OpcError> {
+    let package = deck.package();
+    if let Some(tree) = package.part(part).and_then(|version| version.known_tree()) {
+        let (root, index) = (tree.root(), ShapeIndex::of_part(tree.root()));
+        let mut shapes = index.shapes().iter().filter_map(|shape| shape_at(root, &shape.path));
+        return Ok(shapes.any(|shape| Worn::of(shape).is_some()));
+    }
+    let bytes = package.read(part)?.unwrap_or_default();
+    let sought = LOOKS_URI.as_bytes();
+    Ok(bytes.windows(sought.len()).any(|held| held == sought))
 }
 
 #[cfg(test)]
