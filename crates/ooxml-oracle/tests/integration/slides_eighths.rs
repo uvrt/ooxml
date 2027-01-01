@@ -112,8 +112,8 @@ fn drawn_size(case: &str) -> Option<f64> {
 }
 
 /// Every letter of a line in each cut of the faces a collection holds several of, on Windows: each
-/// cut's own advances (decision text-cut-widths-2027-01-01). Another cut's are up to 30 pt off over
-/// a line. Kerned by the `kern` feature, as Windows kerns these faces; PowerPoint for Mac, which the
+/// cut's own advances (decision text-cut-widths-2027-01-01). Another cut's were 1 to 28 pt off
+/// over a line, Papyrus's 249. Kerned by the `kern` feature, as Windows kerns these faces; PowerPoint for Mac, which the
 /// drawing follows, takes a static face's `kern` table.
 #[test]
 fn letters_of_each_cut_stand_where_powerpoint_for_windows_sets_them() {
