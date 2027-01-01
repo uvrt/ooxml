@@ -15,7 +15,8 @@ use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
 use super::text::{cell_settings, follow_body, Spot};
 use super::whose::Choice;
 use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
-use ooxml_slides::table::{format::set_style_id, style_id};
+use ooxml_slides::table::format::{drop_broken_style_id, set_style_id};
+use ooxml_slides::table::style_id;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children};
 use ooxml_xml::{Element, QName};
@@ -101,6 +102,7 @@ fn merges(row: &Element) -> Vec<[Option<&str>; 4]> {
 /// has it where that is another deck.
 fn properties(sides: &Sides<'_>, theirs: &Element, mine: &Owned) -> Option<Arc<Element>> {
     let mut table = Owned::open(theirs);
+    drop_broken_style_id(&mut table);
     if let Some(styles) = sides.styles {
         let ours = style_id(&mine.clone().close());
         let style = styles.borrow().followed(style_id(theirs).as_deref(), ours.as_deref());

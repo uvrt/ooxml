@@ -15,7 +15,7 @@ use crate::copies::{with_relationships_from, Origin};
 use crate::deck::{Deck, SlidesError};
 use crate::new_parts::{a, unwritable, A, R};
 use crate::new_shapes::DEFAULT_TABLE_STYLE;
-use crate::table::format::set_style_id;
+use crate::table::format::{drop_broken_style_id, set_style_id};
 use crate::table::{own_format_cells, style_id};
 use crate::table_style_change::{id_for, style_in, with_table_styles};
 use ooxml_drawingml::table_styles::builtin_name;
@@ -201,10 +201,14 @@ impl<'a> StyleImport<'a> {
                     told.push(self.told(&read, id));
                 }
             }
-            if let (Some(id), Some(table)) = (new, element.at(at)) {
-                set_style_id(table, &id);
-                changed = true;
-            }
+            let Some(table) = element.at(at) else { continue };
+            changed |= match new {
+                Some(id) => {
+                    set_style_id(table, &id);
+                    true
+                }
+                None => drop_broken_style_id(table),
+            };
         }
         changed
     }

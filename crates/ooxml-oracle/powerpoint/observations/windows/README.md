@@ -21,3 +21,5 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 `new-looks.json`: the look PowerPoint for Windows 2612 (16.0.20625) gives new shapes in decks whose theme defines one (`a:objectDefaults`), made by its object model in made-up decks and read from what it saved (31 December 2026). Its `_about` says how. The decks are not committed: each is a deck with the definition in `cases`.
 
 `table-paste.json`: which table style a table has after PowerPoint for Windows 2612 (16.0.20625) pasted it, or its slide, from one made-up deck into another, with the destination's theme and with the source's formatting, and how it draws a table that names no style or an unknown one (1 January 2027). Its `_about` says how. The decks and the PDFs are not committed.
+
+`table-plain.json`: how PowerPoint for Windows 2612 (16.0.20625) draws a table that names no table style or an unknown one, beside No Style, Table Grid and the deck's default, in six made-up decks; read from the PDFs it saved (1 January 2027). `table-plain.pptx` and `table-plain-other.pptx` are two of them. Its `_about` says how. The PDFs are not committed.

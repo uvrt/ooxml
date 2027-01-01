@@ -743,6 +743,10 @@ id = "table-places-2026-12-29"
 reason = "ppt_read_slides geometry gives where a table's rows and columns are on the slide, points, as drawn: row_y and column_x in the entry's table, each with the end of the last, for the rows and columns whose cells it gives; none for a table drawn turned, whose rows are at no one y (round 84; main's OK 2026-12-29)"
 
 [[decision]]
+id = "table-plain-2027-01-01"
+reason = "a table that names no table style, or one that neither the deck nor PowerPoint has, is drawn as PowerPoint for Windows draws it (observations/windows/table-plain.json): a 1 pt line on every edge, black whatever the theme's colours are, no fill, the text in the theme's body face and text colour, whatever its flags and the deck's default style. It is not No Style, Table Grid, whose lines are in the text colour (the catalogue said dk1, now tx1: the same on a light master). 0.1 drew a table without an id in the deck's default, and one with an unknown id without lines. ppt_set_theme no longer counts a table without an id among the default's. A deck's own style is found by its id in any case of letters. An a:tableStyleId that is no GUID, an empty one too, with which PowerPoint does not open the file, is a problem of its own (table-style), and does not come along from another deck; round 89, lane nostyle"
+
+[[decision]]
 id = "table-row-spans-2026-12-26"
 reason = "a cell merged over rows whose text needs more than they give makes the last of them taller by what is lacking, once the other cells of those rows have grown them, the cells that end first before those that end below (powerpoint/observations/table-row-heights.json: rows-spanned, rows-spanned-tall-beside, spans-*; probes/table_row_heights_probe.py), where 0.3.10 drew such text past its cell; one function decides a row's height for the drawing, the layout, check, fit_rows and row_changes (ooxml_drawingml::layout::table::TableNeeds); measured on slides, Word's tables have their own; round 80, lane r80-room, main's ruling"
 

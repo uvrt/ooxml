@@ -311,3 +311,63 @@ fn all_goes_first_and_what_is_given_twice_or_not_at_all_is_told() {
         assert!(out.is_some_and(|o| !o.is_empty()), "{error}");
     }
 }
+
+/// `table-plain.json`: a table that names no style has none, whatever the default is. It is read as
+/// one without, drawn as before when the default changes, and not among the tables a changed
+/// default's are.
+#[test]
+fn a_table_without_a_style_does_not_follow_the_default() {
+    let s = session();
+    let made = new_deck(&s).to_string();
+    let slide = ok(
+        &s,
+        "ppt_add_slide",
+        json!({"doc": made, "layout": "Title Only", "title": "Parts"}),
+    )["created"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let at = table(&s, &made, &slide);
+    let file = package(&s, &made);
+    let name = "ppt/slides/slide1.xml";
+    let id = format!("<a:tableStyleId>{MEDIUM}</a:tableStyleId>");
+    let xml = part(&file, name);
+    assert!(xml.contains(&id), "{xml}");
+    let doc = open(
+        &s,
+        &file
+            .with_bytes(name, Arc::from(xml.replace(&id, "").into_bytes()))
+            .save()
+            .unwrap(),
+    );
+    let flags = json!({"doc": doc, "target": at, "action": "set_flags", "flags": {"first_row": true}});
+    let told = ok(&s, "ppt_edit_table", flags);
+    assert_eq!(told["data"]["table"]["style"], Value::Null, "{told}");
+    assert!(told["data"]["table"]["rows"].is_number(), "{told}");
+    let picture = drawn(&s, &doc, 0);
+    set(&s, &doc, house());
+    assert_eq!(drawn(&s, &doc, 0), picture);
+    table(&s, &doc, &slide);
+    let change = json!({"name": "House table", "regions": [{"region": "header", "fill": "accent4"}]});
+    assert_eq!(set(&s, &doc, change)["data"]["table_style"]["tables"], json!(1));
+}
+
+/// PowerPoint does not open a deck with an empty style id: no tool writes one.
+#[test]
+fn a_blank_style_is_refused() {
+    let s = session();
+    let doc = new_deck(&s).to_string();
+    let slide = ok(&s, "ppt_add_slide", json!({"doc": doc, "layout": "Blank"}))["created"][0].clone();
+    let at = table(&s, &doc, slide.as_str().unwrap());
+    for style in ["", " "] {
+        let add = json!({"doc": doc, "slide": slide, "box": {"x": 40, "y": 320, "w": 400, "h": 60},
+            "data": [["Part"], ["Access"]], "style": style});
+        let edit = json!({"doc": doc, "target": at, "action": "set_style", "style": style});
+        for (tool, given) in [("ppt_add_table", add), ("ppt_edit_table", edit)] {
+            let reply = call(&s, tool, given);
+            assert_eq!(reply["error"]["field"], json!("style"), "{tool} {reply}");
+        }
+        refused(&s, &doc, json!({"name": style, "default": true}));
+    }
+    assert!(!part(&package(&s, &doc), "ppt/slides/slide1.xml").contains("<a:tableStyleId/>"));
+}
