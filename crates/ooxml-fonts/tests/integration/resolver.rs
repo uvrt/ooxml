@@ -229,7 +229,17 @@ fn a_weight_nothing_holds_is_the_familys_upright_and_an_unknown_face_calibri() {
             (face.standing, width(&face, Style::REGULAR)),
             (Standing::Missing, calibri)
         );
-        assert_eq!(face.names.last().unwrap(), "Carlito");
+        assert_eq!(
+            (face.names.last().unwrap().as_str(), face.stand_in()),
+            ("Carlito", Some("Calibri"))
+        );
+    }
+    // PowerPoint for Windows draws this one in Arial, in every cut
+    let (face, arial) = (r.face("Helvetica Neue"), r.face("Arial"));
+    assert_eq!((face.standing, face.stand_in()), (Standing::Missing, Some("Arial")));
+    assert_eq!(face.names, ["Helvetica Neue", "Arial", "Arimo"]);
+    for style in [Style::REGULAR, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC] {
+        assert_eq!(width(&face, style), width(&arial, style));
     }
     // a second name's stand-in does not come before the chain's next name
     assert_eq!(

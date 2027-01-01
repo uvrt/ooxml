@@ -107,6 +107,9 @@ pub(crate) struct CutRows {
     pub(crate) kerning: Option<KernClasses>,
     /// The legacy `kern` table's pairs of the face the table stands for.
     pub(crate) legacy_kerning: Option<KernClasses>,
+    /// How far the cut reaches up and down as Windows reads it, the table's font units, where it
+    /// was read from a file ([`crate::reach::of_file`], else its `hhea` metrics).
+    pub(crate) reach: Option<(u32, u32)>,
 }
 
 /// One measured face.
@@ -122,9 +125,6 @@ pub struct OfficeFace {
     pub descender: i32,
     /// The Office face's line gap, font units, where it was measured.
     pub line_gap: Option<i32>,
-    /// How far it reaches up and down as Windows reads it, font units, where it was read from a
-    /// file that says so ([`crate::reach::of_file`]).
-    pub(crate) reach: Option<(u32, u32)>,
     /// Whether the face is a variable one.
     pub variable: bool,
     /// Each cut's rows, in [`Cut`]'s order; a cut with no advances has none of its own.
@@ -200,7 +200,7 @@ impl Cut {
     /// a bold italic from the bold, then the italic, then the upright; an italic or a bold
     /// from the upright (decision italic-advances-2026-12-16; the fallbacks are not
     /// measured from PowerPoint: an italic laid out from the upright is drawn slanted).
-    fn order(self) -> &'static [Cut] {
+    pub(crate) fn order(self) -> &'static [Cut] {
         match self {
             Cut::Upright => &[Cut::Upright],
             Cut::Bold => &[Cut::Bold, Cut::Upright],
@@ -211,12 +211,13 @@ impl Cut {
 }
 
 impl OfficeFace {
-    /// How far it reaches above its baseline and below it, in ems: as its file says for Windows,
-    /// else its `hhea` ascender and descender.
+    /// How far it reaches above its baseline and below it in `style` (its nearest cut's), in ems:
+    /// as the cut's file says for Windows, else the upright's, else the table's `hhea` ascender and descender.
     #[must_use]
-    pub fn reaches(&self) -> (f64, f64) {
+    pub fn reaches(&self, style: Style) -> (f64, f64) {
         let own = (self.ascender.unsigned_abs(), self.descender.unsigned_abs());
-        let (up, down) = self.reach.unwrap_or(own);
+        let upright = self.rows(Cut::Upright).reach;
+        let (up, down) = self.measured(style).reach.or(upright).unwrap_or(own);
         let em = f64::from(self.units_per_em);
         (f64::from(up) / em, f64::from(down) / em)
     }

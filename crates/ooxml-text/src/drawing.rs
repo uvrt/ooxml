@@ -110,9 +110,9 @@ pub trait DrawingMeasure: Send + Sync {
     fn em_box(&self, _faces: Faces<'_>) -> Option<(f64, f64)> {
         None
     }
-    /// How far the face reaches above its baseline and below it, in ems, as Windows reads it (its
-    /// `OS/2` metrics; [`Self::em_box`] where they are not known).
-    fn reach(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
+    /// How far the face's cut for `style` reaches above its baseline and below it, in ems, as
+    /// Windows reads it (its `OS/2` metrics; [`Self::em_box`] where they are not known).
+    fn reach(&self, faces: Faces<'_>, _style: Style) -> Option<(f64, f64)> {
         self.em_box(faces)
     }
     /// The line box of the face that sets `text` (its first character of a script with a slot
