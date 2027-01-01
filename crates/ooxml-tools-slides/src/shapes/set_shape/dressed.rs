@@ -6,7 +6,7 @@
 //! Must not: write a look (`crate::looks::given`).
 
 use super::super::{element_now, says_nothing};
-use super::{kind_name, Item};
+use super::Item;
 use crate::edit::Working;
 use crate::looks::given::{freed, Giving, Is};
 use crate::looks::wear::DeckLook;
@@ -127,24 +127,18 @@ impl Item<'_> {
 
     /// The refusal of a look for what the shape `is`: a group's shapes are named in its place.
     fn untaken(&self, is: &Is) -> ToolError {
-        let members = match is {
-            Is::Group(members) => members.as_slice(),
-            _ => &[],
+        let members = if let Is::Group(members) = is {
+            members.as_slice()
+        } else {
+            &[]
         };
         if members.is_empty() {
-            let what = match is {
-                Is::Group(_) => kind_name("grpSp"),
-                _ => "table, chart or diagram",
-            };
             let message = format!(
-                "{} is a {what}, which takes no look; a table's is its style (ppt_edit_table set_style)",
+                "{} takes no look: shapes, pictures and lines do. A table's is its style (ppt_edit_table set_style)",
                 self.address
             );
-            return ToolError::refusal(
-                Refusal::InvalidArguments,
-                message,
-                WayOut::one(Value::from("ppt_edit_table")),
-            );
+            let way_out = WayOut::one(Value::from("ppt_edit_table"));
+            return ToolError::refusal(Refusal::InvalidArguments, message, way_out);
         }
         let members: Vec<String> = members.iter().map(|id| format!("{}.{id}", self.found.sheet)).collect();
         let message = format!("{} is a group, which takes no look: its shapes do", self.address);

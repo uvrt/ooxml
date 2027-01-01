@@ -194,15 +194,9 @@ impl Giving<'_> {
                 Some(())
             })?;
         }
-        let own: Vec<Piece> = match of {
-            Wears::Tile | Wears::Picture => self
-                .own
-                .iter()
-                .copied()
-                .filter(|p| *p != Piece::Fill || of == Wears::Tile)
-                .collect(),
-            _ => self.own.to_vec(),
-        };
+        // (a photo's fill is its image)
+        let states = |piece: &Piece| *piece != Piece::Fill || of != Wears::Picture;
+        let own: Vec<Piece> = self.own.iter().copied().filter(states).collect();
         let wearer = Wearer {
             found,
             size,

@@ -1,5 +1,5 @@
-//! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given one of the deck's looks ([`dressed`]), a
-//! fill, a gradient, an outline, a shadow, a soft edge, a preset geometry, adjustments or a name, item by item in
+//! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given one of the deck's
+//! looks ([`dressed`]), a fill, a gradient, an outline, a shadow, a soft edge, a preset geometry, adjustments or a name, item by item in
 //! 0.1's order, then its alt text, alt text title and click hyperlink (round 61); a table's columns or rows rescaled with its frame (a warning where its rows
 //! changed); and, as 0.1 follows each change, the groups around a moved or sized shape
 //! fitted again and every connector glued to it routed again ([`super::glued`]). The reply
@@ -240,12 +240,8 @@ impl DeckEdit for SetShapeEdit<'_> {
         for (index, (item, targets)) in self.items.iter().zip(self.targets).enumerate() {
             let field = format!("items[{index}]");
             for target in targets {
-                let applied = self.apply(
-                    working,
-                    (index, item),
-                    &target.address,
-                    (&mut judged, &mut warnings, &mut looks),
-                );
+                let told = (&mut judged, &mut warnings, &mut looks);
+                let applied = self.apply(working, (index, item), &target.address, told);
                 if let Some(shape) = applied.map_err(|error| target.at(error, &field))? {
                     sent.note(&shape, item);
                     shapes.push(shape);
@@ -269,8 +265,8 @@ impl DeckEdit for SetShapeEdit<'_> {
         let unlike = sent.unlike((working.deck(), &deck), working.office());
         let mut out =
             json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out, "unlike": unlike });
-        if let Some(looks) = looks {
-            out[dressed::LOOKS] = looks;
+        if let (Some(looks), Some(out)) = (looks, out.as_object_mut()) {
+            out.insert(dressed::LOOKS.to_owned(), looks);
         }
         Ok(out)
     }
