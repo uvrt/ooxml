@@ -85,6 +85,7 @@
 # beside it, and stands a line in its face as Windows does.
 # v2027.01.01: pptx-agent keeps a deck's own table style and looks, which shapes, icons and drawings take and follow,
 # places a table in a drawing, and tells a covered text and what departs from the template.
+# v2027.01.01.1: pptx-agent draws arrows only its maths font has, and sets a word in two colours as wide as in one.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1973,6 +1974,60 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert over["created"][0] in told, told
 print("  looks ok: a shape and an icon follow the deck's looks, a drawing places a table with its note under it, a covered text",
       "and a shape in no look are told")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: arrows no font but the package's maths font has are drawn, each its own, and a word keeps its
+# letter spacing where a part of it has another colour (v2027.01.01.1)
+import struct, sys, zlib
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+def ink(png):
+    """Where a PNG of dark letters on white has ink in its band of text: the columns, each with its dark pixels."""
+    at, data = 8, b""
+    while at < len(png):
+        size, kind = struct.unpack(">I4s", png[at:at + 8])
+        body = png[at + 8:at + 8 + size]
+        if kind == b"IHDR":
+            width, height, depth, colour, *_ = struct.unpack(">IIBBBBB", body)
+            assert depth == 8 and colour in (2, 6), (depth, colour)
+            step = 3 if colour == 2 else 4
+        data += body if kind == b"IDAT" else b""
+        at += size + 12
+    raw, line, dark = zlib.decompress(data), width * step, {}
+    above = bytearray(line)
+    for y in range(height):
+        filtered, row = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
+        for x in range(line):
+            a, b, c = (row[x - step] if x >= step else 0), above[x], (above[x - step] if x >= step else 0)
+            nearest = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+            row[x] = (row[x] + (0, a, b, (a + b) // 2, nearest)[filtered]) & 255
+        for x in range(0, line, step):
+            if 205 < y < 275 and row[x] < 128:
+                dark.setdefault(x // step, set()).add(y)
+        above = row
+    return dark
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-arrows.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, dict(doc=doc, **arguments))
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe").data["layouts"] if l["name"] == "Title Only")
+    def drawn(*runs):
+        slide = call("ppt_add_slide", layout=layout).created[0]
+        call("ppt_add_shape", slide=slide, items=[{"preset": "rect", "fill": "#FFFFFF", "line": {"color": "#FFFFFF"},
+            "box": {"x": 60, "y": 200, "w": 800, "h": 80}, "paragraphs": [{"align": "left", "runs": [
+                {"text": text, "size": 40, "font": "Calibri", "color": colour} for text, colour in runs]}]}])
+        return ink(call("render", slides=[slide], width=960).images[0].data)
+    arrows = [drawn((arrow, "#111111")) for arrow in "\u27f6\u27f5\u21bb\u21ba\u21d1\u21d3\u21a9"]
+    assert all(arrows) and all(one != two for i, one in enumerate(arrows) for two in arrows[:i]), "two arrows are one box"
+    whole = max(drawn(("AVAVAVAVAV", "#111111")))
+    parts = max(drawn(*[(text, colour) for text, colour in zip("AVAVAVAVAV", ["#111111", "#222222"] * 5)]))
+    assert abs(whole - parts) <= 1, f"a word in two colours ends at {parts} px, in one at {whole}"
+print("  arrows and runs ok: seven arrows drawn, each its own, and a word in two colours as wide as in one")
 PY
   fi
 done

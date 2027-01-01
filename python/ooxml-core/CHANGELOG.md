@@ -3,6 +3,23 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.30 -- v2027.01.01.1
+
+### Fixed
+
+- Fourteen arrows that showed as a gap or an empty box are drawn: ⟶ ⟵ ⟷ ↻ ↺ ⇑ ⇓ ⇕ ⟹ ⟸ ⟲ ⟳ ↩ ↪. On a slide they are as wide, as large and as high as
+  PowerPoint for Windows draws them (slanted text keeps them upright). Maths signs and letters no bundled font had (≔ ⟨ ⟩ ⌈ ⌉ 𝑥 𝐀) are drawn too.
+- On a slide, arrows, maths operators and maths letters the text's font lacks take the width PowerPoint for Windows gives them. Lines with them may
+  break elsewhere.
+
+- On a slide a word keeps its letter spacing where part of it has another colour, highlight, link, raised text or small
+  capitals: two letters on either side of such a change are moved together as PowerPoint does. Such lines are up to a few points
+  narrower and may break elsewhere.
+
+- On a slide a hyphen beside a letter is no longer moved closer in Calibri, Cambria and other typefaces where PowerPoint for
+  Windows does not do so, nor some other signs (the semicolon in Arial and Times New Roman). PT Sans, PT Serif, Bell MT and
+  Century Schoolbook are kerned by the pairs their Windows fonts have. Lines with such pairs may break elsewhere.
+
 ## 0.13.29 -- v2027.01.01
 
 ### Added
