@@ -3,13 +3,14 @@
 //! for one (`tx2`, `bg1`...), to `#RRGGBB` -- and new major and minor fonts, in one step; the
 //! reply is the theme after, with its colour roles; and the default size and font of new
 //! text boxes and shapes (`default_text`), in every master's theme, with how many masters
-//! have it now; and a table style made, changed or made the default (`table_style`).
+//! have it now; a table style made, changed or made the default (`table_style`); and named looks for shapes
+//! made or changed (`looks`).
 //!
 //! Must not: write the theme's XML (`ooxml_slides::theme_change`, `default_text`), or read the
-//! roles but as `Deck::design` reads them, or know a table style (`super::table_style`).
+//! roles but as `Deck::design` reads them, or know a table style (`super::table_style`) or a look (`super::looks`).
 
 use super::edit_master::{refused, Again};
-use super::table_style;
+use super::{looks, table_style};
 use crate::args::{SetTheme, SetThemeColors, SetThemeDefaultText};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -51,22 +52,19 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         .transpose()?
         .flatten();
     let themed = !colours.is_empty() || major.is_some() || minor.is_some();
-    let style = args
-        .table_style
-        .as_ref()
-        .map(|given| {
-            let again = Again {
-                tool: call.tool,
-                arguments: call.arguments,
-            };
-            table_style::Given::read(given, again)
-        })
-        .transpose()?;
-    if !themed && default_text.is_none() && style.is_none() {
+    let again = Again {
+        tool: call.tool,
+        arguments: call.arguments,
+    };
+    let style = args.table_style.as_ref();
+    let style = style.map(|given| table_style::Given::read(given, again)).transpose()?;
+    let named = args.looks.as_deref().filter(|looks| !looks.is_empty());
+    let named = named.map(|given| looks::Given::read(given, again)).transpose()?;
+    if !themed && default_text.is_none() && style.is_none() && named.is_none() {
         let example = json!([{"slot": "accent1", "hex": "#1F4E79"}]);
         return Err(refused(
             call,
-            "give colors, fonts, default_text or table_style".to_owned(),
+            "give colors, fonts, default_text, table_style or looks".to_owned(),
             Some("colors"),
             "colors",
             example,
@@ -92,6 +90,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         minor: minor.as_deref(),
         default_text: default_text.as_ref(),
         style: style.as_ref(),
+        looks: named.as_ref(),
     };
     let mut out = call.editor()?.run(&edit)?.out;
     if let (Some(given), Some(reply)) = (&args.default_text, out.as_object_mut()) {
@@ -111,6 +110,9 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     }
     if style.is_some() {
         table_style::said(&mut out, &mut done, of_theme);
+    }
+    if named.is_some() {
+        looks::said(&mut out, &mut done, of_theme || style.is_some());
     }
     done.data = Some(out.into());
     Ok(done)
@@ -200,7 +202,8 @@ fn theme_reply(deck: &Deck) -> Result<Value, ToolError> {
 /// Where the edit says how many masters its default text is in.
 const MASTERS: &str = "default_text_masters";
 
-/// The edit: the theme part's colours and fonts, every master's default text, and a table style.
+/// The edit: the theme part's colours and fonts, every master's default text, a table style, and
+/// the looks.
 struct ThemeEdit<'a> {
     /// Each colour as the call names it -- a slot, or the colour map's name for one --
     /// with its hex: the theme, and the slot a name maps to, found by each prepare on the
@@ -210,11 +213,12 @@ struct ThemeEdit<'a> {
     minor: Option<&'a str>,
     default_text: Option<&'a DefaultTextChange>,
     style: Option<&'a table_style::Given<'a>>,
+    looks: Option<&'a looks::Given<'a>>,
 }
 
 impl DeckEdit for ThemeEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        // a table style alone leaves the theme's part as it is
+        // a table style or a look alone leaves the theme's colours, fonts and defaults
         let of_theme = !self.colours.is_empty() || self.major.is_some() || self.minor.is_some();
         let mut reply = match of_theme || self.default_text.is_some() {
             true => self.theme(working)?,
@@ -222,6 +226,10 @@ impl DeckEdit for ThemeEdit<'_> {
         };
         if let (Some(style), Some(reply)) = (self.style, reply.as_object_mut()) {
             reply.insert(table_style::KEY.to_owned(), style.write(working)?);
+        }
+        // (last: a hex becomes the theme colour it is once the colours are set)
+        if let (Some(looks), Some(reply)) = (self.looks, reply.as_object_mut()) {
+            reply.insert(looks::KEY.to_owned(), looks.write(working)?);
         }
         Ok(reply)
     }

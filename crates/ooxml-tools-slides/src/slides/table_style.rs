@@ -103,7 +103,7 @@ impl<'a> Given<'a> {
         let made = found.is_none();
         let deck = working.deck_now()?;
         let mut changes = self.changes.clone();
-        themed(&deck, &mut changes)?;
+        themed(&deck, changes.iter_mut().flat_map(RegionChange::colours_mut))?;
         let (package, part) = with_table_styles(&deck).map_err(|e| internal(&e))?;
         working.depends_on(&part);
         let tree = package.tree(&part).map_err(|e| internal(&e))?;
@@ -301,14 +301,10 @@ fn shown_by(style: &Element) -> Option<Value> {
     (!flags.is_empty()).then(|| json!({"tool": "ppt_edit_table", "action": "set_flags", "flags": flags}))
 }
 
-/// Each colour of `changes` that is a hex of one theme colour of `deck` made that theme colour.
-fn themed(deck: &Deck, changes: &mut [RegionChange]) -> Result<(), ToolError> {
+/// Each of `colours` that is a hex of one theme colour of `deck` made that theme colour.
+pub(super) fn themed<'c>(deck: &Deck, colours: impl Iterator<Item = &'c mut ColourSpec>) -> Result<(), ToolError> {
     let plain = |c: &ColourSpec| c.kind() == SpecKind::Rgb && c.modifiers().is_empty();
-    let mut hexes = changes
-        .iter_mut()
-        .flat_map(RegionChange::colours_mut)
-        .filter(|c| plain(c))
-        .peekable();
+    let mut hexes = colours.filter(|c| plain(c)).peekable();
     if hexes.peek().is_none() {
         return Ok(());
     }
