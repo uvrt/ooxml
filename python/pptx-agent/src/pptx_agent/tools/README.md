@@ -443,7 +443,8 @@ calls need not repeat them:
   `inherit` takes it out of the look: what lies under it, the template's default, shows.
 - **Shapes that have the look follow it**, on slides, layouts and masters, in groups too, piece by piece. A piece the call that
   made the shape said itself stays, and so does one changed since, by a call or by a person in PowerPoint: the reply names
-  up to five such shapes. A run that states its own size or colour keeps it. A corner is as many points at the size the
+  up to five such shapes. A shape that keeps a fill of its own
+  keeps its text's colour with it. A run that states its own size or colour keeps it. A corner is as many points at the size the
   shape has now. A shape pasted in PowerPoint with its source's formatting follows nothing.
 - **`"look": "remove"`** takes a look out of the deck: its shapes stay as they are and follow nothing any more.
 - **Giving a shape one**: `look` in an item of `ppt_add_shape`, `{"preset": "rect", "box": {"x": 40, "y": 90, "w": 200, "h": 80}, "look": "card"}`.

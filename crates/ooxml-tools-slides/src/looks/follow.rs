@@ -7,6 +7,8 @@
 //! - a piece the look says for the first time is given where the shape has nothing of its own there
 //!   (its style's and the template's default are not its own); one it no longer says goes back to the
 //!   template's default, as a new shape gets it;
+//! - a text's colour is chosen for the fill behind it: a shape that keeps a fill of its own keeps its
+//!   text's colour too;
 //! - a shape pasted with its source's formatting follows nothing ([`pasted`]);
 //! - a record that is not read here (a later version's) leaves its shape alone.
 //!
@@ -24,6 +26,7 @@ use crate::shapes::look::{effects_of, style_in, written, Look, Style};
 use crate::shapes::new_look::{begun, theme_part};
 use crate::shapes::outlined;
 use crate::text::Found;
+use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::shape_effects::{EffectsChange, ShadowChange};
 use ooxml_drawingml::shape_props::{
     fill_of, line_fill, preset_geometry, put_fill, put_line_fill, set_fill, set_preset,
@@ -306,7 +309,8 @@ fn followed(
     let told = |piece: &Piece| was.said(*piece) != is.said(*piece);
     let properties = child(shape, "spPr")?;
     let a = drawingml_like(shape);
-    let following = Following {
+    let wants;
+    let mut following = Following {
         shape: properties,
         base: child(under.base, "spPr")?,
         a: &a,
@@ -318,14 +322,22 @@ fn followed(
         let kept = pieces.iter().any(told);
         return Some((shape.clone(), Came { followed: false, kept }));
     }
-    let mut out = Owned::open(shape);
-    let (mut next, mut came, mut corner) = (gave.clone(), Came::default(), worn.corner);
+    let (mut out, mut came) = (Owned::open(shape), Came::default());
+    if under.made != Made::Line && (own.contains(&Piece::Fill) || !following.has_its_fill()) {
+        wants = LookWords {
+            text: with_colour_of(is.text.as_ref(), gave.text.as_ref()),
+            ..is.clone()
+        };
+        came.kept = text_colour(was) != text_colour(is);
+        following.is = &wants;
+    }
+    let (mut next, mut corner) = (gave.clone(), worn.corner);
     for piece in pieces {
         if own.contains(piece) {
             came.kept |= told(piece);
             continue;
         }
-        if gave.said(*piece) == is.said(*piece) {
+        if gave.said(*piece) == following.is.said(*piece) {
             continue;
         }
         let step = match piece {
@@ -337,7 +349,7 @@ fn followed(
         };
         match step {
             Step::Followed => {
-                next.take_from(is, *piece);
+                next.take_from(following.is, *piece);
                 came.followed = true;
             }
             Step::Own => {
@@ -365,6 +377,19 @@ fn followed(
         true => Some((after, came)),
         false => Some((with_worn(&after, Some(&record))?, came)),
     }
+}
+
+fn text_colour(look: &LookWords) -> Option<&ColourSpec> {
+    look.text.as_ref()?.colour.as_ref()
+}
+
+/// What `is` says of a text, in the colour `gave` has.
+fn with_colour_of(is: Option<&TextWords>, gave: Option<&TextWords>) -> Option<TextWords> {
+    let text = TextWords {
+        colour: gave.and_then(|gave| gave.colour.clone()),
+        ..is.cloned().unwrap_or_default()
+    };
+    (text != TextWords::default()).then_some(text)
 }
 
 /// A shape's properties as they were, and all its look comes to.
@@ -442,13 +467,17 @@ impl Following<'_> {
         told.contains(&Some(true)) && !told.contains(&Some(false))
     }
 
-    fn fill(&self, out: &mut Owned) -> Step {
+    /// Whether the shape's fill is what the look gave, or, where it gave none, not its own.
+    fn has_its_fill(&self) -> bool {
         let now = Paint::filling(self.shape);
-        let same = match &self.gave.fill {
+        match &self.gave.fill {
             Some(gave) => now == Paint::filling(&self.stating(|p| set_fill(p, self.a, &fill(gave)))),
             None => now.is_none() || now == Paint::filling(self.base),
-        };
-        if !same {
+        }
+    }
+
+    fn fill(&self, out: &mut Owned) -> Step {
+        if !self.has_its_fill() {
             return Step::Own;
         }
         match (&self.is.fill, fill_of(self.base)) {

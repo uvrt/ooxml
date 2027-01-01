@@ -257,6 +257,48 @@ fn text_follows_in_the_list_style_and_a_run_keeps_its_own() {
 }
 
 #[test]
+fn a_texts_colour_goes_with_the_fill_behind_it() {
+    let d = Open::new();
+    d.look("card", "fill bg1; text tx1 14");
+    let plain = d.add("s:256", json!({"text": "Word"}));
+    let stated = d.add("s:256", json!({"text": "Word", "fill": "accent4"}));
+    let recoloured = d.add("s:256", json!({"text": "Word"}));
+    d.call(
+        "ppt_set_shape",
+        json!({"items": [{"target": recoloured, "fill": "#F7DC6F"}]}),
+    );
+    let run = |size: u32, colour: &str| format!(r#"<a:defRPr sz="{size}" b="1">{}"#, solid(colour));
+    // the text's colour alone, then the fill with it
+    for (look, size, colour) in [
+        ("text accent5 16 bold", 1600, "accent5"),
+        ("fill accent1; text bg1 20", 2000, "bg1"),
+    ] {
+        let reply = d.look("card", look);
+        assert!(warned(&reply).contains(&format!("{stated}, {recoloured}")), "{reply}");
+        assert!(
+            reply["summary"].as_str().unwrap().contains("3 shapes followed"),
+            "{reply}"
+        );
+        has(&d.xml(&plain), &[&run(size, colour)]);
+        for own in [&stated, &recoloured] {
+            let (xml, worn) = d.shape(own);
+            has(&xml, &[&run(size, "tx1")]);
+            let gave = worn.unwrap().gave;
+            assert!(gave.ends_with(&format!("text tx1 {} bold", size / 100)), "{gave}");
+        }
+    }
+    d.look("card", "text inherit");
+    lacks(&d.xml(&plain), &["lvl1pPr"]);
+    has(&d.xml(&recoloured), &[&format!("<a:defRPr>{}", solid("tx1"))]);
+    // no fill said and none of its own: the colour follows
+    d.look("note", "text tx1 14");
+    let note = d.add("s:256", json!({"look": "note", "text": "Word"}));
+    let reply = d.look("note", "text accent2");
+    assert!(!warned(&reply).contains("of their own"), "{reply}");
+    has(&d.xml(&note), &[&solid("accent2")]);
+}
+
+#[test]
 fn a_new_piece_is_given_and_one_taken_out_goes_back_to_the_templates_default() {
     let d = with_default();
     d.look("card", "text 14");
