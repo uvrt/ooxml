@@ -14,6 +14,7 @@ use super::frames::{parent_scale, transform_of, whole};
 use super::glued::{refit_groups, reroute};
 use crate::checks::Measuring;
 use crate::edit::Working;
+use crate::looks::wear::corner_again;
 use crate::read::geometry::table_grid;
 use crate::read::sheet::Frame;
 use crate::text::Found;
@@ -124,7 +125,8 @@ pub(crate) fn offset_by(
 }
 
 /// The shape's frame given `total` EMU along `axis` (its width for columns, its height for
-/// rows), what follows a change of its frame ([`followed`]), then a table's columns or rows
+/// rows), what follows a change of its frame ([`followed`]), the corners looks gave it or its members as
+/// many points as before, then a table's columns or rows
 /// spread over it in proportion (0.1's `width` and `height` setters, `_rescale_table`): a
 /// table's header row's height before and after, where its rows changed.
 ///
@@ -146,6 +148,7 @@ pub(crate) fn sized(
         Some(())
     })?;
     followed(working, found, true)?;
+    corner_again(working, &found.part, &found.local)?;
     let mut rows = None;
     super::change_shape(working, &found.part, &found.local, |shape, _| {
         let table = shape.child("graphic")?.child("graphicData")?.child("tbl")?;

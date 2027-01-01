@@ -26,10 +26,12 @@ use super::own_numbers::Own;
 use super::table::{follow_table, frame_box};
 use super::text::{follow_body, Spot, WeighedText};
 use super::whose::{Choice, Why};
+use crate::looks::wear::corner_of;
 use crate::shapes::frames::transform_of;
 use crate::shapes::glued::{drawingml_like, own_box};
 use ooxml_drawingml::transform::refit_group;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES};
+use ooxml_slides::looks::{with_worn, Worn};
 use ooxml_slides::matching::{kind_of, SlideShape};
 use ooxml_slides::sample_boxes::{transform, Placed};
 use ooxml_slides::sample_colours::Record;
@@ -402,6 +404,7 @@ pub(super) fn follow_pair(
             } else if s_tag == "pic" {
                 picture(pair, sample, target)?;
             }
+            worn(pair, sample, target);
         }
         "graphicFrame" => {
             let was = target.read_child("xfrm");
@@ -417,6 +420,37 @@ pub(super) fn follow_pair(
         _ => {}
     }
     Ok(())
+}
+
+/// The record of the look the sample's shape has (`ooxml_slides::looks`) on the copy's, which followed
+/// it, where that has the same look or none: what it gave is what the copy has now. What was the copy's
+/// own, and a corner it keeps, stay its own.
+fn worn(pair: &Pair<'_, '_>, sample: &Element, target: &mut Owned) {
+    let Some(theirs) = Worn::of(sample).filter(|_| !pair.what.is_empty()) else {
+        return;
+    };
+    let shape = target.clone().close();
+    let mine = Worn::of(&shape);
+    if mine
+        .as_ref()
+        .is_some_and(|mine| mine.look.to_lowercase() != theirs.look.to_lowercase())
+    {
+        return;
+    }
+    let mut record = theirs;
+    if let Some(mine) = mine {
+        for own in mine.own.split_whitespace() {
+            if !record.own.split_whitespace().any(|there| there == own) {
+                record.own = format!("{} {own}", record.own).trim_start().to_owned();
+            }
+        }
+        if corner_of(&shape) == mine.corner {
+            record.corner = mine.corner;
+        }
+    }
+    if let Some(shape) = with_worn(&shape, Some(&record)) {
+        *target = Owned::open(&shape);
+    }
 }
 
 /// A group: its box and the rest of its properties, then its members in turn where they line

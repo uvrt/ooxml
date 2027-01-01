@@ -16,7 +16,7 @@
 //!
 //! Must not: settle the sample or the copies (`super`), or word the reply (`super::reply`).
 
-use super::super::restyled::tell_styles;
+use super::super::restyled::{tell_looks, tell_styles};
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
@@ -32,13 +32,14 @@ use crate::args::FollowSampleRemove;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::like_shapes::top_elements;
+use crate::looks::arrive::{has_looks, taken, Arrival};
 use crate::place::slide_again;
 use ooxml_slides::copies_of::{identities, telling, Found, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::table::{style_id, table_of};
 use ooxml_slides::table_style_import::{holds_table, Look, Restyled, StyleImport};
-use ooxml_slides::{Deck, ShapeIndex};
+use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, local};
@@ -46,7 +47,7 @@ use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 const WHERE: &str = "tools-slides:follow_sample";
 /// A `not_followed` kind: formats of the copy's text kept, unlike the sample's.
@@ -75,6 +76,8 @@ pub struct CopyFollow {
     pub alone: bool,
     /// Its tables put in another style by a sample of another deck.
     pub restyled: Vec<Restyled>,
+    /// The looks its shapes took from a sample of another deck, one for each shape.
+    pub dressed: Vec<String>,
 }
 
 impl CopyFollow {
@@ -167,6 +170,7 @@ impl CopyFollow {
             }
         }
         tell_styles(&mut data, &self.restyled);
+        tell_looks(&mut data, &self.dressed);
         Value::Object(data)
     }
 }
@@ -283,24 +287,21 @@ impl Follow<'_> {
 
 /// A slide's top shapes, each with its element.
 type Shapes = Vec<(SlideShape, Element)>;
+/// A copy: its slide, its shapes and their identities.
+type Followed = (SlideEntry, Shapes, HashSet<Telling>);
 
 impl DeckEdit for Follow<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let deck = working.deck().clone();
-        let sample_deck = self.other.unwrap_or(&deck);
+        let (here, dressed) = self.dressed(working)?;
+        let sample_deck = here.as_ref().or(self.other).unwrap_or(&deck);
         // the sample and the copies found again by id on the version this prepare runs on,
         // before any id is drawn: one another writer took out is refused with nothing drawn
         let sample = slide_again(sample_deck, self.sample, "sample")?;
         let sample_shapes = top_elements(sample_deck, working.office(), &sample.part)?;
         let layouts = SameLayout::new(sample_deck, sample, self.other.is_none(), &deck);
-        let mut copies = Vec::new();
-        for id in &self.copies {
-            let entry = slide_again(&deck, *id, "copies")?.clone();
-            let shapes = top_elements(&deck, working.office(), &entry.part)?;
-            let loose = identities(&shapes.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(), true);
-            copies.push((entry, shapes, loose));
-        }
+        let copies = self.copies_in(working, &deck)?;
         let before: Vec<_> = copies
             .iter()
             .map(|(entry, _, _)| slide_problems(&deck, entry, self.measuring))
@@ -340,6 +341,7 @@ impl DeckEdit for Follow<'_> {
                 remove: self.remove,
                 same_layout: layouts.of(entry),
                 known: memory.known(entry.id),
+                dressed: &dressed,
             };
             let address = |e: &Element| copy.member_address(&locals, e);
             let (mut report, plan) = copy.follow(&sides, &address).map_err(|e| self.refused(&e))?;
@@ -372,6 +374,45 @@ impl DeckEdit for Follow<'_> {
 }
 
 impl Follow<'_> {
+    /// The copies in `deck`, each with its shapes and their identities, loosely.
+    fn copies_in(&self, working: &Working, deck: &Deck) -> Result<Vec<Followed>, ToolError> {
+        let mut copies = Vec::new();
+        for id in &self.copies {
+            let entry = slide_again(deck, *id, "copies")?.clone();
+            let shapes = top_elements(deck, working.office(), &entry.part)?;
+            let loose = identities(&shapes.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(), true);
+            copies.push((entry, shapes, loose));
+        }
+        Ok(copies)
+    }
+
+    /// The sample's deck with the sample's shapes in the looks they have in the copies' deck, and those
+    /// looks; `None` where the sample is in that deck, or it changes none.
+    fn dressed(&self, working: &mut Working) -> Result<(Option<Deck>, Vec<String>), ToolError> {
+        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        let Some(other) = self.other else {
+            return Ok((None, Vec::new()));
+        };
+        let sample = slide_again(other, self.sample, "sample")?;
+        let tree = other.package().tree(&sample.part).map_err(|e| internal(&e))?;
+        let Some(tree) = tree.filter(|tree| has_looks(tree.root())) else {
+            return Ok((None, Vec::new()));
+        };
+        let deck = working.deck().clone();
+        let copy = self.copies.first().and_then(|id| deck.slide(*id));
+        let here = copy.and_then(|copy| deck.theme_of(copy.master.as_deref()?));
+        let from = sample.master.as_deref().and_then(|master| other.theme_of(master));
+        let arrival = Arrival::new(working, here, (other, from), Look::Target)?;
+        let mut looks = Vec::new();
+        let Some(root) = arrival.dressed(tree.root(), &mut looks) else {
+            return Ok((None, looks));
+        };
+        let package = other.package().with_tree(&sample.part, tree.with_root(Arc::new(root)));
+        let package = package.map_err(|e| internal(&e))?;
+        let deck = Deck::read_from(package, other).map_err(|e| internal(&e))?;
+        Ok((Some(deck), looks))
+    }
+
     /// Which style a table of the sample's has in the copies' deck; `None` where the sample is in
     /// that deck, or has no table.
     fn styles(&self, working: &mut Working, sample: &Shapes) -> Result<Option<RefCell<StyleImport<'_>>>, ToolError> {
@@ -439,6 +480,8 @@ struct Copy<'a> {
     same_layout: bool,
     /// What its record says of the sample's colours.
     known: Known<'a>,
+    /// The looks the sample's shapes took here.
+    dressed: &'a [String],
 }
 
 /// What a group of the matching holds: the sample's shape and the copy's (their places).
@@ -502,7 +545,9 @@ impl Copy<'_> {
             );
         }
         for t in adds {
-            plan.adds.push(self.add(sides, t, &mut report.restyled)?);
+            let add = self.add(sides, t, &mut report.restyled)?;
+            report.dressed.extend(taken(None, &add.element, self.dressed));
+            plan.adds.push(add);
         }
         let mut names = HashMap::new();
         for (shape, element) in self.shapes {
@@ -556,6 +601,9 @@ impl Copy<'_> {
             report.changed.push(Value::Object(changed));
         }
         let new = owned.close();
+        if !self.dressed.is_empty() {
+            report.dressed.extend(taken(Some(element), &new, self.dressed));
+        }
         if let (Some(styles), Some(before), Some(after)) = (sides.styles, table_of(element), table_of(&new)) {
             let id = style_id(after);
             if let Some(id) = id.filter(|id| style_id(before).as_ref() != Some(id)) {
