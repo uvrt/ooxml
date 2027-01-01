@@ -137,6 +137,29 @@ fn two_versions_of_a_face_in_one_process_stay_apart() {
     assert!(narrow.png != wide.png);
 }
 
+/// A family whose widths are measured (`PT Serif`, from Office's and Windows' files) goes by the
+/// application's file where it supplies one.
+#[test]
+fn a_supplied_file_goes_before_the_widths_measured_of_its_family() {
+    let theirs = MadeCut {
+        names: ("PT Serif", "Regular"),
+        ..version(1150)
+    };
+    let open = font_folder(
+        "measured-family",
+        &[("open.ttf", version(1150).file()), ("serif.ttf", theirs.file())],
+    );
+    let none = font_folder("measured-family-none", &[("open.ttf", version(1150).file())]);
+    let ((s, faces), (_, without)) = (opened_with(&open), opened_with(&none));
+    let boxes: [Box; 1] = [("PT Serif", false, [20, 20, 690, 30])];
+    let id = s.open(deck(&boxes, "none"), DocKind::Pptx, "deck.pptx").unwrap();
+    let (laid, same) = (laid_out(&faces, "PT Serif", false), laid_out(&faces, NAME, false));
+    assert!((laid - same).abs() < 1e-9, "the file's own: {laid} {same}");
+    assert!((laid_out(&without, "PT Serif", false) - laid).abs() > 1.0);
+    let (_, ink) = drawn(&s, &id.to_string(), &boxes)[0];
+    assert!((laid - ink).abs() < laid / 80.0, "{laid:.2} {ink:.2}");
+}
+
 #[test]
 fn a_family_supplied_in_part_is_drawn_as_wide_as_it_is_laid_out() {
     // the regular alone, of a family of static files and of one the package has as a variable file

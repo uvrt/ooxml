@@ -106,8 +106,12 @@ def _instance_names(font, postscript: str) -> tuple[set[str], list[str]]:
     return names, instances
 
 
-def _faces_in(path: str) -> list[tuple[set[str], str, int, str, list[str]]]:
-    """``(family names, style, weight, PostScript name, instance names)`` per face.
+#: ``OS/2`` ``usWidthClass`` of a face neither condensed nor expanded.
+NORMAL_WIDTH = 5
+
+
+def _faces_in(path: str) -> list[tuple[set[str], str, int, int, str, list[str]]]:
+    """``(family names, style, weight, width class, PostScript name, instance names)`` per face.
 
     Style is one of ``regular``/``bold``/``italic``/``bolditalic``, taken from the OS/2
     selection flags rather than the subfamily string, which is localised and creative
@@ -132,7 +136,7 @@ def _faces_in(path: str) -> list[tuple[set[str], str, int, str, list[str]]]:
     except Exception:  # unreadable, bitmap-only, or a format fontTools declines
         return []
 
-    result: list[tuple[set[str], str, int, str, list[str]]] = []
+    result: list[tuple[set[str], str, int, int, str, list[str]]] = []
     for font in fonts:
         try:
             table = font["name"]
@@ -182,13 +186,13 @@ def _faces_in(path: str) -> list[tuple[set[str], str, int, str, list[str]]]:
             continue
         try:
             os2 = font["OS/2"]
-            selection, weight = os2.fsSelection, os2.usWeightClass
+            selection, weight, width = os2.fsSelection, os2.usWeightClass, os2.usWidthClass
         except Exception:
-            selection, weight = 0x40, 400
+            selection, weight, width = 0x40, 400, NORMAL_WIDTH
         bold = bool(selection & 0x20)
         italic = bool(selection & 0x01)
         style = ("bold" if bold else "") + ("italic" if italic else "") or "regular"
-        result.append((names, style, weight, postscript, instances))
+        result.append((names, style, weight, width, postscript, instances))
     return result
 
 
@@ -204,6 +208,7 @@ def scan_licensed_fonts() -> dict[str, dict]:
     that moves glyphs.
     """
     found: dict[str, dict] = {}
+    ranks: dict[tuple[str, str], tuple[int, int]] = {}
     for directory in LICENSED_FONT_DIRECTORIES:
         base = os.path.expanduser(directory)
         if not os.path.isdir(base):
@@ -217,7 +222,7 @@ def scan_licensed_fonts() -> dict[str, dict]:
             digest = hashlib.sha256()
             with open(path, "rb") as handle:
                 digest.update(handle.read())
-            for families, style, weight, postscript, instances in faces:
+            for families, style, weight, width, postscript, instances in faces:
                 entry = {
                     "path": path,
                     "sha256": digest.hexdigest()[:16],
@@ -227,17 +232,16 @@ def scan_licensed_fonts() -> dict[str, dict]:
                 }
                 for family in families:
                     styles = found.setdefault(family, {})
-                    previous = styles.get(style)
                     # First directory wins -- PowerPoint's own DFonts are listed first,
                     # because they are the copies PowerPoint actually draws with -- but
                     # within a directory prefer the canonical weight, so a family that
                     # also ships Light and Black cuts does not hand us one of those as
-                    # its "regular".
+                    # its "regular"; of two cuts of one weight, the one of normal width
+                    # (Papyrus.ttc's first font is its Condensed, of the same names and weight).
                     target = 700 if "bold" in style else 400
-                    if previous is None or abs(weight - target) < abs(
-                        previous["weight"] - target
-                    ):
-                        styles[style] = entry
+                    rank = (abs(weight - target), abs(width - NORMAL_WIDTH))
+                    if style not in styles or rank < ranks[family, style]:
+                        styles[style], ranks[family, style] = entry, rank
     return found
 
 
