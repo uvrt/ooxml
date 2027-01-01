@@ -47,8 +47,8 @@ pub enum FallbackScript {
     /// The box lines among them that PowerPoint for Windows takes from MS Gothic, one em wide:
     /// │ ┌ ┼ ━ (the same observation).
     BoxLine,
-    /// What PowerPoint for Windows takes from Cambria Math outside those blocks: ℃ ℉ ⟵ ⟶ (the same
-    /// observation). Word's table has no row for it.
+    /// What PowerPoint for Windows takes from Cambria Math outside those blocks: ℃ ℉ ⟵ ⟶, double-struck
+    /// ℝ, angle brackets, maths letters (the same observation). Word's table has no row for it.
     MathSign,
     /// An emoji: a pictographic character in emoji presentation, with its variation selector,
     /// skin tone or keycap mark (measured: 😀🎉👍; Windows: ❤️ 👍🏽 1️⃣ ✅ ⭐).
@@ -76,8 +76,12 @@ impl FallbackScript {
 const TIMES_SYMBOLS: &str = "←↑→↓↨─═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■□▬▲►▼◄○◌●◘◙◦";
 
 /// The symbols a text falls back to Cambria Math for, as PowerPoint for Windows draws them
-/// ([`FallbackScript::MathSymbol`]), with ①-⑳ and ❶-❿ (⑬-⑲ not measured: as their neighbours).
-const MATH_SYMBOLS: &str = "⇐⇑⇒⇓⇔⇧⇨↺↻∀∃∅∈∉∙∩∪∴≡⊂⊕⊖⊗⋅⌘⌥⏎▷▸▽▾△◁◆◇◈◉◎◯";
+/// ([`FallbackScript::MathSymbol`]), outside the blocks of arrows and operators it takes from there
+/// whole, [`PICTURE_ARROWS`] aside ([`fallback_script`]; 94 of the characters measured one by one).
+const MATH_SYMBOLS: &str = "⌈⌉⌊⌋⌘⌥⏎▷▸▽▾△◁◆◇◈◉◎◯";
+
+/// The arrows PowerPoint draws in a face that is not known, as wide as none of these tables says.
+const PICTURE_ARROWS: &str = "↔↕↖↗↘↙";
 
 /// The lines a text falls back to MS Gothic for there ([`FallbackScript::BoxLine`]).
 const BOX_LINES: &str = "━│┃┌┏┐┓└┗┘┛├┣┤┫┬┳┴┻┼╋";
@@ -99,8 +103,10 @@ pub fn fallback_script(ch: char) -> Option<FallbackScript> {
         0x2190..=0x25FF if TIMES_SYMBOLS.contains(ch) => FallbackScript::TimesSymbol,
         0x2190..=0x25FF if BOX_LINES.contains(ch) => FallbackScript::BoxLine,
         0x2190..=0x25FF if MATH_SYMBOLS.contains(ch) => FallbackScript::MathSymbol,
-        0x2460..=0x2473 | 0x2776..=0x277F => FallbackScript::MathSymbol,
-        0x2103 | 0x2109 | 0x27F5 | 0x27F6 => FallbackScript::MathSign,
+        0x2190..=0x22FF if !PICTURE_ARROWS.contains(ch) => FallbackScript::MathSymbol,
+        0x2460..=0x2473 | 0x2776..=0x277F | 0x2900..=0x297F => FallbackScript::MathSymbol,
+        0x2102 | 0x2103 | 0x2109 | 0x2115 | 0x211A | 0x211D | 0x2124 => FallbackScript::MathSign,
+        0x27E6..=0x27EE | 0x27F0..=0x27FF | 0x1D400..=0x1D7FF => FallbackScript::MathSign,
         0x2190..=0x23FF | 0x2460..=0x27BF | 0x2900..=0x2BFF => FallbackScript::Symbol,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
@@ -605,11 +611,11 @@ mod tests {
     /// What PowerPoint for Windows takes from Cambria Math and MS Gothic; Word's answers stay.
     #[test]
     fn symbols_of_cambria_math_and_ms_gothic_are_powerpoints_alone() {
-        for ch in "⇒⇔↻◆▸①⑮⑳❶❿≡".chars() {
+        for ch in "⇒⇔↻◆▸①⑮⑳❶❿≡⇕↩⊆⌈⤷".chars() {
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
             assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
         }
-        for ch in "℃℉⟵⟶".chars() {
+        for ch in "℃℉⟵⟶⟷⟲⟨ℝ𝑥".chars() {
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Cambria Math"), "{ch}");
             assert_eq!(
                 (WORD.face(ch, Slot::Stated), WORD.drawn_families(ch)),
@@ -621,7 +627,9 @@ mod tests {
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("MS Gothic"), "{ch}");
             assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
         }
-        assert_eq!(POWERPOINT.face('➀', Slot::Stated), Some("Segoe UI Symbol"));
+        for ch in "➀↔↘⬏".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Segoe UI Symbol"), "{ch}");
+        }
     }
 
     /// PowerPoint: Windows' faces where Windows and the Mac differ (Yu Gothic, Aptos, Segoe UI
