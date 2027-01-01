@@ -85,6 +85,7 @@ pub mod slide_size;
 pub mod stamp;
 pub mod table;
 pub mod table_style_change;
+pub mod table_style_import;
 pub mod table_styles;
 mod templates;
 pub mod theme_change;

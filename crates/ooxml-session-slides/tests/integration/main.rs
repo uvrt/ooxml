@@ -18,6 +18,7 @@ mod fallback_fonts;
 mod feed;
 mod foreign;
 mod foreign_ids;
+mod imported_tables;
 mod latin_symbols;
 mod links;
 mod look_shapes;

@@ -778,6 +778,7 @@ pub mod follow_sample;
 mod import;
 mod looks;
 mod news;
+mod restyled;
 mod set_layout;
 mod set_theme;
 pub use set_theme::set_theme;

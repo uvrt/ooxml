@@ -18,17 +18,17 @@ use crate::text::spec::{colour_refusal, deck_colour};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_colour::spec::{ColourSpec, SpecKind};
 use ooxml_drawingml::read::table_style::table_style;
-use ooxml_drawingml::shape_props::{fill_of, Fill};
+use ooxml_drawingml::shape_props::Fill;
 use ooxml_drawingml::table_styles::Region;
 use ooxml_slides::new_shapes::DEFAULT_TABLE_STYLE;
-use ooxml_slides::table::{self as model, format::Side};
+use ooxml_slides::table as model;
 use ooxml_slides::table_style_change::{
     style_in, with_default_style, with_new_style, with_style_changed, with_table_styles, Edge, EdgeChange, RegionChange,
 };
 use ooxml_slides::table_styles::{is_guid, TableStyleEntry};
 use ooxml_slides::Deck;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, WayOut};
-use ooxml_xml::view::{child, elements, local};
+use ooxml_xml::view::{elements, local};
 use ooxml_xml::{Element, Tree};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -284,9 +284,7 @@ impl Use {
         }
         if model::style_id(element).map_or(default, |own| own.eq_ignore_ascii_case(id)) {
             self.tables += 1;
-            let cells = model::rows(element).flat_map(|row| elements(row).filter(|c| local(c) == "tc"));
-            let own = |p: &Element| fill_of(p).is_some() || Side::ALL.iter().any(|side| child(p, side.tag()).is_some());
-            self.own += cells.filter_map(|cell| child(cell, "tcPr")).filter(|p| own(p)).count();
+            self.own += model::own_format_cells(element);
         }
     }
 }
