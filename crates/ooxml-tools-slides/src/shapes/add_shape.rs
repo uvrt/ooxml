@@ -17,6 +17,7 @@ use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::looks::defined::default_for;
+use crate::looks::readable::Asked;
 use crate::looks::wear::{DeckLook, Wearer, Wears};
 use crate::looks::words::Piece;
 use crate::place::{host_at, Host};
@@ -63,6 +64,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
         written: call.written,
         language: &language,
         measuring: call.measuring(),
+        readable: Some(Asked::of(call)),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -125,6 +127,8 @@ struct AddShapeEdit<'a> {
     language: &'a str,
     /// How fitting a height measures: the moment a date field shows, the font folders.
     measuring: Measuring<'a>,
+    /// How a look's text on a fill an item gives is weighed; `None`: not.
+    readable: Option<Asked<'a>>,
 }
 
 impl DeckEdit for AddShapeEdit<'_> {
@@ -139,7 +143,7 @@ impl DeckEdit for AddShapeEdit<'_> {
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let mut created = Vec::new();
+        let (mut created, mut filled) = (Vec::new(), Vec::new());
         let mut warnings = Vec::new();
         let (mut heights, mut boxes) = (Map::new(), Map::new());
         let host = host_at(working.deck(), self.slide, "slide")?;
@@ -155,7 +159,13 @@ impl DeckEdit for AddShapeEdit<'_> {
                 }
                 None => {}
             }
+            if item.fill.is_some() || item.gradient.is_some() {
+                filled.push(address.clone());
+            }
             created.push(address);
+        }
+        if let Some(readable) = &self.readable {
+            warnings.extend(readable.unread(working, &filled)?);
         }
         Ok(json!({"created": created, "warnings": warnings, "heights": heights, "boxes": boxes}))
     }

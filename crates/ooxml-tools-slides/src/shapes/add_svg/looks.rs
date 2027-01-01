@@ -65,11 +65,16 @@ impl Known {
     }
 
     /// Each of `nodes`, as they are on the slide, given the look it has; what of one a shape does not
-    /// take is said once for all of them.
+    /// take is said once for all of them. Then the addresses of those on a fill of the drawing's own.
     ///
     /// # Errors
     /// The slide's part.
-    pub(super) fn put(&self, working: &mut Working, host: &Host, nodes: &[Node]) -> Result<Vec<String>, ToolError> {
+    pub(super) fn put(
+        &self,
+        working: &mut Working,
+        host: &Host,
+        nodes: &[Node],
+    ) -> Result<(Vec<String>, Vec<String>), ToolError> {
         let named = self.named.borrow();
         let looks: HashMap<&str, &DeckLook> = named
             .values()
@@ -77,7 +82,7 @@ impl Known {
             .map(|(dress, look)| (dress.name.as_str(), look))
             .collect();
         let mut said: Vec<(String, Vec<String>)> = Vec::new();
-        let mut all = Vec::new();
+        let (mut all, mut filled) = (Vec::new(), Vec::new());
         if !looks.is_empty() {
             every(nodes, &mut all);
         }
@@ -116,6 +121,9 @@ impl Known {
                 own: &own,
                 of,
             };
+            if own.contains(&Piece::Fill) {
+                filled.push(host.address(&found.local));
+            }
             let mut warnings = Vec::new();
             look.worn(working, &wearer, ("", &mut warnings))?;
             for what in warnings {
@@ -129,7 +137,7 @@ impl Known {
         let said = said
             .into_iter()
             .map(|(what, of)| format!("{}{what}", super::listed(of.into_iter())));
-        Ok(said.collect())
+        Ok((said.collect(), filled))
     }
 }
 

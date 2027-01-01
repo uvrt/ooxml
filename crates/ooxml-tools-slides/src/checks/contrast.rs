@@ -135,6 +135,17 @@ fn on_its_slide(over: &str) -> &str {
     }
 }
 
+/// The shapes whose text the check of a call that leaves `deck` names in its reply.
+pub(crate) fn named(deck: &Deck, measuring: Measuring<'_>, asked: ContrastAsked<'_>) -> Vec<String> {
+    let mut told = Told::new(deck, measuring, asked);
+    told.others(&[]);
+    let mut out = Map::new();
+    told.into(&mut out);
+    let entries = out.get("contrast").and_then(Value::as_array).into_iter().flatten();
+    let shapes = entries.filter_map(|entry| entry.get("shape")?.as_str());
+    shapes.map(str::to_owned).collect()
+}
+
 /// The texts a call left hard to read, gathered slide by slide.
 pub(super) struct Told<'a> {
     asked: ContrastAsked<'a>,

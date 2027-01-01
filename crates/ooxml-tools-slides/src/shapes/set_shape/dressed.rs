@@ -7,12 +7,14 @@
 
 use super::super::{element_now, says_nothing};
 use super::Item;
+use crate::check::contrast::graphic_of;
 use crate::edit::Working;
 use crate::looks::given::{freed, Giving, Is};
 use crate::looks::wear::DeckLook;
 use crate::looks::words::Piece;
 use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Refusal, ToolError, WayOut};
+use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 
 /// The reply's member for the looks shapes took, each with how many.
@@ -81,7 +83,7 @@ impl Item<'_> {
         };
         let is = Is::of(&before, &self.found.local);
         if let Is::Group(_) | Is::Frame = is {
-            return Err(self.untaken(&is).at(at));
+            return Err(self.untaken(&is, &before).at(at));
         }
         let name = look.as_ref().map_or(NONE, DeckLook::name).to_owned();
         match look {
@@ -125,19 +127,22 @@ impl Item<'_> {
         said.into_iter().filter_map(|(piece, on)| on.then_some(piece)).collect()
     }
 
-    /// The refusal of a look for what the shape `is`: a group's shapes are named in its place.
-    fn untaken(&self, is: &Is) -> ToolError {
+    /// The refusal of a look for what the shape `is`, as it was `before`: a group's shapes are named in its
+    /// place, else the tool that styles what it shows.
+    fn untaken(&self, is: &Is, before: &Element) -> ToolError {
         let members = if let Is::Group(members) = is {
             members.as_slice()
         } else {
             &[]
         };
         if members.is_empty() {
-            let message = format!(
-                "{} takes no look: shapes, pictures and lines do. A table's is its style (ppt_edit_table set_style)",
-                self.address
-            );
-            let way_out = WayOut::one(Value::from("ppt_edit_table"));
+            let (styled, tool) = match (is, graphic_of(before)) {
+                (Is::Frame, Some("chart")) => (". A chart's colors and lines are edit_chart's", "edit_chart"),
+                (Is::Frame, None) => (". A table's is its style (ppt_edit_table set_style)", "ppt_edit_table"),
+                _ => ("", "ppt_add_shape"),
+            };
+            let message = format!("{} takes no look: shapes, pictures and lines do{styled}", self.address);
+            let way_out = WayOut::one(Value::from(tool));
             return ToolError::refusal(Refusal::InvalidArguments, message, way_out);
         }
         let members: Vec<String> = members.iter().map(|id| format!("{}.{id}", self.found.sheet)).collect();

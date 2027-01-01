@@ -939,7 +939,7 @@ pub use told::Told;
 mod broken;
 pub(crate) mod chart_labels;
 mod charts;
-mod contrast;
+pub(crate) mod contrast;
 pub(crate) mod covered;
 mod crossed;
 pub(crate) mod glyphs;

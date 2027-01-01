@@ -458,6 +458,10 @@ calls need not repeat them:
   following. An SVG icon takes the icon's colour and size, with the tile behind it where the group is just those two; no tile is made.
   A placeholder takes the corner only where it has a place of its own. A group is refused with the call that names its shapes. `looks` in
   the reply counts the shapes that changed.
+- **A fill beside a look**: where the fill or gradient a call gives leaves the text in its look's colour below the application's
+  `min_contrast`, else 4.5:1 (large text 3:1), the reply warns in one line for all shapes of the call:
+  `256.7 and 2 more: the look's text on the fill you gave has contrast 1.6:1 (256.7), under 4.5; ...`. The look's colour stays. Not where
+  the call's own `contrast` check names the shape.
 - **A shape from another deck**, imported or following a sample there, takes this deck's look of the same name, but for what
   is its own; the reply counts them in `looks`. Without one here, or on a slide that keeps its own master, the formatting stays.
 - **In a drawing**: `look="card"` on an element of `ppt_add_svg` or on a `g`. With `display:flex` or `grid` the `g` draws its box in the look and
