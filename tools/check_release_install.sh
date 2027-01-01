@@ -83,6 +83,8 @@
 # fits it, and gives text that does not wrap a line for each break.
 # v2026.12.30.2: pptx-agent breaks a long chart title and starts its plot under it, puts a centred text's bullet
 # beside it, and stands a line in its face as Windows does.
+# v2027.01.01: pptx-agent keeps a deck's own table style and looks, which shapes, icons and drawings take and follow,
+# places a table in a drawing, and tells a covered text and what departs from the template.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1923,6 +1925,54 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert abs(high["Arial"] - high["Consolas"] - 0.25) < 0.15, high
 print(f"  titles ok: a long chart title in {len(lines)} lines with its plot under them, a centred text's bullet beside it, Consolas",
       "as high in its line as on Windows")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: the deck's own table style and looks on tables, shapes, icons and drawings, followed when they change,
+# told by check where something departs, and a placed table, a reference in a drawing and a hidden text (v2027.01.01)
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+ICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>'
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-looks.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, dict(doc=doc, **arguments))
+        assert reply.ok, reply.to_json()
+        return reply.to_json()
+    call("ppt_set_theme", table_style={"name": "Harbour", "regions": [{"region": "header", "fill": "accent2", "text": "bg1", "bold": True}], "default": True},
+         looks=[{"name": "card", "look": "fill bg1; line #DDE5DF 0.75; corner 6; text tx1 14"},
+                {"name": "badge", "look": "fill accent2; corner 4; icon bg1 20 tile 30"}])
+    def slide():
+        return call("ppt_add_slide", layout="Title Only", title="Berths let by season")["created"][0]
+    box = lambda x, y: {"x": x, "y": y, "w": 200, "h": 80}
+    # a shape older than the look takes it, an icon stands on its tile, and both follow a change
+    first = slide()
+    shape = call("ppt_add_shape", slide=first, items=[{"preset": "rect", "box": box(60, 150), "text": "Barges"}])["created"][0]
+    call("ppt_set_shape", items=[{"target": shape, "look": "card"}])
+    icon = call("ppt_add_picture", slide=first, items=[{"image": session.add_blob(ICON, "bolt.svg"), "look": "badge", "box": box(300, 150)}])
+    assert icon["data"]["items"][0]["box"]["w"] == 30, icon
+    picture = lambda: bytes(tools.dispatch(session, "render", {"doc": doc, "slides": [first], "width": 480}).images[0].data)
+    before = picture()
+    call("ppt_set_theme", looks=[{"name": "card", "look": "fill #F4B183"}])
+    assert picture() != before
+    # a table placed by a drawing, with the note under it; the value a reference names
+    second = slide()
+    table = call("ppt_add_table", slide=second, data=[["Quay", "Boats"], ["North", "12"], ["South", "9"]])["created"][0]
+    drawn = call("ppt_add_svg", slide=second, svg=f"<svg viewBox='0 0 960 540'><g transform='translate(60 150)' style='display:flex; "
+                 f"flex-direction:column; gap:12px; width:600px'><use href='{table}'/><g look='card' style='display:flex; padding:10px'>"
+                 "<text>Two quays</text></g></g></svg>")["data"]
+    placed, note = drawn["placed"][0][3], next(m[3] for m in drawn["made"] if m[2] == "rect")
+    assert placed[2] == 600 and 10 < note[1] - (placed[1] + placed[3]) < 14, drawn
+    # a shape over a text is told by the call, and check names what is in no look
+    over = call("ppt_add_shape", slide=first, items=[{"preset": "rect", "box": box(60, 150), "fill": "#1F3A5F"}])
+    assert "collisions" in str(over), over
+    told = str(call("check", include=["template"]))
+    assert over["created"][0] in told, told
+print("  looks ok: a shape and an icon follow the deck's looks, a drawing places a table with its note under it, a covered text",
+      "and a shape in no look are told")
 PY
   fi
 done

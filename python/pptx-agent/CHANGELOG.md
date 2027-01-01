@@ -5,6 +5,145 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.25 -- v2027.01.01
+
+### Added
+
+- **`check` tells what departs from the template** (`include: ["template"]`): tables in another style than the deck's default, cells with a
+  fill or borders of their own, and shapes that have none of the deck's looks, grouped, with the slides. A deck without looks gets its
+  commonest formats in the words `ppt_set_theme` takes.
+
+- **`ppt_set_theme` takes `default_shape`**: the name of the look new shapes get (`none` removes it). `ppt_add_shape` and `ppt_tiles` give it to a shape that
+  names no `look`, and a shape a person draws in PowerPoint has it too, but for its corner. `describe` says which it is in `theme.default_shape`.
+
+- A drawing (`ppt_add_svg`) places tables, charts, pictures and other shapes the slide has already: `<use href="$gaps"/>` in a `g` with
+  `display:flex` or `grid`, also for a table added earlier in the same batch. The shape itself is moved and sized; a table is as tall as its
+  text at its new width, and what stands below it moves down. Outside such a `g` the `use` takes `x`, `y` and `width`.
+- `ppt_add_table` works without a `box`: the table is put in the slide's content area, the empty placeholders there are deleted, and the
+  reply says where it is.
+- `overflow` names the `largest` part of a group that is too small, and of a table its tallest row.
+
+- **A look gives an icon its colour, size and tile.** With the look `fill accent2; corner 4; icon bg1 20 tile 30` an SVG that `ppt_add_picture`
+  adds with `look` is 20 points in `bg1` on a tile of 30 points, also in a table's cell; a photo has the look's line, corner and shadow. An SVG
+  `<image>` in a group with a look in `ppt_add_svg` takes the icon's colour and size. A look changed later changes them all, images too.
+
+- **A fill on which a look's text reads poorly is told**: `ppt_add_shape`, `ppt_set_shape` and `ppt_add_svg` warn, in one line for all shapes
+  of the call, where the fill or gradient the call gives leaves the text in its look's colour below the application's `min_contrast`, else
+  4.5:1 (large text 3:1). The look's color stays. Not where the call's `contrast` check names the shape already.
+
+- **`ppt_set_shape` takes `look`**: one of the deck's named looks for shapes that are there, drawn by a person or older than the look. They get
+  its fill, line, corner, shadow and text, and follow it from then on; what the call states goes over it, one bold word or coloured number
+  stays, and `none` ends the following. `check` with `template` names it in `fix`, also for a corner.
+- `ppt_set_shape` shows `flip` (`horizontal`, `vertical`, `both`, `none`) in the place of `flip_h` and `flip_v`, which it still takes.
+
+- **A changed look changes the shapes that have it.** `ppt_set_theme` with a look's name again reaches every shape made with it, on slides, layouts
+  and masters, piece by piece; what a call or a person made a shape's own stays, and the reply names such shapes. `"look": "remove"` drops a look
+  and leaves its shapes as they are.
+
+- **A shape from another deck takes this deck's look of the same name.** A `card` on a slide that `ppt_manage_slides import` brings in, or that follows
+  a sample of another deck (`ppt_follow_sample`), is put in this deck's `card`, piece by piece; what is its own stays. Where this deck has no look of
+  that name, or the slide keeps its own master, the formatting stays as it was. The reply counts them in `looks`.
+- A shape with a look keeps its corner in points when `ppt_set_shape` or `ppt_arrange` resizes it or its group.
+
+- **A drawing and tiles take the deck's named looks.** In `ppt_add_svg` `look="card"` on a shape, a text or a `g` gives it that look under what the
+  element says itself: a `g` with `display:flex` becomes a card in it, and its texts have the look's size, weight and colour, which their heights
+  count. `ppt_tiles` has `look` for its new shapes. A look changed later with `ppt_set_theme` changes them all.
+
+- **`ppt_set_theme` keeps named looks for shapes** (`looks`): `{"card": "fill bg1; line #DDE5DF 0.75; corner 6; text tx1 14"}`. The same
+  name again changes what it says and keeps the rest. They are in the file, and `describe` lists them in `theme.looks`.
+
+- **`ppt_add_shape` gives a new shape one of the deck's looks** (`"look": "card"`): its fill, line, shadow, corner in points and text.
+  What the call states goes over it, and text put in the shape later has the look's too. The shape remembers which look it has.
+
+- **`ppt_set_theme` makes a table style of the deck's own** (`table_style`): fill, text colour, bold, italic and borders for the whole
+  table, its header, total, first and last column and its bands. The same name again changes it, and every table in it follows.
+  `default: true` gives it to new tables, those a person adds in PowerPoint too. PowerPoint's own styles can be the default, but are not changed.
+
+### Changed
+
+- **A new shape follows the template's own look for new shapes.** Where the deck's theme defines how a new shape, text box or line looks
+  (PowerPoint's "Set as Default Shape", "Text Box" or "Line"), `ppt_add_shape`, `ppt_add_connector`, `ppt_tiles` without `like` and the text
+  boxes of `ppt_draft_slides` start from it: fill, outline, effects, insets, anchor and text format, as PowerPoint for Windows does. What a
+  call states goes over it, piece by piece, and the box keeps the size the call gives. Before, only the text's size and font were followed.
+  Decks whose theme defines nothing get the shapes they got, but for the next.
+- **New lines and connectors are thinner in a deck whose theme defines no look for them**: the theme's first line and no effect, as in
+  PowerPoint for Windows, where they had its second line and first effect. For a heavier line, give its width in the call
+  (`line: {"width": 1.5}`). An arc, brace or bracket with a fill keeps the line's look.
+- `ppt_add_connector` and `ppt_add_shape` warn when the template's default line is one that is not drawn and the call gives no colour.
+
+- **`describe` says what the deck's own table styles look like**: `theme.table_styles.own` holds `{"style", "look"}` in place of names,
+  such as `header: fill accent2; text bg1 bold`, the default first, at most 8, and `more` for how many are left out.
+
+### Fixed
+
+- Text on a slide in PT Serif, PT Sans, PT Sans Narrow, PT Sans Caption, PT Serif Caption, Papyrus, Cordia New and CordiaUPC is measured with
+  the widths of its own bold, italic or regular, as Windows has them, where neither your fonts nor the deck bring the typeface.
+  Some had another style's widths: Papyrus was a third too narrow, bold PT Serif 7 % too narrow, its italic 4 % too wide. Lines in
+  these typefaces may break elsewhere.
+
+- **Text laid out in one cut of a font is no longer drawn in another.** With fonts of your own (`font_dirs`, `OOXML_FONT_DIRS`) that hold a
+  family's regular and its Display, Text or Small cut, a slide's picture used whichever file came first for both: text in the wrong cut, too
+  narrow or too wide, with odd gaps inside words. Line breaks and `check` were already right. Each cut is now drawn as itself, also where the
+  deck writes the name in other capitals.
+- A Display cut of your own no longer takes the place of the regular of the same family in the `ooxml-fonts` package.
+- Letters stand closer to where they are laid out in a font of your own, or one a deck embeds, whose newer and older kerning tables differ or
+  are both there.
+
+- Symbols a slide's font lacks take the width PowerPoint for Windows gives them where it draws them in Cambria Math or MS Gothic: ①-⑳ and
+  ❶-❿ (were a quarter to a third too narrow), ⇔ ⟶ ℃ ℉ ↻ ◆ ◇ ▸ △ and their like, and the box lines │ ┌ ┼ ━ (were half as wide). Pictures
+  draw the commonest of them as large as PowerPoint does. Lines with them may break elsewhere.
+- A narrow no-break space (U+202F, in French before ; : ! ? and between thousands) is 0.2 em wide on a slide in every font, as in
+  PowerPoint for Windows. In Open Sans it took more than half an em, so lines broke too early.
+
+- A part of a drawing (`ppt_add_svg`) whose transform flattens it, such as `scale(0 2)`, is left out and said, with what is in it. It was
+  made with an outline 0 wide.
+
+- A table on a slide imported from another deck (`ppt_manage_slides import`), or one that follows a
+  sample of another deck (`ppt_follow_sample`), takes the deck's default table style. It kept the id
+  of a style the deck does not have, and was drawn without one. A style both decks have stays, and
+  so does a built-in style that is not the source's default; where the source's master comes along,
+  the style's definition does too. The reply tells `table_styles` and `own_format_cells`.
+
+- Bold and italic text on a slide stands as high on its line as PowerPoint for Windows stands it, in the 37 typefaces whose bold
+  or italic has heights of its own (NanumGothic, Cordia New, Century Gothic, Goudy Old Style), also where a line mixes them; a
+  supplied or embedded typeface goes by each of its files. The upright's heights counted for all: bold NanumGothic of 40 pt stood
+  3.2 pt off. No text gets higher or lower as a whole.
+- Helvetica Neue on a slide is measured and drawn in Arial, as PowerPoint for Windows draws it, where neither your font folders
+  nor the deck have it. It was Calibri, which is narrower: lines may break elsewhere.
+
+- A reference to a value (`{{d:x/#1/y}}`) works in the text of a drawing (`ppt_add_svg`), in the title, body and notes of
+  `ppt_add_slide`, and in alternative texts, table headers, comments, footers and a copied slide's notes. In a drawing the
+  value is put in before the text is measured and stays linked to its text box; characters such as `&` and `<` in it are
+  text. A reference in an attribute or a style that is read is refused, with what to do instead.
+- `checks` and `check` list a reference that is still text on a slide, in a table or in the notes: `unresolved_references`,
+  each with its place and its code.
+- A reference in the Markdown of `ppt_draft_slides` is filled in: titles, lists, tables, notes and a picture's alternative
+  text. The value is text whatever it holds, a new line in it a line break, and each shape and table cell keeps its
+  source. Codes that name no value are refused in one reply, with nothing made; so is a code in the address of a link or
+  a picture.
+- `edit_chart` (`text`, `labels`, a rename's `text`), `edit_smartart` (`text`) and `set_properties` (`title`) take
+  references.
+
+- A table in a style of the deck's own that has no look for the header row (or first column) is drawn as PowerPoint draws it: its bands
+  start at the first row (or column), and the total row or last column takes part where the style has no look for it.
+
+- **A table without a table style is drawn as PowerPoint draws it**: a thin black grid, no fill, no bold header. It was drawn in the deck's
+  default style, and one with a style nobody has without any lines, so a picture and `check` showed another table than people see. Common in
+  decks made by other programs. New tables still get the deck's default style. `ppt_set_theme` no longer counts such tables among those that
+  follow the default.
+- **"No Style" and "Light Style" tables are readable on a dark master, as in PowerPoint**: their text, lines and fills follow the master's
+  text and background colours. They were drawn, and judged by `check`, dark on dark.
+- A table whose style id is empty or no GUID, with which PowerPoint does not open the file, is reported as a problem (`table-style`).
+
+- A part over the text of a table's cells is told in `collisions`, by the call that makes it so (a batch too), `check` and a save: a band
+  on a table that grew past its box was never told. `other` is the first cell (`256.7/cell1,0`), `cells` how many there are.
+  A line between two rows is no longer told; a text half on and half off a table still is, with the table as `other`.
+
+- A filled shape or a picture that hides another shape's text is told in `collisions`, by the call that makes it so, `check` and a save:
+  `detail` `text`, `area` of the letters hidden; one shape over more than three texts is one entry with `others`. A card under its text, a
+  highlight, a frame and what an animation brings in or takes away are not told. A picture counts where its pixels are at least half opaque,
+  over a table's cells and a layout's text too: a see-through logo's empty corner is no longer told there.
+
 ## 0.2.24 -- v2026.12.30.2
 
 ### Changed

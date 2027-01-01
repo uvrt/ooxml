@@ -1,1 +1,0 @@
-- An item of `ppt_add_shape` takes `look`, one of the deck's named looks.

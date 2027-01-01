@@ -5,6 +5,25 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.22 -- v2027.01.01
+
+### Fixed
+
+- The AutoFilter of `xlsx_format` reads a value written with quotes round it as the filters of
+  `xlsx_query` do (it hid every row), and names a filter that finds no rows.
+
+- A filter value written with quotes round it (`"\"Access\""`) no longer finds nothing without
+  a word: where no cell of its text column holds the quotes and one holds the text, it is read
+  without them, and a warning and `unquoted` say so. This holds for every filter that compares
+  text: `xlsx_query`, `xlsx_derive` (its `pivot_values` too), `data_query`, `data_group`, `data_distinct`, `data_join` and
+  `data_search`. A dataset the data tools keep records the filter as it was applied.
+- A filter that finds no rows is named in a warning, and `where_unmatched` gives a few of the
+  values its column has (the least and greatest of numbers and dates).
+- The filters' descriptions say that a text goes in as it is, without quotes.
+
+- `set_properties` (`title`, `subject`) fills in a reference to a value (`{{d:x/#1/y}}`). Until now the code
+  itself was written. A reference that names no value is refused; `\{{` writes the braces as text.
+
 ## 0.2.21 -- v2026.12.30
 
 ### Fixed

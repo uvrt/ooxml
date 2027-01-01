@@ -4,6 +4,17 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.13 -- v2027.01.01
+
+### Added
+
+- The shared `check` definition has `template` among the parts of a deck (`include`).
+
+### Fixed
+
+- The shared definitions of `edit_chart`, `edit_smartart` and `set_properties` say which of their texts take a reference to
+  a value (`{{d:x/#1/y}}`), as the Rust host's do.
+
 ## 0.131.12 -- v2026.12.30
 
 ### Added

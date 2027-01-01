@@ -3,6 +3,104 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.29 -- v2027.01.01
+
+### Added
+
+- `check` on a deck takes `template` in `include`: what departs from its default table style and its looks.
+
+- `ppt_set_theme` takes `default_shape`: the look new shapes get, also those a person draws in PowerPoint.
+
+- A drawing places tables, charts and pictures the slide has already, and a table needs no box.
+
+- `ppt_add_picture` takes `look` on an item: an icon in the colour and size one of the deck's named looks says, on a tile, or a photo with its
+  line, corner and shadow.
+
+- **A fill on which a look's text reads poorly is told**: `ppt_add_shape`, `ppt_set_shape` and `ppt_add_svg` warn, in one line for all shapes
+  of the call, where the fill or gradient the call gives leaves the text in its look's colour below the application's `min_contrast`, else
+  4.5:1 (large text 3:1). The look's color stays. Not where the call's `contrast` check names the shape already.
+
+- **`ppt_set_shape` takes `look`**: one of the deck's named looks for shapes that are there, drawn by a person or older than the look. They get
+  its fill, line, corner, shadow and text, and follow it from then on; what the call states goes over it, one bold word or coloured number
+  stays, and `none` ends the following. `check` with `template` names it in `fix`, also for a corner.
+- `ppt_set_shape` shows `flip` (`horizontal`, `vertical`, `both`, `none`) in the place of `flip_h` and `flip_v`, which it still takes.
+
+- Shapes follow a changed look of `ppt_set_theme`'s `looks`, but for what they have of their own; `remove` drops a look.
+
+- A shape with a look that comes from another deck takes the deck's look of that name, and a resized one keeps its corner in points.
+
+- `ppt_add_svg` takes `look` on its elements and groups, `ppt_tiles` as an argument: one of the deck's named looks.
+
+- `ppt_set_theme` takes `looks`: named looks for shapes, kept in the deck and listed by `describe`.
+
+- An item of `ppt_add_shape` takes `look`, one of the deck's named looks.
+
+- `ppt_set_theme` takes `table_style`: a table style of the deck's own, made, changed or made the default for new tables.
+
+### Changed
+
+- A deck's new shapes, text boxes, lines and connectors take the look its theme defines for them (`a:objectDefaults`), where a call states
+  nothing else.
+
+- `describe` of a deck gives each of its own table styles with its look in words.
+
+### Fixed
+
+- The AutoFilter of `xlsx_format` reads a value written with quotes round it as the filters of
+  `xlsx_query` do (it hid every row), and names a filter that finds no rows.
+
+- Text on a slide in PT Serif, PT Sans, PT Sans Narrow, PT Sans Caption, PT Serif Caption, Papyrus, Cordia New and CordiaUPC is measured with
+  the widths of its own bold, italic or regular, as Windows has them, where neither your fonts nor the deck bring the typeface.
+  Some had another style's widths: Papyrus was a third too narrow, bold PT Serif 7 % too narrow, its italic 4 % too wide. Lines in
+  these typefaces may break elsewhere.
+
+- A slide's picture draws each text in the font file it was laid out in, where an application's folders hold several cuts of one typographic
+  family with the same weight (a regular and its Display cut): the first file drew them all.
+- A supplied Display cut no longer replaces the font package's regular of that family.
+
+- Symbols a slide's font lacks take the width PowerPoint for Windows gives them where it draws them in Cambria Math or MS Gothic: ①-⑳ and
+  ❶-❿ (were a quarter to a third too narrow), ⇔ ⟶ ℃ ℉ ↻ ◆ ◇ ▸ △ and their like, and the box lines │ ┌ ┼ ━ (were half as wide). Pictures
+  draw the commonest of them as large as PowerPoint does. Lines with them may break elsewhere.
+- A narrow no-break space (U+202F, in French before ; : ! ? and between thousands) is 0.2 em wide on a slide in every font, as in
+  PowerPoint for Windows. In Open Sans it took more than half an em, so lines broke too early.
+
+- A filter value written with quotes round it (`"\"Access\""`) no longer finds nothing without
+  a word: where no cell of its text column holds the quotes and one holds the text, it is read
+  without them, and a warning and `unquoted` say so. This holds for every filter that compares
+  text: `xlsx_query`, `xlsx_derive` (its `pivot_values` too), `data_query`, `data_group`, `data_distinct`, `data_join` and
+  `data_search`. A dataset the data tools keep records the filter as it was applied.
+- A filter that finds no rows is named in a warning, and `where_unmatched` gives a few of the
+  values its column has (the least and greatest of numbers and dates).
+- The filters' descriptions say that a text goes in as it is, without quotes.
+
+- A part of a drawing (`ppt_add_svg`) whose transform flattens it, such as `scale(0 2)`, is left out and said, with what is in it. It was
+  made with an outline 0 wide.
+
+- A table that comes from another deck, imported with its slide or following a sample there, takes
+  the deck's default table style instead of an id the deck does not know.
+
+- Bold and italic text on a slide stands as high on its line as PowerPoint for Windows stands it, in the 37 typefaces whose bold
+  or italic has heights of its own (NanumGothic, Cordia New, Century Gothic, Goudy Old Style), also where a line mixes them; a
+  supplied or embedded typeface goes by each of its files. The upright's heights counted for all: bold NanumGothic of 40 pt stood
+  3.2 pt off. No text gets higher or lower as a whole.
+- Helvetica Neue on a slide is measured and drawn in Arial, as PowerPoint for Windows draws it, where neither your font folders
+  nor the deck have it. It was Calibri, which is narrower: lines may break elsewhere.
+
+- References to values in a drawing's text and in every text the deck tools write; `unresolved_references` in a deck's checks.
+- References to values in the Markdown of `ppt_draft_slides`, and in the texts of `edit_chart`, `edit_smartart` and `set_properties`.
+
+- A table that names no table style, or an unknown one, is drawn as PowerPoint for Windows draws it, a 1 pt black grid, instead of in the
+  deck's default style or without lines.
+
+- A part over the text of a table's cells is told in `collisions`, by the call that makes it so (a batch too), `check` and a save: a band
+  on a table that grew past its box was never told. `other` is the first cell (`256.7/cell1,0`), `cells` how many there are.
+  A line between two rows is no longer told; a text half on and half off a table still is, with the table as `other`.
+
+- A filled shape or a picture that hides another shape's text is told in `collisions`, by the call that makes it so, `check` and a save:
+  `detail` `text`, `area` of the letters hidden; one shape over more than three texts is one entry with `others`. A card under its text, a
+  highlight, a frame and what an animation brings in or takes away are not told. A picture counts where its pixels are at least half opaque,
+  over a table's cells and a layout's text too: a see-through logo's empty corner is no longer told there.
+
 ## 0.13.28 -- v2026.12.30.2
 
 ### Changed
