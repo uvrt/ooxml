@@ -1,5 +1,6 @@
 //! Owns: the icons that have a look, and the tiles behind them: what of each the look gave, in the record
-//! of each ([`given`], [`reckoned`]), and both following it ([`Icons::follow`]):
+//! of each ([`given`], [`reckoned`]), those that are there given one ([`Icons::put`]), and both following it
+//! ([`Icons::follow`]):
 //!
 //! - an icon's record (`Worn::ICON`) has the colour and the longer side it was given; `fill` among its own
 //!   is the call's colour. A tile's (`Worn::TILE`) has beside its formatting, which [`super::follow`]
@@ -34,6 +35,7 @@ use ooxml_slides::cell_bond::{with_bond, CellBond};
 use ooxml_slides::looks::{with_worn, Worn};
 use ooxml_slides::pictures::with_embed;
 use ooxml_slides::reshape::shape_at;
+use ooxml_slides::EMU_PER_POINT;
 use ooxml_tools::ToolError;
 use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::view::{attr, child};
@@ -172,6 +174,65 @@ impl<'p> Icons<'p> {
             came.push((one.local.clone(), self.one(working, (part, &one.local), &worn, turn)?));
         }
         Ok(came)
+    }
+
+    /// The icon `local` of `part`, which is there, in the colour and the size `is` says, and the tile behind it
+    /// as large as that takes, with the record of each; but for what the call says: the colour where `filled`,
+    /// the sizes where `sized`. Whether its SVG could take the colour.
+    ///
+    /// # Errors
+    /// The part; an image that cannot be read or stored.
+    pub(crate) fn put(
+        &mut self,
+        working: &mut Working,
+        (part, local, tile): (&str, &str, Option<&str>),
+        (name, is): (&str, &LookWords),
+        (filled, sized): (bool, bool),
+    ) -> Result<bool, ToolError> {
+        // (its image is the sheet's: what else shows it is read)
+        working.depends_on(part);
+        let says = is.icon.clone().unwrap_or_default();
+        let sides = [Some(local), tile].map(|one| one.map(|one| longer_side(working, part, one)));
+        let [icon, behind] = sides.map(|side| side.transpose());
+        let (longer, side) = (icon?.flatten(), behind?.flatten());
+        let colour = says.colour.clone().filter(|_| !filled);
+        let mut taken = true;
+        if let (Some(colour), Some(svg)) = (&colour, svg_of(working, (part, local))?) {
+            let image = Image::read(svg);
+            let hue = self.colour(working, part, colour)?;
+            if !hue.is_in(&image.data) {
+                match hue.on(&image) {
+                    Ok(Some(drawn)) => self.shown(working, (part, local), drawn)?,
+                    _ => taken = false,
+                }
+            }
+        }
+        let words = IconWords {
+            colour: colour.filter(|_| taken),
+            size: longer.filter(|_| !sized && says.size.is_some()),
+            tile: None,
+        };
+        given(working, (part, local), (name, words, filled || !taken))?;
+        let turn = (None, is);
+        if let (Some(tile), Some(side), Some(longer), false) = (tile, side, longer, sized) {
+            if says.size.is_some() || says.tile.is_some() {
+                reckoned(working, (part, tile), (longer, side))?;
+                self.again(working, (part, tile), turn)?;
+            }
+        }
+        self.again(working, (part, local), turn)?;
+        Ok(taken)
+    }
+
+    /// The icon or tile `local` following `turn` from what its record says it has.
+    fn again(&mut self, working: &mut Working, (part, local): (&str, &str), turn: Turn<'_>) -> Result<(), ToolError> {
+        let tree = working.tree(part)?;
+        let index = working.index(&tree);
+        let one = index.find(local).and_then(|one| shape_at(tree.root(), &one.path));
+        if let Some(worn) = one.and_then(Worn::of) {
+            self.one(working, (part, local), &worn, turn)?;
+        }
+        Ok(())
     }
 
     fn one(
@@ -320,7 +381,7 @@ impl<'p> Icons<'p> {
         // (an SVG with styles that cannot be carried over keeps its colours)
         let Ok(drawn) = drawn else { return Ok(Hue::Own) };
         if drawn.is_some() || grew {
-            self.shown(working, one, drawn.unwrap_or(image))?;
+            self.shown(working, (one.part, one.local), drawn.unwrap_or(image))?;
         }
         Ok(hue)
     }
@@ -336,17 +397,15 @@ impl<'p> Icons<'p> {
         })
     }
 
-    /// The icon `one` showing `image`, its PNG drawn for its size now.
-    fn shown(&mut self, working: &mut Working, one: &One<'_>, image: Image) -> Result<(), ToolError> {
-        let tree = working.tree(one.part)?;
+    /// The icon `local` of `part` showing `image`, its PNG drawn for its size now.
+    fn shown(&mut self, working: &mut Working, (part, local): (&str, &str), image: Image) -> Result<(), ToolError> {
+        let tree = working.tree(part)?;
         let index = working.index(&tree);
-        let shape = index
-            .find(one.local)
-            .and_then(|found| shape_at(tree.root(), &found.path));
+        let shape = index.find(local).and_then(|found| shape_at(tree.root(), &found.path));
         let Some(size) = shape.and_then(uncut) else {
             return Ok(());
         };
-        let key = (one.part.to_owned(), Arc::clone(&image.data), size);
+        let key = (part.to_owned(), Arc::clone(&image.data), size);
         let (embed, svg) = match self.stored.entry(key) {
             Entry::Occupied(known) => known.get().clone(),
             Entry::Vacant(free) => {
@@ -354,15 +413,15 @@ impl<'p> Icons<'p> {
                     image: &image,
                     pictures: self.pictures,
                 };
-                free.insert(placing.related(working, one.part, size)?).clone()
+                free.insert(placing.related(working, part, size)?).clone()
             }
         };
-        working.mutating(one.part, one.local)?;
-        let tree = working.tree(one.part)?;
-        let root = with_embed(tree.root(), one.local, false, &embed);
-        let root = root.and_then(|root| with_embed(&root, one.local, true, &svg?));
+        working.mutating(part, local)?;
+        let tree = working.tree(part)?;
+        let root = with_embed(tree.root(), local, false, &embed);
+        let root = root.and_then(|root| with_embed(&root, local, true, &svg?));
         if let Some(root) = root {
-            working.put(one.part, tree.with_root(Arc::new(root)));
+            working.put(part, tree.with_root(Arc::new(root)));
         }
         Ok(())
     }
@@ -416,6 +475,22 @@ fn tile_beside<'r>(root: &'r Element, path: &[usize], icon: &Worn) -> Option<(&'
     let members = shape_at(root, above)?.child_elements();
     let mut tiles = members.filter_map(|member| Some((&**member, Worn::of(member)?)));
     tiles.find(|(_, worn)| worn.of == Worn::TILE && worn.look == icon.look)
+}
+
+/// The longer side of the shape `local` of `part` as it is shown, points.
+fn longer_side(working: &mut Working, part: &str, local: &str) -> Result<Option<f64>, ToolError> {
+    let tree = working.tree(part)?;
+    let index = working.index(&tree);
+    let Some(path) = index.find(local).map(|one| &one.path) else {
+        return Ok(None);
+    };
+    let Some((x, y, right, bottom)) = shape_at(tree.root(), path).and_then(own_box) else {
+        return Ok(None);
+    };
+    let (across, down) = scale(tree.root(), path);
+    #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
+    let longer = ((right - x) as f64 * across).max((bottom - y) as f64 * down);
+    Ok(Some((longer / EMU_PER_POINT * 100.0).round() / 100.0))
 }
 
 /// How large the whole image of `picture` is drawn, with what its frame leaves out, EMU.

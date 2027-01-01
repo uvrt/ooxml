@@ -1,5 +1,5 @@
 {
- "description": "Change shapes' position, size, rotation, flips, fill, gradient, shadow, outline, geometry, name, alt text or click link; only the fields given change. Also a slide's, layout's or master's background. Text and frames: ppt_set_text, ppt_format_text.",
+ "description": "Change shapes' position, size, rotation, flip, look, fill, gradient, shadow, outline, geometry, name, alt text or click link; only the fields given change. Also a slide's, layout's or master's background. Text and frames: ppt_set_text, ppt_format_text.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -54,11 +54,15 @@
        "description": "Colour, none, inherit, or image blob (b2): picture fill. A background: inherit follows the layout or master.",
        "type": "string"
       },
-      "flip_h": {
-       "type": "boolean"
-      },
-      "flip_v": {
-       "type": "boolean"
+      "flip": {
+       "description": "Mirrored so, whatever it was.",
+       "enum": [
+        "horizontal",
+        "vertical",
+        "both",
+        "none"
+       ],
+       "type": "string"
       },
       "gradient": {
        "additionalProperties": false,
@@ -158,6 +162,10 @@
       },
       "link": {
        "description": "Click hyperlink URL; \"\" removes.",
+       "type": "string"
+      },
+      "look": {
+       "description": "One of the deck's looks (describe), with its text format: replaces the shape's own and is followed when it changes. What you state goes over it. none: formatting stays, no longer followed.",
        "type": "string"
       },
       "name": {

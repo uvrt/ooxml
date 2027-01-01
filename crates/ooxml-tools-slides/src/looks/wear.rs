@@ -18,10 +18,11 @@ use super::words::{
     colour_words, Colours, IconWords, LineWords, LookWords, Piece, Said, ShadowWords, TextWords, ANGLE,
 };
 use crate::args::look::Shadow as ShadowArg;
+use crate::args::Line as LineArg;
 use crate::edit::Working;
 use crate::shapes::glued::drawingml_like;
 use crate::shapes::look::{effects_of, looked, Look};
-use crate::shapes::{change_shape, emu, outlined};
+use crate::shapes::{change_shape, element_now, emu, outlined};
 use crate::text::Found;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{set_adjustments, set_preset, Dash, Fill, Gradient, Outline, OutlineColour, Rings};
@@ -98,6 +99,9 @@ pub(crate) enum Wears {
     Tile,
     /// A picture that is no icon: the line, the corner and the shadow.
     Picture,
+    /// A placeholder: what lies under the look is its layout's. One `placed` by the slide itself takes the
+    /// corner too.
+    Placeholder { placed: bool },
 }
 
 impl DeckLook {
@@ -159,6 +163,33 @@ impl DeckLook {
 
     pub(crate) fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether it says anything of `piece`.
+    pub(super) fn says(&self, piece: Piece) -> bool {
+        self.words.said(piece).is_some()
+    }
+
+    /// Of `gave`, what another look gave, what this one says too.
+    pub(super) fn of_it(&self, gave: &LookWords) -> LookWords {
+        gave.within(&self.words)
+    }
+
+    /// This look without the parts of its line that `line`, a call's, says.
+    pub(crate) fn under_line(mut self, line: &LineArg) -> DeckLook {
+        if let Some(Said::Is(words)) = &mut self.words.line {
+            if line.color.is_some() {
+                words.colour = None;
+            }
+            words.width = words.width.filter(|_| line.width.is_none());
+            words.dash = words.dash.filter(|_| line.dash.is_none());
+        }
+        self
+    }
+
+    /// What it says.
+    pub(super) fn words(&self) -> &LookWords {
+        &self.words
     }
 
     /// What it says of an icon.
@@ -255,7 +286,8 @@ impl DeckLook {
             Wears::Text => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow],
             Wears::Tile => &[Piece::Text],
             Wears::Picture => &[Piece::Fill, Piece::Text],
-            Wears::Shape | Wears::Drawn => &[],
+            Wears::Placeholder { placed: false } => &[Piece::Corner],
+            Wears::Shape | Wears::Drawn | Wears::Placeholder { .. } => &[],
         };
         without.iter().for_each(|piece| gives.take_out(*piece));
         for piece in wearer.own {
@@ -270,9 +302,14 @@ impl DeckLook {
         };
         looked(working, wearer.found, "spPr", &look)?;
         let part = (wearer.found.part.as_str(), wearer.found.local.as_str());
+        let before = element_now(working, wearer.found)?.as_ref().and_then(Worn::of);
         let mut round = false;
         let corner = change_shape(working, part.0, part.1, |shape, a| {
-            round = gives.corner.is_some() && preset_of(shape.child("spPr")?).as_deref() == Some(ROUNDED);
+            round = match &before {
+                // (one that has a look's corner was round or not before that)
+                Some(before) if before.corner.is_some() => before.round,
+                _ => preset_of(shape.child("spPr")?).as_deref() == Some(ROUNDED),
+            } && gives.corner.is_some();
             if let Some(line) = &gives.line {
                 outlined(shape.child("spPr")?, a, &outline(line));
                 // (the width SVG has where nothing says one is not the look's)
@@ -309,6 +346,7 @@ impl DeckLook {
                 Wears::Text => Worn::TEXT,
                 Wears::Tile => Worn::TILE,
                 Wears::Picture => Worn::PICTURE,
+                Wears::Placeholder { .. } => Worn::PLACEHOLDER,
             }
             .to_owned(),
         };

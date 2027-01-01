@@ -36,7 +36,7 @@ pub struct Worn {
     /// Whether it was made with rounded corners, which it has again without the look's.
     pub round: bool,
     /// What of a drawing it is ([`Worn::TEXT`], [`Worn::DRAWN`]), or of a picture ([`Worn::TILE`],
-    /// [`Worn::ICON`], [`Worn::PICTURE`]); empty for a shape made by itself.
+    /// [`Worn::ICON`], [`Worn::PICTURE`]) or a [`Worn::PLACEHOLDER`]; empty for a shape made by itself.
     pub of: String,
 }
 
@@ -51,6 +51,8 @@ impl Worn {
     pub const ICON: &str = "icon";
     /// A picture that is no icon: it has the look's line, corner and shadow.
     pub const PICTURE: &str = "picture";
+    /// A placeholder: what nothing says is its layout's.
+    pub const PLACEHOLDER: &str = "placeholder";
 
     /// The look `shape` has; `None` where it has none.
     #[must_use]
