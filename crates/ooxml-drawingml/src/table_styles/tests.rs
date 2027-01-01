@@ -147,7 +147,7 @@ fn one_style_of_each_family_keeps_its_measured_values() {
         ),
         (
             "{616DA210-FB5B-4158-B5E0-FEB733F419BA}",
-            &[(Region::FirstRow, "- - 1 bottom=2:dk1")],
+            &[(Region::FirstRow, "- - 1 bottom=2:tx1")],
         ),
         (
             "{793D81CF-94F2-401A-BA57-92F5A7B2D0C5}",
