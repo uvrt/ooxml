@@ -123,7 +123,7 @@ pub fn with_looks(theme: &Element, looks: &[KeptLook]) -> Element {
 
 mod worn;
 
-pub use worn::{with_worn, Worn};
+pub use worn::{may_have_worn, with_worn, Worn};
 
 #[cfg(test)]
 mod tests;

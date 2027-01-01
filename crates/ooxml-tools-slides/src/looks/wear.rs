@@ -34,12 +34,12 @@ use serde_json::Value;
 
 const WHERE: &str = "tools-slides:wear";
 /// The preset with a corner of its own, and the one it is made of.
-const ROUNDED: &str = "roundRect";
-const SQUARE: &str = "rect";
+pub(super) const ROUNDED: &str = "roundRect";
+pub(super) const SQUARE: &str = "rect";
 /// The largest corner: half the shorter side, 100,000ths of it.
 const ROUNDEST: i64 = 50_000;
 /// The levels of a list style, each of which a paragraph may have.
-const LEVELS: [&str; 9] = [
+pub(super) const LEVELS: [&str; 9] = [
     "lvl1pPr", "lvl2pPr", "lvl3pPr", "lvl4pPr", "lvl5pPr", "lvl6pPr", "lvl7pPr", "lvl8pPr", "lvl9pPr",
 ];
 const LIST_STYLE: Order = &[
@@ -175,7 +175,9 @@ impl DeckLook {
         };
         looked(working, wearer.found, "spPr", &look)?;
         let part = (wearer.found.part.as_str(), wearer.found.local.as_str());
+        let mut round = false;
         let corner = change_shape(working, part.0, part.1, |shape, a| {
+            round = gives.corner.is_some() && preset_of(shape.child("spPr")?).as_deref() == Some(ROUNDED);
             if let Some(line) = &gives.line {
                 outlined(shape.child("spPr")?, a, &outline(line));
             }
@@ -199,6 +201,7 @@ impl DeckLook {
             gave: gives.to_string(),
             own: own.join(" "),
             corner: corner.flatten(),
+            round,
         };
         working.change_shape(part.0, part.1, |shape| Some((with_worn(shape, Some(&record))?, ())))?;
         Ok(())
@@ -238,7 +241,7 @@ fn adjustment(points: f64, size: (i64, i64)) -> i64 {
 }
 
 /// The corner `shape` states, a rounded rectangle's adjustment; 0 for a plain rectangle.
-fn corner_of(shape: &Element) -> Option<i64> {
+pub(super) fn corner_of(shape: &Element) -> Option<i64> {
     let geometry = child(child(shape, "spPr")?, "prstGeom")?;
     match attr(geometry, "prst")? {
         SQUARE => Some(0),
@@ -252,10 +255,9 @@ fn corner_of(shape: &Element) -> Option<i64> {
 
 /// `shape`, a rectangle of `size`, with a corner of `points`: its adjustment; `None` for another
 /// shape, left as it is.
-fn rounded(shape: &mut Owned, a: &Name, points: f64, size: (i64, i64)) -> Option<i64> {
+pub(super) fn rounded(shape: &mut Owned, a: &Name, points: f64, size: (i64, i64)) -> Option<i64> {
     let properties = shape.child("spPr")?;
-    let geometry = properties.read_child("prstGeom")?;
-    let preset = attr(&geometry, "prst")?;
+    let preset = preset_of(properties)?;
     if preset != SQUARE && preset != ROUNDED {
         return None;
     }
@@ -269,8 +271,14 @@ fn rounded(shape: &mut Owned, a: &Name, points: f64, size: (i64, i64)) -> Option
     Some(corner)
 }
 
+/// The preset `properties` (a shape's) have.
+fn preset_of(properties: &Owned) -> Option<String> {
+    let geometry = properties.read_child("prstGeom")?;
+    attr(&geometry, "prst").map(str::to_owned)
+}
+
 /// `body`'s list style saying `text`, on every level.
-fn listed(body: &mut Owned, a: &Name, text: &TextWords) {
+pub(super) fn listed(body: &mut Owned, a: &Name, text: &TextWords) {
     let styles = body.child_or_put(
         "lstStyle",
         || Owned::like(a, "lstStyle"),
@@ -298,7 +306,7 @@ fn listed(body: &mut Owned, a: &Name, text: &TextWords) {
     }
 }
 
-fn fill(said: &Said<Colours>) -> Fill {
+pub(super) fn fill(said: &Said<Colours>) -> Fill {
     match said {
         Said::None => Fill::None,
         Said::Is(colours) => match colours.stops.as_slice() {
@@ -339,7 +347,7 @@ fn gradient(colours: &Colours) -> Gradient {
     }
 }
 
-fn outline(said: &Said<LineWords>) -> Outline {
+pub(super) fn outline(said: &Said<LineWords>) -> Outline {
     let Said::Is(line) = said else {
         return Outline {
             colour: Some(OutlineColour::Hidden),
@@ -358,7 +366,7 @@ fn outline(said: &Said<LineWords>) -> Outline {
 }
 
 /// The shadow as a call's argument, whose defaults it has.
-fn shadow(said: &Said<ShadowWords>) -> ShadowArg {
+pub(super) fn shadow(said: &Said<ShadowWords>) -> ShadowArg {
     let none = ShadowArg {
         color: Some("none".to_owned()),
         blur: None,

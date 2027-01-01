@@ -152,7 +152,7 @@ impl Piece {
         }
     }
 
-    fn named(name: &str) -> Option<Piece> {
+    pub fn named(name: &str) -> Option<Piece> {
         Piece::ALL.into_iter().find(|piece| piece.name() == name)
     }
 }
@@ -296,6 +296,18 @@ impl LookWords {
             self.take_out(*piece);
         }
         self
+    }
+
+    /// This look with what `other` says of `piece`, or nothing where that says nothing.
+    pub(crate) fn take_from(&mut self, other: &LookWords, piece: Piece) {
+        match piece {
+            Piece::Fill => self.fill.clone_from(&other.fill),
+            Piece::Line => self.line.clone_from(&other.line),
+            Piece::Corner => self.corner = other.corner,
+            Piece::Shadow => self.shadow.clone_from(&other.shadow),
+            Piece::Text => self.text.clone_from(&other.text),
+            Piece::Icon => self.icon.clone_from(&other.icon),
+        }
     }
 
     /// This look without `piece`.

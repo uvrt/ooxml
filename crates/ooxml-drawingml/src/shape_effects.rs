@@ -51,6 +51,8 @@ pub enum ShadowChange {
     Inherit,
     /// This one.
     Set(Shadow),
+    /// This one, as another shape states it (an `a:outerShdw` or `a:prstShdw`).
+    Stated(Element),
 }
 
 /// A shape's effects changed: each `None` leaves it as it is.
@@ -93,6 +95,10 @@ pub fn set_effects(
         None => {}
         Some(ShadowChange::Set(shadow)) => {
             let new = shadow_element(a, shadow);
+            replace_choice(own_list(properties, a, theme), &SHADOWS, Some(new), EFFECTS);
+        }
+        Some(ShadowChange::Stated(shadow)) => {
+            let new = Owned::open(shadow);
             replace_choice(own_list(properties, a, theme), &SHADOWS, Some(new), EFFECTS);
         }
         Some(ShadowChange::None) => {

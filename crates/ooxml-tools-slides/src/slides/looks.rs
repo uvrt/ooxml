@@ -1,7 +1,8 @@
 //! Owns: `ppt_set_theme`'s `looks`: each name and its words read ([`Given::read`]; an object, as other
 //! tools take a fill or a shadow, is refused with the words that say the same, [`words_of`]), made or
-//! changed among the looks the deck keeps ([`Given::write`]; a hex that is one theme colour's
-//! exactly becomes it), and the reply.
+//! changed among the looks the deck keeps, or taken away ([`Given::write`]; a hex that is one theme
+//! colour's exactly becomes it), the shapes that have one following it (`crate::looks::follow`), and
+//! the reply.
 //!
 //! Must not: read a look's words (`crate::looks::words`), or keep them (`ooxml_slides::looks`).
 
@@ -9,6 +10,7 @@ use super::edit_master::Again;
 use super::table_style::themed;
 use crate::args::SetThemeLook;
 use crate::edit::Working;
+use crate::looks::follow::{follow, Change, Reach};
 use crate::looks::words::{LookChange, LookWords, EXAMPLE};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::looks::{home, looks_in, with_looks, KeptLook};
@@ -22,10 +24,16 @@ pub(super) const KEY: &str = "looks";
 /// The most looks a deck keeps, and the most characters of a name.
 const MOST: usize = 24;
 const LONGEST: usize = 40;
+/// The word that takes a look away.
+const REMOVE: &str = "remove";
+/// The most addresses a warning names, and the most sheets `changed` does.
+const NAMED: usize = 5;
+const SHEETS: usize = 20;
 
 /// The call's `looks`, read.
 pub(super) struct Given<'a> {
-    looks: Vec<(&'a str, LookChange)>,
+    /// Each name, and what it says; `None` where it is taken away.
+    looks: Vec<(&'a str, Option<LookChange>)>,
 }
 
 impl<'a> Given<'a> {
@@ -38,7 +46,7 @@ impl<'a> Given<'a> {
         if given.iter().any(|look| matches!(look.look, NameOr::Given(_))) {
             return Err(object_refused(given, again));
         }
-        let mut looks: Vec<(&str, LookChange)> = Vec::new();
+        let mut looks: Vec<(&str, Option<LookChange>)> = Vec::new();
         for (at, look) in given.iter().enumerate() {
             let name = look.name.trim();
             let wrong = if name.is_empty() {
@@ -62,13 +70,17 @@ impl<'a> Given<'a> {
                 );
             }
             let NameOr::Name(words) = &look.look else { continue };
-            let change = LookChange::read(words).map_err(|error| error.at(format!("{KEY}[{at}].look")))?;
+            let change = match words.trim().eq_ignore_ascii_case(REMOVE) {
+                true => None,
+                false => Some(LookChange::read(words).map_err(|error| error.at(format!("{KEY}[{at}].look")))?),
+            };
             looks.push((name, change));
         }
         Ok(Given { looks })
     }
 
-    /// The looks made or changed in `working`; what the reply says of them.
+    /// The looks made, changed or taken away in `working`, and the shapes that have them with them; what
+    /// the reply says of it.
     ///
     /// # Errors
     /// More looks than a deck keeps; one that would say nothing; one there whose words are not read
@@ -80,6 +92,7 @@ impl<'a> Given<'a> {
         let tree = working.tree(&theme)?;
         let mut kept = looks_in(tree.root());
         let (mut said, mut made, mut changed) = (Map::new(), Vec::new(), Vec::new());
+        let (mut removed, mut absent, mut follows) = (Vec::new(), Vec::new(), Vec::new());
         let mut icons = false;
         for (at, (name, change)) in self.looks.iter().enumerate() {
             let there = kept.iter().position(|look| same(&look.name, name));
@@ -90,13 +103,30 @@ impl<'a> Given<'a> {
             let before = there.and_then(|at| kept.get(at)).map(|look| look.words.as_str());
             // (one a later version wrote, not read here, is said anew)
             let own = before.and_then(LookWords::kept).unwrap_or_default();
-            let mut look = own.changed(change);
+            let Some(change) = change else {
+                match there {
+                    Some(at) => removed.push(kept.remove(at).name),
+                    None => absent.push((*name).to_owned()),
+                }
+                follows.push(Change {
+                    name,
+                    was: own,
+                    is: None,
+                });
+                continue;
+            };
+            let mut look = own.clone().changed(change);
             themed(&deck, look.colours_mut())?;
             if look.is_empty() {
                 return Err(refused(format!("the look {} would say nothing", repr_str(name))));
             }
             icons |= look.icon.is_some();
             let words = look.to_string();
+            follows.push(Change {
+                name,
+                was: own,
+                is: Some(look),
+            });
             let name = match there.and_then(|at| kept.get_mut(at)) {
                 Some(look) => {
                     if look.words != words {
@@ -116,53 +146,97 @@ impl<'a> Given<'a> {
             };
             said.insert(name, Value::from(words));
         }
-        if kept.len() > MOST && !made.is_empty() {
-            let count = kept.len();
-            let message =
-                format!("a deck keeps at most {MOST} looks; with these it would have {count}: change one there");
-            let there = kept
-                .into_iter()
-                .map(|look| look.name)
-                .filter(|name| !made.contains(name));
-            let way_out = WayOut::names(there).unwrap_or_else(|| WayOut::one(Value::from("card")));
-            return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(KEY));
-        }
-        if !made.is_empty() || !changed.is_empty() {
+        few_enough(&kept, &made)?;
+        if !made.is_empty() || !changed.is_empty() || !removed.is_empty() {
             let root = with_looks(tree.root(), &kept);
             working.put(&theme, tree.with_root(Arc::new(root)));
         }
-        Ok(json!({"said": said, MADE: made, CHANGED: changed, ICONS: icons}))
+        let Reach {
+            shapes,
+            sheets,
+            kept: own,
+            freed,
+            unread,
+        } = follow(working, &follows)?;
+        Ok(
+            json!({"said": said, MADE: made, CHANGED: changed, REMOVED: removed, ABSENT: absent, ICONS: icons, SHAPES: shapes,
+            ON: sheets, OWN: own, FREED: freed, UNREAD: unread}),
+        )
     }
+}
+
+/// Refuses `kept`, more looks than a deck keeps, where some are `made` now.
+fn few_enough(kept: &[KeptLook], made: &[String]) -> Result<(), ToolError> {
+    let count = kept.len();
+    if count <= MOST || made.is_empty() {
+        return Ok(());
+    }
+    let message = format!("a deck keeps at most {MOST} looks; with these it would have {count}: change one there");
+    let there = kept.iter().map(|look| look.name.clone());
+    let way_out = WayOut::names(there.filter(|name| !made.contains(name)));
+    let way_out = way_out.unwrap_or_else(|| WayOut::one(Value::from("card")));
+    Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(KEY))
 }
 
 /// What the edit says for [`said`] alone.
 const MADE: &str = "made";
 const CHANGED: &str = "changed";
 const ICONS: &str = "icons";
+const REMOVED: &str = "removed";
+const ABSENT: &str = "absent";
+const SHAPES: &str = "shapes";
+const ON: &str = "on";
+const OWN: &str = "own";
+const FREED: &str = "freed";
+const UNREAD: &str = "unread";
 
 /// The looks in the reply `out`, each in its words, and what was done said in `done`'s lists and
 /// summary (beside what else the call did, where `beside`).
 pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
     let Some(looks) = out.get_mut(KEY) else { return };
     let given = looks.take();
-    let names = |key: &str| -> Vec<String> {
-        let names = given.get(key).and_then(Value::as_array).into_iter().flatten();
-        names.filter_map(Value::as_str).map(repr_str).collect()
+    let texts = |key: &str| -> Vec<&str> {
+        let texts = given.get(key).and_then(Value::as_array).into_iter().flatten();
+        texts.filter_map(Value::as_str).collect()
     };
-    let (made, changed) = (names(MADE), names(CHANGED));
+    let names = |key: &str| -> Vec<String> { texts(key).into_iter().map(repr_str).collect() };
+    let count = |key: &str| given.get(key).and_then(Value::as_u64).unwrap_or_default();
+    let (made, changed, removed) = (names(MADE), names(CHANGED), names(REMOVED));
+    let (sheets, shapes, freed) = (texts(ON), count(SHAPES), count(FREED));
     let icons = given.get(ICONS) == Some(&Value::Bool(true));
     *looks = given.get("said").cloned().unwrap_or_default();
     let mut what: Vec<String> = Vec::new();
-    for (names, verb) in [(&made, "made"), (&changed, "changed")] {
+    for (names, verb) in [(&made, "made"), (&changed, "changed"), (&removed, "removed")] {
         if !names.is_empty() {
             let looks = if names.len() == 1 { "the look" } else { "the looks" };
             what.push(format!("{verb} {looks} {}", names.join(", ")));
         }
     }
+    if shapes > 0 {
+        what.push(format!("{} followed on {}", counted(shapes, "shape"), places(&sheets)));
+    }
+    if freed > 0 {
+        what.push(format!("{} had it and kept the formatting", counted(freed, "shape")));
+    }
+    if !what.is_empty() {
+        done.changed.push(KEY.to_owned());
+    }
+    let absent = names(ABSENT);
+    if !absent.is_empty() {
+        what.push(format!("no look {} to remove", absent.join(", ")));
+    }
     if what.is_empty() {
         what.push("the looks were so already".to_owned());
-    } else {
-        done.changed.push(KEY.to_owned());
+    }
+    done.changed.extend(match sheets.len() {
+        0..=SHEETS => sheets.iter().map(|sheet| (*sheet).to_owned()).collect(),
+        // (the summary says how many)
+        _ => vec!["slides".to_owned()],
+    });
+    for sheet in &sheets {
+        if !done.checked.iter().any(|checked| checked == sheet) {
+            done.checked.push((*sheet).to_owned());
+        }
     }
     let what = what.join("; ");
     done.summary = if beside {
@@ -176,9 +250,50 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
         done.warnings
             .push("a look's icon is kept, but nothing uses it yet".to_owned());
     }
-    if !changed.is_empty() {
-        done.warnings
-            .push("shapes that have a look already keep what it gave them; new ones get it as it is now".to_owned());
+    let own = texts(OWN);
+    if !own.is_empty() {
+        let named = own.iter().take(NAMED).copied().collect::<Vec<_>>().join(", ");
+        let more = match own.len().saturating_sub(NAMED) {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        let count = u64::try_from(own.len()).unwrap_or_default();
+        let keep = if count == 1 { "keeps" } else { "keep" };
+        done.warnings.push(format!(
+            "{} {keep} formatting of their own where the look changed: {named}{more}",
+            counted(count, "shape")
+        ));
+    }
+    match count(UNREAD) {
+        0 => {}
+        unread => done.warnings.push(format!(
+            "{} left alone: a later version wrote what the look gave",
+            counted(unread, "shape")
+        )),
+    }
+}
+
+/// `count` of `noun`.
+fn counted(count: u64, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+}
+
+/// How many slides `sheets` are, and how many layouts and masters.
+fn places(sheets: &[&str]) -> String {
+    let slides = sheets.iter().filter(|sheet| sheet.starts_with("s:")).count();
+    let above = sheets.len() - slides;
+    let count = |n: usize| u64::try_from(n).unwrap_or_default();
+    let above_said = |n: usize| {
+        if n == 1 {
+            "1 layout or master".to_owned()
+        } else {
+            format!("{n} layouts or masters")
+        }
+    };
+    match (slides, above) {
+        (_, 0) => counted(count(slides), "slide"),
+        (0, _) => above_said(above),
+        _ => format!("{} and {}", counted(count(slides), "slide"), above_said(above)),
     }
 }
 
