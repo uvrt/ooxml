@@ -24,6 +24,7 @@ fn a_shape_has_one_look_which_its_copy_keeps() {
         gave: "fill bg1; corner 6".to_owned(),
         own: "line".to_owned(),
         corner: Some(8467),
+        round: true,
     };
     let with = with_worn(&plain, Some(&worn)).unwrap();
     assert_eq!(Worn::of(&with), Some(worn.clone()));
