@@ -4,7 +4,8 @@
 //! is left in it -- as PowerPoint leaves it when it deletes an animated or playing shape
 //! (`crates/ooxml-oracle/powerpoint/observations/media-fill.json`, `delete-video`: the video's
 //! media node and the emptied timing gone). PowerPoint opens a deck whose timing still targets
-//! a deleted shape only with a repair (`dangling-timing`: rejected).
+//! a deleted shape only with a repair (`dangling-timing`: rejected). And which shapes it brings in or takes
+//! away ([`staged`]).
 //!
 //! Must not: change a node that targets a shape still there, or read the shape tree.
 
@@ -33,6 +34,62 @@ const TIME_NODES: [&str; 13] = [
 const CONTAINERS: [&str; 3] = ["par", "seq", "excl"];
 /// A build list's entries, each naming its shape by `spid`.
 const BUILDS: [&str; 4] = ["bldP", "bldDgm", "bldOleChart", "bldGraphic"];
+
+/// The shapes of a slide that do not stand on it all along, by `cNvPr@id`: those an entrance effect brings
+/// in, and those an exit effect takes away; one whose effect is on a paragraph of its text counts too.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Staged {
+    entering: BTreeSet<String>,
+    leaving: BTreeSet<String>,
+}
+
+impl Staged {
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entering.is_empty() && self.leaving.is_empty()
+    }
+
+    /// Whether the shape `id` has an entrance effect.
+    #[must_use]
+    pub fn enters(&self, id: &str) -> bool {
+        self.entering.contains(id)
+    }
+
+    /// Whether the shape `id` has an exit effect.
+    #[must_use]
+    pub fn leaves(&self, id: &str) -> bool {
+        self.leaving.contains(id)
+    }
+}
+
+/// The shapes the slide `root` (`p:sld`) has entrance and exit effects of; none where its timing says
+/// nothing this reads.
+#[must_use]
+pub fn staged(root: &Element) -> Staged {
+    let mut out = Staged::default();
+    if let Some(timing) = child(root, "timing") {
+        effects(timing, None, &mut out);
+    }
+    out
+}
+
+/// The targets of the behaviours in `element` into `out`, where the time node they are in (`class`, its
+/// `presetClass`) is an entrance or an exit.
+fn effects(element: &Element, class: Option<&str>, out: &mut Staged) {
+    for own in element.child_elements() {
+        if local(own) == "cBhvr" {
+            let shape = child(own, "tgtEl").and_then(|t| attr(child(t, "spTgt")?, "spid"));
+            match (shape, class) {
+                (Some(shape), Some("entr")) => _ = out.entering.insert(shape.to_owned()),
+                (Some(shape), Some("exit")) => _ = out.leaving.insert(shape.to_owned()),
+                _ => {}
+            }
+        } else {
+            effects(own, attr(own, "presetClass").or(class), out);
+        }
+    }
+}
 
 /// What pruning made of an element.
 enum Pruned {
@@ -160,6 +217,16 @@ mod tests {
 
     fn written(e: &Element) -> String {
         String::from_utf8(e.write()).expect("utf-8")
+    }
+
+    #[test]
+    fn what_enters_and_what_leaves_is_known_by_shape() {
+        let leaves = effect("5").replace(r#""entr""#, r#""exit""#);
+        let grows = effect("6").replace(r#""entr""#, r#""emph""#);
+        let on = staged(&slide(&timing(&(effect("4") + &leaves + &grows), "")));
+        assert!(on.enters("4") && !on.leaves("4") && on.leaves("5") && !on.enters("5"));
+        assert!(!on.enters("6") && !on.leaves("6"));
+        assert!(staged(&slide("")).is_empty());
     }
 
     #[test]

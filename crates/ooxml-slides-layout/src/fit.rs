@@ -17,6 +17,7 @@
 use crate::fields::{evaluate, Clock, FieldContext};
 use crate::items::{ink, Rect};
 use crate::laid::KeptLayouts;
+use crate::opacity::PictureOpacity;
 use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::room::{per_line, text_room, Height, NoRoom, Room};
@@ -73,6 +74,8 @@ pub struct Fitting<'a> {
     /// Where the bodies it lays out are kept across the deck's versions (`None`: each laid
     /// out every time).
     pub kept: Option<KeptLayouts<'a>>,
+    /// Who reads the see-through parts of its pictures (`None`: nobody, each counts as opaque).
+    pub pictures: Option<&'a dyn PictureOpacity>,
 }
 
 /// The part each layer of a sheet's shapes is in.
@@ -154,6 +157,7 @@ impl<'a> Fitting<'a> {
             measure,
             office,
             kept: None,
+            pictures: None,
         }
     }
 
@@ -185,6 +189,7 @@ impl<'a> Fitting<'a> {
             measure,
             office,
             kept: None,
+            pictures: None,
         }
     }
 }

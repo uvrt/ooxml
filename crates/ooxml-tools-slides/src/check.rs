@@ -13,7 +13,7 @@
 //!
 //! Must not: change the deck.
 
-mod behind_picture;
+pub(crate) mod behind_picture;
 mod cell_icons;
 pub(crate) mod contrast;
 mod empty_paragraphs;
