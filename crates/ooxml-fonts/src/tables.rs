@@ -16,11 +16,12 @@
 
 use crate::bundle::{BundleError, FontBundle};
 use crate::catalogue::{Folder, Location};
-use crate::folders::{FileCuts, FolderTables};
+use crate::folders::{style_slot, FileCuts, FolderTables};
 use crate::measured::metrics_from_files;
 use crate::office::{self, OfficeFace};
 use crate::store::FontStore;
 use crate::substitutes::{family_key, peeled};
+use ooxml_base::Style;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -276,14 +277,16 @@ impl OfficeTables {
         crate::cap::cap_ratio(family, |f| self.known_metrics(f), |f| self.known_face(f))
     }
 
-    /// How far the face `family` is drawn with reaches above and below its baseline, in ems, as
-    /// Windows reads it: as the application's file of it says, else by its row ([`crate::reach`]).
+    /// How far the face `family` is drawn with in `style` reaches above and below its baseline, in
+    /// ems, as Windows reads it: as the application's file of that cut says, else by its row
+    /// ([`crate::reach`]).
     #[must_use]
-    pub fn reach(&self, family: &str) -> Option<(f64, f64)> {
-        if let Some(own) = self.supplied(family).filter(|cuts| cuts.own_upright) {
-            return Some(own.table.reaches());
+    pub fn reach(&self, family: &str, style: Style) -> Option<(f64, f64)> {
+        let own = |cuts: &&Arc<FileCuts>| cuts.own.get(style_slot(style.bold, style.italic)) == Some(&true);
+        if let Some(own) = self.supplied(family).filter(own) {
+            return Some(own.table.reaches(style));
         }
-        crate::reach::reach(family, |f| self.known_metrics(f), |f| self.known_face(f))
+        crate::reach::reach(family, style, |f| self.known_metrics(f), |f| self.known_face(f))
     }
 }
 

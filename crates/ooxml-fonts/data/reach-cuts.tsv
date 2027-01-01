@@ -1,0 +1,89 @@
+# Each bold, italic and bold italic cut of the families whose cuts do not all reach as far as their upright: table, cut, up, down, units per em.
+# From the fonts installed on the machine PowerPoint for Windows 2612 (16.0.20625) was measured on, 1 January 2027: the integers of each file's
+# OS/2 table, read there (win ascent and descent, or the typographic ones where it says USE_TYPO_METRICS). Decision text-reach-cuts-2027-01-01.
+# Written by hand from those numbers: tools/extract_font_metrics.py must not write it, as the Mac has other files and lacks some of these cuts.
+Agency FB	bold	1977	410	2048
+Angsana New	bold	3949	1724	4096
+Angsana New	bold_italic	4066	1725	4096
+Angsana New	italic	3854	1636	4096
+Arial Narrow	bold	1910	431	2048
+Arial Narrow	bold_italic	1916	434	2048
+Arial Narrow	italic	1873	431	2048
+Bell MT	bold	1649	542	2048
+Bell MT	italic	1646	545	2048
+Bembo	bold_italic	1768	477	2048
+Berlin Sans FB	bold	1844	440	2048
+Book Antiqua	bold	1891	543	2048
+Book Antiqua	bold_italic	1888	575	2048
+Book Antiqua	italic	1889	573	2048
+Bookman Old Style	bold	1927	473	2048
+Bookman Old Style	bold_italic	1929	473	2048
+Bookman Old Style	italic	1791	475	2048
+Browallia New	bold	1786	885	2048
+Browallia New	bold_italic	1787	802	2048
+Browallia New	italic	1770	778	2048
+BrowalliaUPC	bold	1786	885	2048
+BrowalliaUPC	bold_italic	1787	802	2048
+BrowalliaUPC	italic	1770	778	2048
+Californian FB	bold	1825	524	2048
+Californian FB	italic	1811	544	2048
+Calisto MT	bold	1884	465	2048
+Calisto MT	bold_italic	1894	512	2048
+Calisto MT	italic	1848	512	2048
+Century Gothic	bold	2032	451	2048
+Century Gothic	bold_italic	2060	451	2048
+Century Gothic	italic	1989	451	2048
+Century Schoolbook	bold	1978	441	2048
+Century Schoolbook	bold_italic	2018	443	2048
+Century Schoolbook	italic	1985	441	2048
+Cordia New	bold	3412	1708	4096
+Cordia New	bold_italic	3412	1634	4096
+Cordia New	italic	3678	1876	4096
+CordiaUPC	bold	3412	1708	4096
+CordiaUPC	bold_italic	3412	1634	4096
+CordiaUPC	italic	3678	1876	4096
+DilleniaUPC	bold	3633	1745	4096
+DilleniaUPC	bold_italic	3633	1745	4096
+DilleniaUPC	italic	3625	1720	4096
+Ebrima	bold	2056	498	2048
+EucrosiaUPC	bold	3478	1647	4096
+EucrosiaUPC	bold_italic	3478	1647	4096
+EucrosiaUPC	italic	3437	1577	4096
+FreesiaUPC	bold	3529	1704	4096
+FreesiaUPC	bold_italic	3528	1651	4096
+FreesiaUPC	italic	3432	1495	4096
+Goudy Old Style	bold	1820	487	2048
+Goudy Old Style	italic	1777	398	2048
+Grotesque	bold	1925	512	2048
+IrisUPC	bold	3478	1642	4096
+IrisUPC	bold_italic	3478	1642	4096
+IrisUPC	italic	3432	1749	4096
+JasmineUPC	bold	3285	1368	4096
+JasmineUPC	bold_italic	3285	1368	4096
+JasmineUPC	italic	3064	1266	4096
+KodchiangUPC	bold	2843	1081	4096
+KodchiangUPC	bold_italic	2843	1081	4096
+KodchiangUPC	italic	2863	1081	4096
+Levenim MT	bold	1934	847	2048
+LilyUPC	bold	3088	1262	4096
+LilyUPC	bold_italic	3088	1262	4096
+LilyUPC	italic	2859	1044	4096
+Lucida Bright	bold	1900	420	2048
+Lucida Bright	bold_italic	1900	420	2048
+Lucida Bright	italic	1900	432	2048
+Lucida Fax	bold	1900	420	2048
+Lucida Fax	bold_italic	1900	420	2048
+Lucida Fax	italic	1900	420	2048
+Lucida Sans	bold	1900	420	2048
+Lucida Sans	bold_italic	1900	420	2048
+Lucida Sans	italic	1900	432	2048
+Myanmar Text	bold	2210	1689	2048
+NanumGothic	bold	885	198	1000
+Neue Haas Grotesk Text Pro	bold	997	263	1000
+Neue Haas Grotesk Text Pro	bold_italic	987	263	1000
+Neue Haas Grotesk Text Pro	italic	977	245	1000
+Shonar Bangla	bold	1721	978	2048
+Simplified Arabic	bold	2416	989	2048
+Traditional Arabic	bold	2095	1044	2048
+Yu Gothic	bold	2024	612	2048
+游ゴシック	bold	2024	612	2048

@@ -1,6 +1,8 @@
 //! Where lines of many faces stand in PowerPoint for Windows (`powerpoint/observations/windows/
 //! faces.json`, decision text-reaches-2026-12-30): one line and several, anchored top, middle and
-//! bottom, spaced, two faces on a line, bold and italic, and in a table's cells.
+//! bottom, spaced, two faces on a line, bold and italic, and in a table's cells. And where the bold,
+//! italic and bold italic cuts with integers of their own do, alone and beside others
+//! (`cuts.json`, decision text-reach-cuts-2027-01-01).
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -22,15 +24,9 @@ const PT: f64 = 0.75;
 const EMU: f64 = 12_700.0;
 /// How far off a baseline may be: the PDF's own step.
 const NEAR: f64 = 0.165;
-/// The boxes, by slide and name, whose lines stand elsewhere: cuts with other integers than their
-/// upright's, the only ones we have, and a face we draw as Calibri and PowerPoint as Arial. One that
-/// no longer differs leaves the list.
-const MISSES: [(&str, &str); 4] = [
-    ("Cordia New", "bold 40"),
-    ("Cordia New", "italic 40"),
-    ("NanumGothic", "bold 40"),
-    ("Helvetica Neue", ""),
-];
+/// The boxes, by slide and name, whose lines stand elsewhere: PowerPoint stands Bembo's bold by the
+/// integers of its bold italic. One that no longer differs leaves the list.
+const MISSES: [(&str, &str); 1] = [("cuts", "Bembo bold")];
 
 /// The baselines of the lines with text of `columns`, points below the box's top.
 fn baselines(columns: &[Column]) -> Vec<f64> {
@@ -47,9 +43,26 @@ fn baselines(columns: &[Column]) -> Vec<f64> {
 
 #[test]
 fn lines_of_every_face_stand_where_powerpoint_for_windows_stands_them() {
-    let bytes = include_bytes!("../../powerpoint/observations/windows/faces.pptx");
-    let seen: Value = serde_json::from_str(include_str!("../../powerpoint/observations/windows/faces.json")).unwrap();
-    let deck = Deck::read(Package::open(Arc::from(&bytes[..]), &Limits::default()).unwrap()).unwrap();
+    let checked = compare(
+        include_bytes!("../../powerpoint/observations/windows/faces.pptx"),
+        include_str!("../../powerpoint/observations/windows/faces.json"),
+    );
+    assert!(checked > 1_500, "{checked}");
+}
+
+#[test]
+fn lines_of_every_cut_stand_where_powerpoint_for_windows_stands_them() {
+    let checked = compare(
+        include_bytes!("../../powerpoint/observations/windows/cuts.pptx"),
+        include_str!("../../powerpoint/observations/windows/cuts.json"),
+    );
+    assert!(checked > 400, "{checked}");
+}
+
+/// Holds our lines of the deck `bytes` to the baselines of `seen`; how many it compared.
+fn compare(bytes: &[u8], seen: &str) -> usize {
+    let seen: Value = serde_json::from_str(seen).unwrap();
+    let deck = Deck::read(Package::open(Arc::from(bytes), &Limits::default()).unwrap()).unwrap();
     let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let slides = seen["slides"].as_array().unwrap();
     assert_eq!(slides.len(), deck.slides().len());
@@ -84,15 +97,13 @@ fn lines_of_every_face_stand_where_powerpoint_for_windows_stands_them() {
             let apart = |(ours, theirs): (&f64, &Value)| (ours - theirs.as_f64().unwrap()).abs() > NEAR;
             let differs = ours.len() != theirs.len() || ours.iter().zip(theirs).any(apart);
             checked += ours.len();
-            let missed = |(slide, case): &(&str, &str)| face == *slide && (case.is_empty() || name == *case);
-            if MISSES.iter().any(missed) {
-                let same_place = MISSES.iter().any(|m| missed(m) && m.1.is_empty());
-                assert!(differs || same_place, "{face} {name}: as PowerPoint's now, take it out");
+            if MISSES.contains(&(face, name)) {
+                assert!(differs, "{face} {name}: as PowerPoint's now, take it out");
             } else if differs {
                 wrong.push(format!("{face}, {name}: {ours:.2?}, not {theirs:?}"));
             }
         }
     }
     assert!(wrong.is_empty(), "{} of {checked}\n{}", wrong.len(), wrong.join("\n"));
-    assert!(checked > 1_500, "{checked}");
+    checked
 }

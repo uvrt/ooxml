@@ -1067,7 +1067,12 @@ pub fn line_highlights(
     };
     let extent = |p: &RunProperties| {
         let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let (above, below) = split(faces(p), painter.rules.line_heights.share(), painter.measurer);
+        let (above, below) = split(
+            faces(p),
+            p.style(),
+            painter.rules.line_heights.share(),
+            painter.measurer,
+        );
         (size * above, size * below)
     };
     let mut out = Vec::new();

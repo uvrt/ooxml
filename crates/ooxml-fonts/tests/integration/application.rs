@@ -359,28 +359,45 @@ fn a_supplied_face_reaches_as_its_own_file_says() {
     let win = [(62, 0x40), (74, 1500), (76, 500)];
     let typo = [(62, 0xc0), (68, 1200), (70, -400), (72, 300), (74, 1500), (76, 500)];
     let cut = |family| made("OpenSans-Regular.ttf", (family, "Regular"), 400).file();
-    let bold = made("OpenSans-Bold.ttf", ("Arial", "Bold"), 700).file();
+    let bold = |family| made("OpenSans-Bold.ttf", (family, "Bold"), 700).file();
+    let upright = Style::REGULAR;
     let variable = std::fs::read(Path::new(REPO_BUNDLE).join("Raleway[wght].ttf")).unwrap();
     let (office, _) = supplied(
         "reach",
         &[
             ("a.ttf", reaching(cut("Harbour Sans"), &win)),
             ("b.ttf", reaching(cut("Consolas"), &typo)),
-            ("c.ttf", reaching(bold, &win)),
+            ("c.ttf", reaching(bold("Arial"), &win)),
             ("d.ttf", reaching(variable, &typo)),
+            ("e.ttf", reaching(bold("Harbour Sans"), &typo)),
+            ("f.ttf", reaching(cut("Helvetica Neue"), &win)),
         ],
     );
     let ems = |up: f64, down: f64, em: f64| Some((up / em, down / em));
-    assert_eq!(office.reach("Harbour Sans"), ems(1500.0, 500.0, 2048.0));
-    assert_eq!(office.reach("Consolas"), ems(1500.0, 400.0, 2048.0), "not its row's");
+    assert_eq!(office.reach("Harbour Sans", upright), ems(1500.0, 500.0, 2048.0));
+    assert_eq!(
+        office.reach("Consolas", upright),
+        ems(1500.0, 400.0, 2048.0),
+        "not its row's"
+    );
+    // each cut by its own file, a bold italic of a family without one by the bold's
+    for style in [Style::BOLD, Style::BOLD_ITALIC] {
+        assert_eq!(office.reach("Harbour Sans", style), ems(1500.0, 400.0, 2048.0));
+    }
+    assert_eq!(office.reach("Harbour Sans", Style::ITALIC), ems(1500.0, 500.0, 2048.0));
     // the bold alone is theirs: the upright stands as Arial's
-    assert_eq!(office.reach("Arial"), ems(1854.0, 434.0, 2048.0));
+    assert_eq!(office.reach("Arial", Style::BOLD), ems(1500.0, 500.0, 2048.0));
+    assert_eq!(office.reach("Arial", upright), ems(1854.0, 434.0, 2048.0));
     // variable, with a line gap: its hhea metrics
-    assert_eq!(office.reach("Raleway"), ems(940.0, 234.0, 1000.0));
+    assert_eq!(office.reach("Raleway", upright), ems(940.0, 234.0, 1000.0));
+    // theirs, not the Arial that stands in for it
+    let own = face(&office, "Helvetica Neue");
+    assert!(own.supplied && own.stand_in().is_none());
+    assert_eq!(office.reach("Helvetica Neue", upright), ems(1500.0, 500.0, 2048.0));
     // without the application's files
     let plain = repo_office();
-    assert_eq!(plain.reach("Harbour Sans"), None);
-    assert_eq!(plain.reach("Consolas"), ems(1884.0, 514.0, 2048.0));
+    assert_eq!(plain.reach("Harbour Sans", upright), None);
+    assert_eq!(plain.reach("Consolas", upright), ems(1884.0, 514.0, 2048.0));
 }
 
 fn boxes<'a>(family: &'a str, typographic: Option<(&'a str, &'a str)>, advance: i16) -> BoxFace<'a> {

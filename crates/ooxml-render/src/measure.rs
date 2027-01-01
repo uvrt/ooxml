@@ -527,11 +527,11 @@ impl DrawingMeasure for TableMeasurer {
         Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
     }
 
-    fn reach(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
-        let known = faces.latin.and_then(|family| self.office.reach(family));
+    fn reach(&self, faces: Faces<'_>, style: Style) -> Option<(f64, f64)> {
+        let known = faces.latin.and_then(|family| self.office.reach(family, style));
         known.or_else(|| {
             let answer = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian))?;
-            Some(answer.table()?.reaches())
+            Some(answer.table()?.reaches(style))
         })
     }
 
