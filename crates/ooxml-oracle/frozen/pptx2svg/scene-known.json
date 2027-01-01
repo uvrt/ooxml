@@ -264,5 +264,12 @@
   "case": "sweep-04-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/sweep-04-powerpoint.svg",
   "cause": "the three picture bullets stand by how far Arial reaches, 0.26 pt lower than by Arimo's numbers"
+ },
+ {
+  "decision": "text-kerning-windows-2027-01-01",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/windows/kerning.json",
+  "case": "handmade-text-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
+  "cause": "the highlight behind 'right-aligned highlight' begins 0.41 px further left: Calibri's hyphen shares its glyph with U+2010 and does not kern after the t, as in PowerPoint for Windows; 0.3.10 kerned it"
  }
 ]
