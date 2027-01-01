@@ -226,17 +226,34 @@ def _open(path: Path, weight: int | None, index: int = 0):
     )
 
 
-def collection_index(path: Path, family: str) -> int:
-    """Which face inside a ``.ttc`` carries ``family``; 0 for a plain font file."""
-    if path.suffix.lower() != ".ttc":
+def _collection_index(path: Path, wanted: str, is_it) -> int:
+    """Which font of the collection ``path`` ``is_it``; 0 for a file of one font. An error where
+    none is: another cut's numbers would stand under ``wanted``'s name and look like its own."""
+    if path.suffix.lower() not in (".ttc", ".otc"):
         return 0
     from fontTools.ttLib import TTCollection
 
     for index, font in enumerate(TTCollection(os.fspath(path), lazy=True).fonts):
-        for record in font["name"].names:
-            if record.nameID == 1 and record.toUnicode() == family:
-                return index
-    return 0
+        if is_it(font["name"]):
+            return index
+    raise SystemExit(f"{path}: no font of this collection is {wanted}")
+
+
+def profile_index(entry: dict) -> int:
+    """The collection index of a local profile's face (``font_profile.scan_licensed_fonts``), by
+    its PostScript name: the family's name is every cut's."""
+    wanted = entry["postscript"]
+    return _collection_index(Path(entry["path"]), wanted, lambda names: any(
+        record.nameID == 6 and record.toUnicode().strip() == wanted for record in names.names))
+
+
+def observed_index(path: Path, row: dict) -> int:
+    """The collection index of an observed file's face (:func:`observed_files`), by the GDI family
+    *and* style the observation recorded: PT Serif's four cuts are one file's four fonts, all of
+    that family, and Papyrus's first is its Condensed."""
+    wanted = (row["gdi_family"], row["gdi_style"])
+    return _collection_index(path, " ".join(wanted), lambda names: tuple(
+        " ".join((names.getDebugName(i) or "").split()) for i in (1, 2)) == wanted)
 
 
 def _widths(font) -> tuple[int, dict[str, int], int]:
@@ -276,14 +293,14 @@ def _default_width(widths: dict[str, int], units_per_em: int) -> int:
 
 
 def read_face(
-    regular: Path, bold: Path, bold_weight: int | None, index: int = 0
+    regular: Path, bold: Path, bold_weight: int | None, index: int = 0, bold_index: int = 0
 ) -> dict:
     """Everything one entry of the table needs, from the regular and bold files."""
     font = _open(regular, None, index)
     units_per_em, widths, cjk_width = _widths(font)
     hhea = font["hhea"]
 
-    bold_font = _open(bold, bold_weight, index)
+    bold_font = _open(bold, bold_weight, bold_index)
     bold_upm, bold_widths, bold_cjk = _widths(bold_font)
     if bold_upm != units_per_em:  # pragma: no cover - would mean a mismatched pair
         raise SystemExit(f"{regular.name} and {bold.name} disagree on unitsPerEm")
@@ -543,12 +560,12 @@ def verify_kern(key: str, pairs: dict[tuple[str, str], int], classified) -> None
                         )
 
 
-def read_kern(regular: Path, bold: Path, bold_weight: int | None, index: int = 0) -> dict:
+def read_kern(regular: Path, bold: Path, bold_weight: int | None, index: int = 0, bold_index: int = 0) -> dict:
     """One face's upright and bold kern tables, or ``{}`` for a face that does not kern."""
     characters = SAMPLE + CJK_SAMPLE
     upright = _open(regular, None, index)
     pairs = effective_kern(upright, characters) or legacy_kern(upright, characters)
-    bold_font = _open(bold, bold_weight, index)
+    bold_font = _open(bold, bold_weight, bold_index)
     bold_pairs = effective_kern(bold_font, characters) or legacy_kern(bold_font, characters)
     if not pairs and not bold_pairs:
         return {}
@@ -628,11 +645,11 @@ def office_kern_face(key: str):
     styles = profile.get("faces", {}).get(family)
     if not styles or "regular" not in styles:
         return None
-    regular = Path(styles["regular"]["path"])
-    bold = Path(styles.get("bold", styles["regular"])["path"])
+    upright, heavy = styles["regular"], styles.get("bold", styles["regular"])
+    regular, bold = Path(upright["path"]), Path(heavy["path"])
     if not regular.exists() or not bold.exists():
         return None
-    return regular, bold, collection_index(regular, family), collection_index(bold, family)
+    return regular, bold, profile_index(upright), profile_index(heavy)
 
 
 def read_legacy(regular: Path, bold: Path, index: int = 0, bold_index: int = 0) -> dict:
@@ -910,7 +927,7 @@ def _script_sources() -> dict[str, dict[str, tuple[Path, int, str]]]:
     """Family -> style (``regular``, ``bold``) -> (file, collection index, version), for the
     faces PowerPoint has (:func:`observed_files`): its DFonts first, then the cloud fonts, then
     the system's."""
-    from fontTools.ttLib import TTCollection, TTFont
+    from fontTools.ttLib import TTFont
 
     out: dict[str, dict[str, tuple[Path, int, str]]] = {}
     missing = missing_observed()
@@ -919,13 +936,9 @@ def _script_sources() -> dict[str, dict[str, tuple[Path, int, str]]]:
         if (style is None or not path.exists() or style in out.get(row["family"], {})
                 or row["family"] in missing):
             continue
-        index = 0
-        if path.suffix.lower() in (".ttc", ".otc"):
-            fonts = TTCollection(path, lazy=True).fonts
-            index = next((i for i, f in enumerate(fonts) if f["name"].getBestFamilyName() == row["family"]), 0)
-        else:
+        if path.suffix.lower() not in (".ttc", ".otc"):
             TTFont(path, lazy=True)  # readable
-        out.setdefault(row["family"], {})[style] = (path, index, str(row["version"]).split(";")[0].strip())
+        out.setdefault(row["family"], {})[style] = (path, observed_index(path, row), str(row["version"]).split(";")[0].strip())
     return out
 
 
@@ -1214,23 +1227,17 @@ def _gdi_files() -> dict[str, dict[str, tuple[Path, int]]]:
     then the system's. A family's own Regular and Bold, and a weight's or width's own cut, by
     the names a deck writes; the local profile would pick a family's upright by weight alone,
     which a family with a Condensed or Extra Bold cut of weight class 400 to 800 confuses."""
-    from fontTools.ttLib import TTCollection
-
     out: dict[str, dict[str, tuple[Path, int]]] = {}
     for _, path, row in sorted(observed_files(), key=lambda r: (r[0], str(r[1]))):
         name = row["gdi_family"]
         style = GDI_STYLES.get(row["gdi_style"].lower())
         if style is None or style in out.get(name, {}) or not path.exists():
             continue
-        index = 0
-        if path.suffix.lower() in (".ttc", ".otc"):
-            fonts = TTCollection(path, lazy=True).fonts
-            index = next((i for i, f in enumerate(fonts) if f["name"].getDebugName(1) == name), 0)
-        out.setdefault(name, {})[style] = (path, index)
+        out.setdefault(name, {})[style] = (path, observed_index(path, row))
     return out
 
 
-def office_face_files() -> dict[str, tuple[Path, Path, int | None, int]]:
+def office_face_files() -> dict[str, tuple[Path, Path, int | None, int, int]]:
     """Each :data:`OFFICE_FACES` face's regular and bold files, as :func:`measured_only_faces`
     gives them: by its GDI family's Regular and Bold where the observations have them, else
     from the local profile; a face with no bold cut at all measures its bold from its upright.
@@ -1245,10 +1252,8 @@ def office_face_files() -> dict[str, tuple[Path, Path, int | None, int]]:
             regular = styles["regular"]
             # no cut styled Bold: the profile's bold-flagged cut where it has one (Lucida
             # Bright's Demibold), else the upright
-            bold = styles.get("bold") or ((out[key][1], regular[1]) if key in out else regular)
-            if regular[1] != bold[1] and bold[0] == regular[0]:
-                continue  # a collection whose cuts differ by index: the profile's pick stands
-            out[key] = (regular[0], bold[0], None, regular[1])
+            bold = styles.get("bold") or ((out[key][1], out[key][4]) if key in out else regular)
+            out[key] = (regular[0], bold[0], None, regular[1], bold[1])
     return out
 
 
@@ -1267,7 +1272,7 @@ def source_faces_names() -> tuple[str, ...]:
 OFFICE_FACES = _office_faces()
 
 
-def measured_only_faces(families=MEASURED_ONLY) -> dict[str, tuple[Path, Path, int | None, int]]:
+def measured_only_faces(families=MEASURED_ONLY) -> dict[str, tuple[Path, Path, int | None, int, int]]:
     """Resolve ``families`` (:data:`MEASURED_ONLY`) against the local profile, skipping what is
     absent."""
     from font_profile import load_profile
@@ -1276,19 +1281,18 @@ def measured_only_faces(families=MEASURED_ONLY) -> dict[str, tuple[Path, Path, i
     if profile is None:
         return {}
     faces = profile.get("faces", {})
-    resolved: dict[str, tuple[Path, Path, int | None, int]] = {}
+    resolved: dict[str, tuple[Path, Path, int | None, int, int]] = {}
     for family in families:
         styles = faces.get(family)
         if not styles or "regular" not in styles:
             continue
-        regular = Path(styles["regular"]["path"])
         # A face with no bold cut measures its bold from the upright, which the generated
         # table then reports as a 1.0 ratio.  That is a real property of the font, not a
         # gap: it is what a rasteriser will draw too.
-        bold = Path(styles.get("bold", styles["regular"])["path"])
-        # The profile keys a collection's families to one shared path, so the face has to
-        # be picked out by name here rather than trusted to be first.
-        resolved[family] = (regular, bold, None, collection_index(regular, family))
+        upright, heavy = styles["regular"], styles.get("bold", styles["regular"])
+        # The profile keys a collection's faces to one shared path, so each has to be picked
+        # out by name here rather than trusted to be first.
+        resolved[family] = (Path(upright["path"]), Path(heavy["path"]), None, profile_index(upright), profile_index(heavy))
     return resolved
 
 
@@ -1492,7 +1496,7 @@ def office_line_gaps() -> dict[str, int]:
         path = Path(styles["regular"]["path"])
         if not path.exists():
             continue
-        gaps[key] = _open(path, None, collection_index(path, office))["hhea"].lineGap
+        gaps[key] = _open(path, None, profile_index(styles["regular"]))["hhea"].lineGap
     return gaps
 
 
@@ -1812,7 +1816,7 @@ def _profile_italics(family: str) -> dict | None:
             path = Path(styles[style]["path"])
             if not path.exists():
                 return None
-            out[cut] = (path, collection_index(path, family))
+            out[cut] = (path, profile_index(styles[style]))
     return out
 
 
