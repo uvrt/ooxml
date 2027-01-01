@@ -13,6 +13,7 @@
 use crate::call::DeckCall;
 use crate::read::default_text::default_text;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
+use crate::read::table_looks::insert_own;
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
 use ooxml_drawingml::source::Fill;
@@ -55,7 +56,10 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
         defaults.push(default_text(call, &master.part)?);
     }
     let first = defaults.first().cloned().flatten();
-    data.insert("theme".into(), theme(deck, first.clone())?);
+    data.insert(
+        "theme".into(),
+        theme(deck, masters.first().map(|m| m.part.as_str()), first.clone())?,
+    );
     let master_items = masters
         .iter()
         .zip(&master_sheets)
@@ -334,8 +338,8 @@ fn background_gradient(root: &ooxml_xml::Element) -> Option<Value> {
     }
 }
 
-/// `describe`'s `theme`, its `default_text` ([`default_text`]) where it has one.
-fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError> {
+/// `describe`'s `theme`, of a deck whose first master is `master`; its `default_text` ([`default_text`]) where it has one.
+fn theme(deck: &Deck, master: Option<&str>, default_text: Option<Value>) -> Result<Value, SlidesError> {
     let design = deck.design()?;
     let colours = design
         .colours
@@ -360,7 +364,7 @@ fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError>
         "default".into(),
         design.default_table_style.map_or(Value::Null, Value::from),
     );
-    styles.insert("own".into(), Value::from(design.own_table_styles));
+    insert_own(deck, design.own_table_styles, &mut styles)?;
     styles.insert("builtin".into(), Value::from(BUILTIN_NAMES));
     let mut out = Map::new();
     out.insert("colors".into(), Value::Object(colours));
@@ -368,7 +372,7 @@ fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError>
     out.insert("roles".into(), Value::Object(roles));
     out.insert("tints".into(), Value::Object(tints));
     out.insert("table_styles".into(), Value::Object(styles));
-    let looks = ooxml_slides::looks::kept(deck)?;
+    let looks = ooxml_slides::looks::kept_under(deck, master)?;
     if !looks.is_empty() {
         let said = looks.into_iter().map(|look| (look.name, Value::from(look.words)));
         out.insert("looks".into(), Value::Object(said.collect()));

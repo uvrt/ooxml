@@ -120,8 +120,7 @@ fn an_object_is_refused_with_the_words_that_say_the_same() {
         "plain": "line none"});
     let reply = set(&s, &doc, looks);
     refused(&reply, "a look is said in words, not as an object; a look has no glow");
-    let again = reply["error"]["try_call"].clone();
-    let retry = find(&again, "looks").unwrap_or_else(|| panic!("{reply}")).clone();
+    let retry = reply["error"]["try_call"]["arguments"]["looks"].clone();
     assert_eq!(
         retry,
         json!([
@@ -132,20 +131,10 @@ fn an_object_is_refused_with_the_words_that_say_the_same() {
             {"name": "plain", "look": "line none"},
         ])
     );
-    done(set(&s, &doc, retry));
+    let warnings = done(set(&s, &doc, retry))["warnings"].to_string();
+    assert!(warnings.contains("nothing uses it yet"), "{warnings}");
     let reply = set(&s, &doc, json!([{"name": "x", "look": {"fill": "mauve"}}]));
     refused(&reply, "'mauve' is neither a hex colour nor a theme colour");
-}
-
-/// The member `name` of `value`, or of what it holds.
-fn find<'v>(value: &'v Value, name: &str) -> Option<&'v Value> {
-    match value {
-        Value::Object(map) => map
-            .get(name)
-            .or_else(|| map.values().find_map(|inner| find(inner, name))),
-        Value::Array(items) => items.iter().find_map(|inner| find(inner, name)),
-        _ => None,
-    }
 }
 
 #[test]

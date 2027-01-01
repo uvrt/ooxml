@@ -421,6 +421,9 @@ calls need not repeat them:
 - **What a table shows.** A new table has a header row and banded rows, as in PowerPoint. The look of a total row, a first or
   last column or banded columns shows on a table that asks for it: the reply's `to_show` is the call, for each such table
   (`ppt_edit_table`, `set_flags`).
+- **`describe` lists them** in `theme.table_styles.own`, the default first: `{"style": "House table", "look": "whole: inside_h #C9D6CD 0.75 |
+  header: fill accent2; text bg1 bold"}`. A style without a name, or with a name another has too, comes with its `id`. At most 8 are
+  listed; `more` says how many there are beside them.
 - **The reply** says how many `tables` follow, and how many of their cells have a fill or border of their own, which
   stays over the style.
 
@@ -434,10 +437,11 @@ calls need not repeat them:
   {"name": "banner", "look": "fill accent1 > accent2 90; line none; text bg1 24 bold"}]}
 ```
 
-- **The pieces** are `fill`, `line`, `corner` (points), `shadow`, `text` and `icon`, each with its colour first. `>` between
-  colours is a gradient, with its angle last. A theme colour follows the theme.
+- **The pieces** are `fill`, `line`, `corner` (points), `shadow` and `text`, each with its colour first. `>` between
+  colours is a gradient, with its angle after them (a line's width after that). A theme colour follows the theme.
 - **The same name again changes it**: what the call says changes, the rest stays. `none` says a piece is not there (`line none`);
-  `inherit` takes it out of the look.
+  `inherit` takes it out of the look: what lies under it, the template's default, shows. Shapes that have the look keep what it
+  gave them; new ones get it as it is now, as the reply says.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 

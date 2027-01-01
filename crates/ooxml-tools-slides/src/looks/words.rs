@@ -8,10 +8,11 @@
 //!
 //! - A colour is what every tool takes; several with `>` between them are a gradient, spread
 //!   evenly but for those followed by where they stand (`75%`), its angle after them, or `circle`,
-//!   `rect` or `shape` for one from the middle outwards. A theme colour stays one: its hex is
+//!   `rect` or `shape` (a line's width after that) for one from the middle outwards. A theme colour stays one: its hex is
 //!   never written for it.
 //! - `none` for a piece: not there, whatever lies under it. `inherit`: the look says nothing of it.
 //! - A change says only what it changes ([`LookWords::changed`]): `text 28` keeps the colour.
+//! - What a file's look is described in (`ooxml_drawingml::look_words`) reads here as the same.
 //! - Six digits alone are a colour, a shorter number is a size.
 //!
 //! Must not: keep a look, or give one to a shape.
@@ -19,6 +20,7 @@
 use crate::text::spec::deck_colour;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_colour::spec::ColourSpec;
+use ooxml_drawingml::look_words::{joined, PERCENT};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::Value;
 use std::fmt::Write;
@@ -40,8 +42,12 @@ const DASHES: [&str; 11] = [
     "sysDashDot",
     "sysDashDotDot",
 ];
+/// What a file's fill or line may be, said so where one is described, and no look's.
+const NOT_IN_A_LOOK: [&str; 4] = ["picture", "pattern", "group", "theme"];
 /// What text takes, for a refusal.
 const TEXT_TAKES: &str = "a colour, a size, bold, italic, not bold and not italic";
+/// The angle of a gradient that says none: from the top down.
+pub(crate) const ANGLE: f64 = 90.0;
 /// The kinds of gradient that go from the middle outwards.
 const RINGS: [&str; 3] = ["circle", "rect", "shape"];
 
@@ -173,6 +179,7 @@ impl LookChange {
             let (name, rest) = said.split_once([' ', ':']).unwrap_or((said, ""));
             let rest = rest.trim_start_matches([' ', ':']).trim();
             let Some(piece) = Piece::named(&name.to_lowercase()) else {
+                not_in_a_look(name)?;
                 let names = Piece::ALL.map(Piece::name);
                 return Err(refused(format!(
                     "a look says {}, with ; between them, not {}",
@@ -193,6 +200,9 @@ impl LookChange {
     }
 
     fn piece(&mut self, piece: Piece, rest: &str) -> Result<(), ToolError> {
+        if matches!(piece, Piece::Fill | Piece::Line) {
+            not_in_a_look(rest.split_whitespace().next().unwrap_or_default())?;
+        }
         let says = &mut self.says;
         let none = match rest.to_lowercase().as_str() {
             "" => return Err(refused(format!("{} says nothing", piece.name()))),
@@ -330,6 +340,11 @@ impl LookWords {
                 Said::Is(line) => {
                     if let Some(colours) = &line.colour {
                         put_colours(&mut out, colours);
+                        // (a gradient's width is read after its angle)
+                        let turned = colours.angle.is_some() || colours.rings.is_some();
+                        if colours.stops.len() > 1 && line.width.is_some() && !turned {
+                            put(&mut out, "", Some(ANGLE));
+                        }
                     }
                     put(&mut out, "", line.width);
                     if let Some(dash) = line.dash {
@@ -371,7 +386,7 @@ impl LookWords {
 impl std::fmt::Display for LookWords {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let said: Vec<String> = Piece::ALL.into_iter().filter_map(|piece| self.said(piece)).collect();
-        f.write_str(&said.join("; "))
+        f.write_str(&joined(&said))
     }
 }
 
@@ -411,9 +426,9 @@ pub(crate) fn colour_words(colour: &ColourSpec) -> String {
     for (name, value) in colour.modifiers() {
         #[allow(clippy::cast_precision_loss, reason = "a modifier is far below 2^52")]
         let _ = match value {
+            Some(value) if PERCENT.contains(name) => write!(out, " {name}={}%", *value as f64 / 1000.0),
             // (an angle, in 60,000ths of a degree)
-            Some(value) if name.starts_with("hue") => write!(out, " {name}={value}"),
-            Some(value) => write!(out, " {name}={}%", *value as f64 / 1000.0),
+            Some(value) => write!(out, " {name}={value}"),
             None => write!(out, " {name}"),
         };
     }
@@ -525,6 +540,17 @@ fn colours<'w>(piece: Piece, said: &'w str, own: &[&str]) -> Result<(Option<Colo
     Ok((Some(colours), words))
 }
 
+/// The gradient from the middle outwards that `word` names; `radial`, as a file's is said whose rings
+/// are not told apart, a circle's.
+fn rings(word: &str) -> Option<&'static str> {
+    let word = if word.eq_ignore_ascii_case("radial") {
+        "circle"
+    } else {
+        word
+    };
+    RINGS.into_iter().find(|known| word.eq_ignore_ascii_case(known))
+}
+
 fn fill(said: &str) -> Result<Colours, ToolError> {
     let takes = "a colour, or colours with > between them, then an angle, circle, rect or shape";
     let (found, mut words) = colours(Piece::Fill, said, &[])?;
@@ -533,17 +559,10 @@ fn fill(said: &str) -> Result<Colours, ToolError> {
     };
     let gradient = fill.stops.len() > 1;
     while let Some(word) = words.left.peek().copied() {
-        // (`radial`, as a file's gradient is said, whose rings are not told apart)
-        let ring = if word.eq_ignore_ascii_case("radial") {
-            "circle"
-        } else {
-            word
-        };
-        let rings = RINGS.iter().find(|known| ring.eq_ignore_ascii_case(known));
         if !gradient || fill.angle.is_some() || fill.rings.is_some() {
             return Err(words.unknown(word, takes));
         }
-        if let Some(rings) = rings {
+        if let Some(rings) = rings(word) {
             fill.rings = Some(rings);
             words.left.next();
         } else if number(word).is_some() {
@@ -556,7 +575,24 @@ fn fill(said: &str) -> Result<Colours, ToolError> {
 }
 
 fn line(said: &str) -> Result<LineWords, ToolError> {
-    let (colour, mut words) = colours(Piece::Line, said, &DASHES)?;
+    let (mut colour, mut words) = colours(Piece::Line, said, &DASHES)?;
+    if let Some(gradient) = colour.as_mut().filter(|colours| colours.stops.len() > 1) {
+        gradient.rings = words.left.peek().and_then(|word| rings(word));
+        if gradient.rings.is_some() {
+            words.left.next();
+        } else {
+            // (one number could be either: never guessed)
+            match words.left.clone().take(2).filter(|word| number(word).is_some()).count() {
+                0 => {}
+                2 => gradient.angle = Some(words.number("the angle", 360.0)?),
+                _ => {
+                    return Err(refused(
+                        "line: colours with > between them take an angle, then the width: 90 0.75".to_owned(),
+                    ))
+                }
+            }
+        }
+    }
     let mut line = LineWords {
         colour,
         ..LineWords::default()
@@ -658,6 +694,17 @@ fn icon(said: &str) -> Result<IconWords, ToolError> {
         None if icon == IconWords::default() => Err(words.unknown(said, "a colour and a size in points")),
         None => Ok(icon),
     }
+}
+
+/// Refuses `word` where it is one of [`NOT_IN_A_LOOK`].
+fn not_in_a_look(word: &str) -> Result<(), ToolError> {
+    if !NOT_IN_A_LOOK.iter().any(|name| name.eq_ignore_ascii_case(word)) {
+        return Ok(());
+    }
+    let names = NOT_IN_A_LOOK.join(", ");
+    Err(refused(format!(
+        "a look has none of {names}: its fill and line are a colour, or colours with > between them"
+    )))
 }
 
 fn refused(message: String) -> ToolError {

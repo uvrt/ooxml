@@ -80,6 +80,7 @@ impl<'a> Given<'a> {
         let tree = working.tree(&theme)?;
         let mut kept = looks_in(tree.root());
         let (mut said, mut made, mut changed) = (Map::new(), Vec::new(), Vec::new());
+        let mut icons = false;
         for (at, (name, change)) in self.looks.iter().enumerate() {
             let there = kept.iter().position(|look| same(&look.name, name));
             let refused = |message: String| {
@@ -94,6 +95,7 @@ impl<'a> Given<'a> {
             if look.is_empty() {
                 return Err(refused(format!("the look {} would say nothing", repr_str(name))));
             }
+            icons |= look.icon.is_some();
             let words = look.to_string();
             let name = match there.and_then(|at| kept.get_mut(at)) {
                 Some(look) => {
@@ -129,13 +131,14 @@ impl<'a> Given<'a> {
             let root = with_looks(tree.root(), &kept);
             working.put(&theme, tree.with_root(Arc::new(root)));
         }
-        Ok(json!({"said": said, MADE: made, CHANGED: changed}))
+        Ok(json!({"said": said, MADE: made, CHANGED: changed, ICONS: icons}))
     }
 }
 
 /// What the edit says for [`said`] alone.
 const MADE: &str = "made";
 const CHANGED: &str = "changed";
+const ICONS: &str = "icons";
 
 /// The looks in the reply `out`, each in its words, and what was done said in `done`'s lists and
 /// summary (beside what else the call did, where `beside`).
@@ -147,6 +150,7 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
         names.filter_map(Value::as_str).map(repr_str).collect()
     };
     let (made, changed) = (names(MADE), names(CHANGED));
+    let icons = given.get(ICONS) == Some(&Value::Bool(true));
     *looks = given.get("said").cloned().unwrap_or_default();
     let mut what: Vec<String> = Vec::new();
     for (names, verb) in [(&made, "made"), (&changed, "changed")] {
@@ -168,6 +172,10 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
         let first = letters.next().map(char::to_uppercase);
         first.into_iter().flatten().chain(letters).collect()
     };
+    if icons {
+        done.warnings
+            .push("a look's icon is kept, but nothing uses it yet".to_owned());
+    }
     if !changed.is_empty() {
         done.warnings
             .push("shapes that have a look already keep what it gave them; new ones get it as it is now".to_owned());

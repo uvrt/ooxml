@@ -592,7 +592,7 @@ reason = "ppt_add_shape takes path, SVG path data in slide points, written as a 
 
 [[decision]]
 id = "shape-looks-2026-12-31"
-reason = "ppt_set_theme takes looks: named looks for shapes (card, banner), each one line of words for a fill, a line, a corner in points, a shadow, a text and an icon. A name given again changes the pieces it says and keeps the rest; none says a piece is not there, inherit takes it out of the look. They are kept in the extension list of the first master's theme, which PowerPoint keeps when it saves and takes along with a slide pasted with its source formatting (measured on PowerPoint for Windows, build 20625); PowerPoint shows them nowhere. A look given as an object of pieces is refused with the words that say the same. describe lists them in theme.looks. A theme colour stays one. A changed look does not reach the shapes that have it yet, which the reply says. The refusal of a call that gives nothing names looks. 0.1 had none of it; round 89, lane looks, main's ruling"
+reason = "ppt_set_theme takes looks: named looks for shapes (card, banner), each one line of words for a fill, a line, a corner in points, a shadow, a text and an icon. A name given again changes the pieces it says and keeps the rest; none says a piece is not there, inherit takes it out of the look. They are kept in the extension list of the first master's theme, which PowerPoint keeps when it saves and takes along with a slide pasted with its source formatting (measured on PowerPoint for Windows, build 20625); PowerPoint shows them nowhere. A look given as an object of pieces is refused with the words that say the same. describe lists them in theme.looks. A theme colour stays one. A changed look does not reach the shapes that have it yet, and nothing uses a look's icon yet: the reply says both. The refusal of a call that gives nothing names looks. 0.1 had none of it; round 89, lane looks, main's ruling"
 
 [[decision]]
 id = "short-batch-replies-2026-12-29"
@@ -757,6 +757,10 @@ reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one 
 [[decision]]
 id = "table-style-made-2026-12-31"
 reason = "ppt_set_theme takes table_style: a style of the deck's own (a:tblStyle) made, changed so that every table in it follows, or made the default (def), also one built into PowerPoint. A change goes region by region and edge by edge, and what it leaves out stays, as with colors and fonts. A new style writes no line on every edge of the whole table it is not given, since PowerPoint draws an edge a deck's own style leaves unstated black; a style that is there keeps its unstated edges. Its GUID is a uuid5 of its name and first look, so two decks' styles of one name do not take each other's place when a table is copied; it stays when the style changes. A style of PowerPoint's own GUID is never changed, a deck's copy of one neither: people expect it to look as it does. A new table keeps the flags PowerPoint gives one (header row, banded rows); where the style has a look for another part the reply gives the call that shows it. The refusal of a call that gives nothing names table_style. 0.1 had none of it; round 89, lane tablestyles, main's ruling"
+
+[[decision]]
+id = "table-styles-described-2026-12-31"
+reason = "describe's theme.table_styles.own gives each of the deck's own table styles as style and look, the look in the words the tools take colours in (header: fill accent2; text bg1 bold), region by region as ppt_set_theme names them, so that a maker sees which style is which and what a change must name; the default first, at most 8 and more for the rest, since a template can hold dozens. A style without a name, or that shares it, has its id. The whole table's edges it leaves unstated are said as PowerPoint draws them, 1 pt black. 0.1 gave the names alone; round 89, lane tablestyles, main's ruling"
 
 [[decision]]
 id = "table-text-covered-2026-12-31"
