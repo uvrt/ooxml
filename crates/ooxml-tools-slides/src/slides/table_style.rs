@@ -301,6 +301,19 @@ fn shown_by(style: &Element) -> Option<Value> {
     (!flags.is_empty()).then(|| json!({"tool": "ppt_edit_table", "action": "set_flags", "flags": flags}))
 }
 
+/// The theme colour `hex` is in `colours` (`Design`'s), where it is one alone.
+pub(crate) fn slot_of(colours: &[(&'static str, String)], hex: &str) -> Option<&'static str> {
+    let is = |of: &str| {
+        of.trim_start_matches('#')
+            .eq_ignore_ascii_case(hex.trim_start_matches('#'))
+    };
+    let mut same = colours.iter().filter(|(slot, of)| SLOTS.contains(slot) && is(of));
+    match (same.next(), same.next()) {
+        (Some((slot, _)), None) => Some(slot),
+        _ => None,
+    }
+}
+
 /// Each of `colours` that is a hex of one theme colour of `deck` made that theme colour.
 pub(super) fn themed<'c>(deck: &Deck, colours: impl Iterator<Item = &'c mut ColourSpec>) -> Result<(), ToolError> {
     let plain = |c: &ColourSpec| c.kind() == SpecKind::Rgb && c.modifiers().is_empty();
@@ -310,9 +323,7 @@ pub(super) fn themed<'c>(deck: &Deck, colours: impl Iterator<Item = &'c mut Colo
     }
     let colours = deck.design().map_err(|e| internal(&e))?.colours;
     for colour in hexes {
-        let is = |hex: &str| hex.trim_start_matches('#').eq_ignore_ascii_case(colour.value());
-        let mut same = colours.iter().filter(|(slot, hex)| SLOTS.contains(slot) && is(hex));
-        if let (Some((slot, _)), None) = (same.next(), same.next()) {
+        if let Some(slot) = slot_of(&colours, colour.value()) {
             *colour = deck_colour(slot).map_err(colour_refusal)?;
         }
     }

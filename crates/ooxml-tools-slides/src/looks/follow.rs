@@ -239,7 +239,7 @@ pub(super) fn bare(made: Made) -> Element {
 }
 
 /// How much larger the groups around the shape at `path` show it, across and down.
-pub(super) fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
+pub(crate) fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
     let groups = (1..path.len()).filter_map(|depth| shape_at(root, path.get(..depth)?));
     groups.fold((1.0, 1.0), within)
 }
@@ -398,4 +398,4 @@ fn internal(e: &dyn std::fmt::Display) -> ToolError {
     ToolError::internal(e.to_string(), WHERE)
 }
 
-mod pieces;
+pub(super) mod pieces;

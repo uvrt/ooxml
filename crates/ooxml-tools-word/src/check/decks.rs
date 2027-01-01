@@ -62,7 +62,11 @@ pub(super) fn read(args: &Check) -> Result<(Cow<'_, Check>, Option<&'static str>
         .filter(|part| {
             matches!(
                 part,
-                CheckInclude::Fit | CheckInclude::Collisions | CheckInclude::Facts | CheckInclude::Design
+                CheckInclude::Fit
+                    | CheckInclude::Collisions
+                    | CheckInclude::Facts
+                    | CheckInclude::Design
+                    | CheckInclude::Template
             )
         })
         .map(|part| part.as_str())

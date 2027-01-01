@@ -22,6 +22,7 @@ data_search = "data-tools-2026-12-11"
 
 [pptx]
 batch = "short-batch-replies-2026-12-29"
+check = "template-departures-2027-01-01"
 describe = "describe-without-doc-2026-12-11"
 edit_chart = "chart-lying-dots-2026-12-27"
 ppt_add_connector = "arguments-as-meant-2026-12-26"

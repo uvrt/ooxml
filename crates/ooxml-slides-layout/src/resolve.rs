@@ -1333,7 +1333,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 
 pub mod geometry;
 mod stroke;
-mod table;
+pub mod table;
 pub mod template;
 
 #[cfg(test)]

@@ -449,7 +449,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "pages": _pages(". Default all"),
           "include": array(string(enum=[
               "fit", "collisions", "facts", "design", "validate", "reflow", "fields", "layout",
-              "app", "numbers"]),
+              "app", "numbers", "template"],
+              aliases={"looks": "template"}),
               "Default: fit, collisions, validate (decks); validate, reflow, fields "
               "(documents).", optional=True),
           "boxes": boolean("Decks: also text boxes that overlap where their text does not. "
@@ -489,8 +490,11 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                                   "reflow": ("docx",), "fields": ("docx",),
                                   # Round 36: both, each format giving its texts
                                   # (DocumentFormat.number_texts).
-                                  "numbers": ("pptx", "docx")}},
-         kind_descriptions={"include": {"pptx": "Default: fit, collisions, validate.",
+                                  "numbers": ("pptx", "docx"),
+                                  "template": ("pptx",)}},
+         kind_descriptions={"include": {"pptx": "Default: fit, collisions, validate. "
+                                                "template: what departs from its table "
+                                                "style and looks.",
                                         "docx": "Default: validate, reflow, fields."},
                             "contrast": {"pptx": "Decks: also text below this contrast ratio "
                                                  "with what is behind it; 4.5 is WCAG's."}}),
