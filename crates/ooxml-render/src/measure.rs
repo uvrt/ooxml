@@ -17,7 +17,7 @@ use ooxml_fonts::{
     covers, fallback_cluster, script_advance, FaceResolver, Fallback, FallbackOrder, FallbackScript, KerningSource,
     NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
-use ooxml_text::script::{clusters, is_cjk, is_private_use};
+use ooxml_text::script::{clusters, is_cjk, is_private_use, last_cluster};
 use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Places, Style};
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
@@ -491,13 +491,13 @@ impl DrawingMeasure for TableMeasurer {
 
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
         let bold = style.bold;
-        let (Some(first), Some(second)) = (left.chars().last(), right.chars().next()) else {
+        let (Some(first), Some(second)) = (left.chars().next_back(), right.chars().next()) else {
             return 0.0;
         };
-        let (Some(last_cluster), Some(first_cluster)) = (clusters(left).last(), clusters(right).next()) else {
+        let (Some(before), Some(after)) = (last_cluster(left), clusters(right).next()) else {
             return 0.0;
         };
-        if self.fallback(last_cluster, bold, faces).is_some() || self.fallback(first_cluster, bold, faces).is_some() {
+        if self.fallback(before, bold, faces).is_some() || self.fallback(after, bold, faces).is_some() {
             return 0.0;
         }
         let run = self.run_tables(faces);

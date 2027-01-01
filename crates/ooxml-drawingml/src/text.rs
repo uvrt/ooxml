@@ -77,6 +77,7 @@ impl Kern {
             Kern::Always => Advances::Fluid,
             Kern::From(from) => Advances::Eighths {
                 kerned: from.is_some_and(|from| from > 0.0 && size >= from),
+                stated: size,
             },
         }
     }

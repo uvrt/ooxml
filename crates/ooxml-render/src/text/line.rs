@@ -30,7 +30,7 @@ use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, Fa
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::{clusters, is_cjk, kept_joined};
-use ooxml_text::{letters, DrawingMeasure, Faces, Setting};
+use ooxml_text::{kerning_on_line, letters, widths_on_line, DrawingMeasure, Faces, Setting};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -53,6 +53,13 @@ pub struct Segment<'a> {
     pub text: String,
     /// The run's properties.
     pub properties: &'a RunProperties,
+}
+
+impl Segment<'_> {
+    /// How it is set where a run that states no size has `default` points, each times `scale`.
+    fn setting(&self, default: f64, scale: f64) -> Setting<'_> {
+        setting(self.properties, size_or(self.properties, default) * scale)
+    }
 }
 
 /// `x`, the advance where it is owed, and `text-anchor`: a span that starts a chunk.
@@ -140,6 +147,14 @@ impl Span {
             text,
             places: Places::Flowing,
             ..*self
+        }
+    }
+
+    /// Its advance made `by` px wider: what follows it starts there.
+    pub(super) fn widen(&mut self, by: f64) {
+        match &mut self.advance {
+            Some(advance) => *advance += by,
+            None => self.extra += by,
         }
     }
 
@@ -607,16 +622,18 @@ pub(super) fn offsets<'t>(
 
 /// `span` drawn at the layout's advances where the rules ask, and its symbols where another face
 /// draws them: each character's place, its spread's `word-spacing` and `letter-spacing` dropped
-/// (the places carry them); any other as [`eighths::flow`] has it flow.
+/// (the places carry them); any other as [`eighths::flow`] has it flow; `after`: the kerning to the
+/// text after it.
 fn position(
     segment: &Segment<'_>,
     mut span: Span,
     line: &LineContext<'_>,
+    after: f64,
     (spread, whole): (Option<Spread>, bool),
     painter: &Painter<'_>,
 ) -> Vec<Span> {
     let p = segment.properties;
-    let set = setting(p, size_or(p, line.default_size) * line.scale);
+    let set = segment.setting(line.default_size, line.scale);
     span.places = if matches!(span.places, Places::Symbols) {
         let face = mapped_symbol_face(p.font_family.as_deref(), painter);
         let text = measured(segment, &span.text, painter);
@@ -624,8 +641,9 @@ fn position(
     } else if positioned(segment, &span, painter) || stopped(segment, &span, line, painter) {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {
-        return eighths::flow(p, span, &set, (spread, whole), painter);
+        return eighths::flow(p, span, &set, after, (spread, whole), painter);
     };
+    span.widen(after);
     span.styles
         .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
     vec![span]
@@ -800,10 +818,22 @@ pub fn render_line(
     let last_tab = pieces.iter().rposition(Option::is_none);
     let end = pieces.len().saturating_sub(1);
     let whole = segments.iter().any(|s| s.text.chars().any(right_to_left));
+    // the kerning over the edge that follows each piece; none over a tab, a piece of its own here
+    let kerning: Vec<f64> = pieces
+        .split_inclusive(Option::is_none)
+        .flat_map(|part| {
+            let texts = part.iter().flatten();
+            let set = texts.map(|s| (s.setting(line.default_size, line.scale), s.text.as_str()));
+            let mut kerning = kerning_on_line(set, painter.measurer);
+            kerning.resize(part.len(), 0.0);
+            kerning
+        })
+        .collect();
     let planned: Vec<Option<(Segment<'_>, Vec<Span>)>> = pieces
         .into_iter()
+        .zip(kerning)
         .enumerate()
-        .map(|(k, p)| {
+        .map(|(k, (p, kern))| {
             p.map(|s| {
                 let mut sp = spans(&s, line.scale, painter, line.default_size, whole);
                 let spread = line.spread.filter(|_| last_tab.is_none_or(|t| k > t));
@@ -812,8 +842,12 @@ pub fn render_line(
                 if let Some(spread) = spread.filter(|_| k == end) {
                     end_decoration(&mut sp, s.properties, spacing, spread);
                 }
-                let place = |span| position(&s, span, line, (spread, whole), painter);
-                let sp = sp.into_iter().flat_map(place).collect();
+                let last = sp.len().saturating_sub(1);
+                let place = |(i, span)| {
+                    let after = if i == last { kern } else { 0.0 };
+                    position(&s, span, line, after, (spread, whole), painter)
+                };
+                let sp = sp.into_iter().enumerate().flat_map(place).collect();
                 (s, sp)
             })
         })
@@ -1043,11 +1077,12 @@ pub fn line_highlights(
     let (default, scale) = sizes;
     let parts = spread_parts(segments);
     let last = segments.len().saturating_sub(1);
-    let widths: Vec<f64> = segments
-        .iter()
+    let on_line = segments.iter().map(|s| (s.setting(default, scale), s.text.as_str()));
+    let widths: Vec<f64> = widths_on_line(on_line, painter.measurer)
+        .into_iter()
         .zip(&parts)
         .enumerate()
-        .map(|(i, (s, part))| {
+        .map(|(i, (width, part))| {
             let extra = spread.map_or(0.0, |spread| {
                 let trailing = if i == last && !part.is_empty() {
                     spread.letter
@@ -1056,7 +1091,7 @@ pub fn line_highlights(
                 };
                 spread.extra(part) - trailing
             });
-            text_width(&s.text, s.properties, default, scale, painter) + extra
+            width + extra
         })
         .collect();
     let total: f64 = widths.iter().sum();

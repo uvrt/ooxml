@@ -18,7 +18,8 @@
 //! - a paragraph's first line may have its own width ([`LineWidths`]);
 //! - a tab is its own unit; with [`TabStops`] it advances to the next left-aligned stop,
 //!   else (and before a centred, right or decimal stop) it is as wide as its glyph (0.3.10's);
-//! - kerning is charged across the join of two units of one run, never at a line's start;
+//! - kerning is charged across the join of two units, of one run or of two that kern over their
+//!   edge ([`Setting::kern_over`]), never at a line's start;
 //! - a line may end between two units kinsoku allows ([`crate::script`]) where it keeps at
 //!   least two, else just before the unit past the edge;
 //! - a unit past the edge (a sliver of tolerance allowed) ends the line; a run of spaces past
@@ -353,13 +354,17 @@ impl DrawingLines<'_> {
         let (Some(p), Some(u)) = (previous.and_then(|p| self.units.get(p)), self.units.get(j)) else {
             return 0.0;
         };
-        if p.run != u.run || p.text.is_empty() || u.text.is_empty() {
+        if p.text.is_empty() || u.text.is_empty() {
             return 0.0;
         }
-        let Some(run) = self.runs.get(u.run) else {
+        let (Some(left), Some(right)) = (self.runs.get(p.run), self.runs.get(u.run)) else {
             return 0.0;
         };
-        run.setting.kern(&p.text, &u.text, self.measure)
+        if p.run == u.run {
+            left.setting.kern(&p.text, &u.text, self.measure)
+        } else {
+            left.setting.kern_over(&p.text, &right.setting, &u.text, self.measure)
+        }
     }
 
     /// Whether the word of unit `j` goes on in the unit after it.
@@ -372,11 +377,13 @@ impl DrawingLines<'_> {
     fn rest_of_word(&self, j: usize) -> (f64, f64) {
         let (mut width, mut spaces) = (0.0, 0.0);
         let mut hang = self.units.get(j).map_or(0.0, |u| u.hang);
-        for unit in self.units.get(j + 1..).unwrap_or(&[]).iter().take_while(|u| u.joined) {
+        let after = self.units.get(j + 1..).unwrap_or(&[]);
+        for (before, unit) in (j..).zip(after.iter().take_while(|u| u.joined)) {
+            let taken = self.join(Some(before), before + 1) + unit.width;
             if unit.is_spaces() {
-                spaces += unit.width;
+                spaces += taken;
             } else {
-                width += spaces + unit.width;
+                width += spaces + taken;
                 (spaces, hang) = (0.0, unit.hang);
             }
         }
@@ -437,7 +444,10 @@ impl DrawingLines<'_> {
         let pieces = || self.units.iter().filter(|u| u.word == word && !u.forced);
         let available = if first { self.given.first } else { self.given.rest };
         let hang = pieces().next_back().map_or(0.0, |u| u.hang);
-        let over = pieces().map(|u| u.width).sum::<f64>() - hang - available;
+        let of_word = |i: &usize| self.units.get(*i).is_some_and(|u| u.word == word && !u.forced);
+        let joins = (1..self.units.len()).filter(|i| of_word(i) && of_word(&(i - 1)));
+        let kerning: f64 = joins.map(|i| self.join(Some(i - 1), i)).sum();
+        let over = pieces().map(|u| u.width).sum::<f64>() + kerning - hang - available;
         let inside = |u: &&Unit| !u.forced && (u.joined || !u.text.chars().any(|c| is_space(c) || is_cjk(c)));
         let (before, after) = self.units.split_at(j);
         let start = j - before.iter().rev().take_while(inside).count();
