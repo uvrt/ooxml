@@ -21,6 +21,7 @@ use crate::args::{SetShape, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::looks::given::is_icon;
+use crate::looks::readable::Asked;
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
 use crate::targets::{named, ItemOf, Named};
@@ -81,6 +82,7 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
         images: &images,
         tool: call.tool,
         arguments: call.arguments,
+        readable: Some(Asked::of(call)),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -220,6 +222,8 @@ struct SetShapeEdit<'a> {
     /// The call, for the way out of a background item's refusal.
     tool: &'a str,
     arguments: &'a Map<String, Value>,
+    /// How a look's text on a fill an item gives is weighed; `None`: not.
+    readable: Option<Asked<'a>>,
 }
 
 impl DeckEdit for SetShapeEdit<'_> {
@@ -235,6 +239,8 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut judged = Judged::default();
         let mut warnings = Vec::new();
         let mut shapes: Vec<String> = Vec::new();
+        // (those given a fill)
+        let mut filled: Vec<String> = Vec::new();
         let mut sent = unlike::Sent::default();
         let mut looks = dressed::Looks::default();
         for (index, (item, targets)) in self.items.iter().zip(self.targets).enumerate() {
@@ -244,11 +250,17 @@ impl DeckEdit for SetShapeEdit<'_> {
                 let applied = self.apply(working, (index, item), &target.address, told);
                 if let Some(shape) = applied.map_err(|error| target.at(error, &field))? {
                     sent.note(&shape, item);
+                    if item.fill.is_some() || item.gradient.is_some() {
+                        filled.push(shape.clone());
+                    }
                     shapes.push(shape);
                 }
             }
         }
         let looks = looks.told(&mut warnings);
+        if let Some(readable) = &self.readable {
+            warnings.extend(readable.unread(working, &filled)?);
+        }
         let deck = working.deck_now()?;
         let mut boxes = Map::new();
         for address in shapes.iter().take(BOXES) {

@@ -331,6 +331,23 @@ fn a_group_is_told_by_its_shapes_and_a_table_and_a_background_refused() {
     );
     let error = open.refused(json!({"targets": [table["created"][0]], "look": "card"}));
     has(&error.to_string(), &["set_style"]);
+    let chart = open.call(
+        "edit_chart",
+        json!({"target": "s:256", "action": "add", "chart_type": "column", "box": {"x": 10, "y": 10, "w": 200, "h": 150}, "categories": ["Q1", "Q2"],
+               "data": [{"name": "Berths", "values": [3, 4]}]}),
+    );
+    let chart = chart["created"][0].as_str().unwrap().to_owned();
+    let error = open.refused(json!({"targets": [chart], "look": "card"})).to_string();
+    has(&error, &["takes no look", "edit_chart"]);
+    assert!(!error.contains("able"), "{error}");
+    let diagram = PLACED.replace("a:xfrm", "p:xfrm");
+    let diagram = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="140" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>{diagram}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:graphic></p:graphicFrame>"#
+    );
+    let error = Open::with(&diagram).refused(json!({"targets": ["256.140"], "look": "card"}));
+    let error = error.to_string();
+    has(&error, &["takes no look"]);
+    assert!(!error.contains("able") && !error.contains("chart"), "{error}");
     let error = open.refused(json!({"targets": ["256"], "look": "card"}));
     has(&error.to_string(), &["not look"]);
     let error = open.refused(json!({"targets": ["256.140"], "look": "crad"}));

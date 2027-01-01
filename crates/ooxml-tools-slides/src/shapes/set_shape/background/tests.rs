@@ -76,6 +76,7 @@ fn run_on(data: &[u8], items: Value, image: bool) -> Result<(Value, Vec<(String,
         images: &images,
         tool: "ppt_set_shape",
         arguments: &map,
+        readable: None,
     };
     let out = edit.prepare(&mut working)?;
     Ok((out, working.finish(crate::recorder::still()).unwrap().parts))
@@ -279,6 +280,7 @@ fn drawn(items: Value) -> Vec<String> {
         images: &[],
         tool: "ppt_set_shape",
         arguments: &map,
+        readable: None,
     };
     edit.prepare(&mut working).unwrap();
     let now = working.deck_now().unwrap();

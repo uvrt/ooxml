@@ -49,6 +49,7 @@ mod charts;
 pub(crate) mod covers;
 mod diagrams;
 mod entry;
+mod listed;
 pub(crate) mod symbols;
 mod tables;
 mod templates;
@@ -60,6 +61,7 @@ use crate::checks::Measuring;
 use crate::minimum::MinContrast;
 use crate::read::compact::{drawn_runs, Drawn};
 use crate::read::sheet::{Shape, Sheet};
+use listed::Listed;
 use ooxml_base::pyfmt::round2;
 use ooxml_base::Cancel;
 use ooxml_colour::wcag::ratio;
@@ -175,35 +177,6 @@ pub(crate) fn contrast_json(
     Ok(out)
 }
 
-/// Texts listed, and how many more there are.
-#[derive(Default)]
-struct Listed {
-    entries: Vec<Value>,
-    left_out: usize,
-}
-
-impl Listed {
-    /// The first `most` of a slide's `found`, the rest counted.
-    fn add(&mut self, found: &[Contrast], most: usize) {
-        self.left_out += found.len().saturating_sub(most);
-        self.entries
-            .extend(found.iter().take(most).map(|c| Value::Object(c.to_json())));
-    }
-
-    /// Into `out` under `name`, with how many are left out and `note`; nothing where none is
-    /// listed.
-    fn give(self, name: &str, note: String, out: &mut Map<String, Value>) {
-        if self.entries.is_empty() {
-            return;
-        }
-        out.insert(name.to_owned(), Value::from(self.entries));
-        if self.left_out > 0 {
-            out.insert(format!("{name}_left_out"), Value::from(self.left_out));
-        }
-        out.insert(format!("{name}_note"), Value::from(note));
-    }
-}
-
 /// What lies behind the text, as contrast weighs it: a fill, a shape or a background.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Beneath {
@@ -261,6 +234,15 @@ struct Text<'t> {
     cells: Option<&'t dyn Fn() -> Vec<Rect>>,
 }
 
+/// The texts a [`Weigher`] is asked about, the others passed over.
+#[derive(Clone, Copy)]
+pub(crate) struct Only<'d> {
+    /// Their shapes, by address.
+    pub shapes: &'d [String],
+    /// What the source of a run's colour begins with.
+    pub source: &'static str,
+}
+
 /// What weighs the texts of one version of a deck, slide by slide: how the call measures it, the
 /// minimum, its pictures looked at and its templates read once over all its slides.
 pub(crate) struct Weigher<'d> {
@@ -271,6 +253,8 @@ pub(crate) struct Weigher<'d> {
     templates: Templates<'d>,
     /// The charts of the slide weighed last, ready to weigh.
     charts: RefCell<charts::Kept>,
+    /// `None`: every text.
+    only: Option<Only<'d>>,
 }
 
 impl<'d> Weigher<'d> {
@@ -288,7 +272,14 @@ impl<'d> Weigher<'d> {
             samples: Samples::new(deck, pictures, cancel),
             templates: Templates::new(deck, measuring.office),
             charts: RefCell::default(),
+            only: None,
         }
+    }
+
+    /// It, asked about these texts alone.
+    pub fn only(mut self, only: Only<'d>) -> Weigher<'d> {
+        self.only = Some(only);
+        self
     }
 
     /// Take the charts `other` laid out last whose part its version and this one have alike, for
@@ -346,7 +337,9 @@ impl<'d> Weigher<'d> {
             let element = own.get(shape.path.as_slice()).copied();
             let what = [what_of(shape.kind(), element, of.context, &of.entry.part)];
             let mut weigh = |text: &Text<'_>| found.add(self.weigh(text, &beneath, &background));
+            let asked = self.only.is_none_or(|only| only.shapes.contains(&address));
             match shape.kind() {
+                _ if !asked => {}
                 "sp" => {
                     let area = || ink(&shape.path).or_else(|| bounds.map(|(x, y, w, h)| (x, y, x + w, y + h)));
                     shape_text(shape, element, of.context, &mut |words, runs, scale| {
@@ -441,6 +434,9 @@ impl<'d> Weigher<'d> {
             let Some((colour, source)) = &run.colour else {
                 continue;
             };
+            if self.only.is_some_and(|only| !source.starts_with(only.source)) {
+                continue;
+            }
             let size = drawn_size(run, text.scale);
             let what = reads(run);
             let threshold = match what {
