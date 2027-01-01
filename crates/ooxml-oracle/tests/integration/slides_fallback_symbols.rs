@@ -53,7 +53,7 @@ fn a_symbol_the_face_lacks_is_as_wide_as_powerpoints() {
                 .filter(|c| *c != '№' && (!stand_in.starts_with("not") || "↩↪⤴⤵".contains(*c)))
             {
                 let text = ch.to_string();
-                if face == "Georgia" && "℃℉".contains(ch) {
+                if face == "Georgia" && "℃℉⋅".contains(ch) {
                     // the Mac's Georgia has them, Windows' has not, and our tables are the Mac's
                     assert_eq!(measure.fallback_face(&text, latin(face)), None, "take it out: {ch}");
                     continue;
