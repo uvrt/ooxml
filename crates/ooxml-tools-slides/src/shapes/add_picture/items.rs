@@ -4,6 +4,7 @@
 //!
 //! Must not: lay a table out ([`CellTable`]), or make a picture itself.
 
+use super::dressed::{Dressed, MadeOf};
 use super::{anchor_point, one_of, source_of, Image, PictureEdit, Placing};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureItem, AddPictureTile};
 use crate::call::DeckCall;
@@ -12,7 +13,8 @@ use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::arrange::ledger;
 use crate::shapes::frames::whole;
-use crate::shapes::icon::{Colour, Icon, Tile};
+use crate::shapes::glued::own_box;
+use crate::shapes::icon::{Colour, Icon, Tile, TILE_FILL, TILE_PRESET};
 use crate::shapes::{change_properties, fill_of, shape_at};
 use crate::tables::cell_places::{extent, margins, room, standing};
 use crate::tables::cell_table::{cells_for, CellTable};
@@ -24,6 +26,7 @@ use ooxml_drawingml::shape_props::{is_preset, preset_names, set_fill};
 use ooxml_slides::cell_bond::with_bond;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::with_shape_added;
+use ooxml_slides::reshape::shape_at as element_at;
 use ooxml_slides::EMU_PER_POINT;
 use ooxml_slides_layout::items::Rect;
 use ooxml_tools::refs::is_ref_name;
@@ -224,9 +227,14 @@ impl DeckEdit for Pictures<'_> {
         }
         let cell = |at: &Option<CellAt>| at.and_then(|(table, at)| Some((tables.get(table)?, at)));
         let cells: Vec<Option<InCell<'_>>> = cells.iter().map(cell).collect();
-        let common = common_size(self.items, &cells);
+        let mut items = Vec::new();
+        for (index, ((item, image), cell)) in self.items.iter().zip(self.images).zip(&cells).enumerate() {
+            let dressed = Dressed::of(working, (item, image), cell.is_some());
+            items.push(dressed.map_err(|e| within(e, index))?);
+        }
+        let common = common_size(&items, &cells);
         let mut out = Placed::default();
-        for (index, (item, cell)) in self.items.iter().zip(cells).enumerate() {
+        for (index, (item, cell)) in items.iter().zip(cells).enumerate() {
             self.put(working, (index, item), (cell, common), &mut out)
                 .map_err(|e| within(e, index))?;
         }
@@ -241,8 +249,8 @@ impl DeckEdit for Pictures<'_> {
 
 /// How large the icons in cells are that the call gives no size, all alike, points: as the text of
 /// their rows, the smallest, or as goes into the least of the cells, with its tile.
-fn common_size(items: &[AddPictureItem], cells: &[Option<InCell<'_>>]) -> f64 {
-    let sizes = items.iter().zip(cells).filter_map(|(item, cell)| {
+fn common_size(items: &[Dressed], cells: &[Option<InCell<'_>>]) -> f64 {
+    let sizes = items.iter().zip(cells).filter_map(|(Dressed { item, .. }, cell)| {
         let (CellTable { places, .. }, at) = cell.filter(|_| stated(item).is_none())?;
         let (region, tiled) = (places.region(at), item.tile.is_some());
         let room = room(places.rect(&region), tiled) / if tiled { TILE_FOR_ICON } else { 1.0 };
@@ -311,13 +319,14 @@ impl Pictures<'_> {
     fn put(
         &self,
         working: &mut Working,
-        (index, item): (usize, &AddPictureItem),
+        (index, dressed): (usize, &Dressed),
         (cell, common): (Option<InCell<'_>>, f64),
         out: &mut Placed,
     ) -> Result<(), ToolError> {
         let Some(image) = self.images.get(index) else {
             return Ok(());
         };
+        let item = &dressed.item;
         let icon = item.size.is_some() || item.tile.is_some();
         let (host, rect) = match (cell, &item.target, &item.box_, self.slide) {
             (Some((CellTable { found, places, .. }, at)), _, None, _) => {
@@ -330,7 +339,7 @@ impl Pictures<'_> {
                 (host_at(working.deck(), slide, "slide")?, rect.into())
             }
             (None, Some(_), None, _) | (None, None, _, Some(_)) if !icon => {
-                return self.alone(working, (item, image), out);
+                return self.alone(working, (dressed, image), out);
             }
             _ => {
                 let message = "give target, a table's cell (256.7/cell2,0) or a picture to replace, or box and slide; \
@@ -373,7 +382,10 @@ impl Pictures<'_> {
         let root = with_shape_added(tree.root(), made)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
         working.put(&host.part, tree.with_root(Arc::new(root)));
-        let ids: Vec<String> = ids.iter().map(|id| host.address(&id.to_string())).collect();
+        let locals: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let made = MadeOf::of(&locals, (behind, frame), cell.is_none());
+        dressed.put(working, (&host.part, &host.sheet), &made, &mut out.warnings)?;
+        let ids: Vec<String> = locals.iter().map(|local| host.address(local)).collect();
         let named = ["address", "tile", "icon"].into_iter().zip(&ids);
         let mut said: Map<String, Value> = named.map(|(k, id)| (k.to_owned(), Value::from(id.as_str()))).collect();
         said.insert("box".into(), box_pt(Some(icon.around())));
@@ -386,9 +398,10 @@ impl Pictures<'_> {
     fn alone(
         &self,
         working: &mut Working,
-        (item, image): (&AddPictureItem, &Image),
+        (dressed, image): (&Dressed, &Image),
         out: &mut Placed,
     ) -> Result<(), ToolError> {
+        let item = &dressed.item;
         let single = AddPicture {
             doc: String::new(),
             slide: self.slide.filter(|_| item.target.is_none()).map(str::to_owned),
@@ -426,6 +439,14 @@ impl Pictures<'_> {
                 set_fill(properties, a, behind);
             })?;
         }
+        let found = shape_at(&working.deck_now()?, &address, "target")?;
+        let made = MadeOf {
+            tile: None,
+            picture: &found.local,
+            longer: longer_side(working, &found)?,
+            boxed: true,
+        };
+        dressed.put(working, (&found.part, &found.sheet), &made, &mut out.warnings)?;
         let warnings = said.get("warnings").and_then(Value::as_array).into_iter().flatten();
         out.warnings
             .extend(warnings.filter_map(Value::as_str).map(str::to_owned));
@@ -468,17 +489,30 @@ fn frames(
     Ok(((x + (w - cx) / 2, y + (h - cy) / 2, cx, cy), Some((x, y, w, h))))
 }
 
+/// The longer side the picture `found` states, EMU; 0 where it states none.
+fn longer_side(working: &mut Working, found: &Found) -> Result<i64, ToolError> {
+    let tree = working.tree(&found.part)?;
+    let index = working.index(&tree);
+    let shape = index
+        .find(&found.local)
+        .and_then(|one| element_at(tree.root(), &one.path));
+    let sides = shape
+        .and_then(own_box)
+        .map(|(x, y, right, bottom)| (right - x).max(bottom - y));
+    Ok(sides.unwrap_or(0))
+}
+
 /// The tile `given` in `frame`.
 ///
 /// # Errors
 /// A preset or a colour that is none.
 fn tile<'t>(given: &'t AddPictureTile, frame: Frame, language: &'t str) -> Result<Tile<'t>, ToolError> {
-    let preset = given.preset.as_deref().unwrap_or("roundRect");
+    let preset = given.preset.as_deref().unwrap_or(TILE_PRESET);
     if !is_preset(preset) {
         let message = format!("{} is not a preset geometry", ooxml_base::pyfmt::repr_str(preset));
         return Err(refused(message, &preset_names()).at("tile.preset"));
     }
-    let fill = fill_of(given.fill.as_deref().unwrap_or("accent1")).map_err(|e| e.at("tile.fill"))?;
+    let fill = fill_of(given.fill.as_deref().unwrap_or(TILE_FILL)).map_err(|e| e.at("tile.fill"))?;
     Ok(Tile {
         preset,
         fill,

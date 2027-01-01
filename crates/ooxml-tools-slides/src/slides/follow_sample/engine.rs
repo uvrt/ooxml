@@ -39,8 +39,9 @@ use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::table::{style_id, table_of};
 use ooxml_slides::table_style_import::{holds_table, Look, Restyled, StyleImport};
-use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
+use ooxml_slides::{Deck, SeenIds, ShapeIndex, SlideEntry};
 use ooxml_tools::{Refusal, ToolError, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
@@ -225,6 +226,8 @@ pub fn following_json(
 /// Following as one edit: the sample (slide `sample` of the deck run on, or of `other`), the
 /// copies by id, the removal rule; the copies' reports kept for the reply.
 pub(super) struct Follow<'a> {
+    /// What an icon that takes a look here is drawn with.
+    pub pictures: PictureInputs<'a>,
     pub sample: u32,
     pub other: Option<&'a Deck>,
     /// The slide of the sample's deck the copies were made from, where the call names it.
@@ -290,11 +293,22 @@ type Shapes = Vec<(SlideShape, Element)>;
 /// A copy: its slide, its shapes and their identities.
 type Followed = (SlideEntry, Shapes, HashSet<Telling>);
 
+/// What a sample of another deck is in the looks of the copies' deck.
+#[derive(Default)]
+struct Brought {
+    /// The sample's deck with its shapes in them; `None` where that changes none.
+    here: Option<Deck>,
+    /// The looks that changed one.
+    dressed: Vec<String>,
+    /// Both decks' looks, for the icons the copies get.
+    arrival: Option<Arrival>,
+}
+
 impl DeckEdit for Follow<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let deck = working.deck().clone();
-        let (here, dressed) = self.dressed(working)?;
+        let Brought { here, dressed, arrival } = self.dressed(working)?;
         let sample_deck = here.as_ref().or(self.other).unwrap_or(&deck);
         // the sample and the copies found again by id on the version this prepare runs on,
         // before any id is drawn: one another writer took out is refused with nothing drawn
@@ -353,6 +367,9 @@ impl DeckEdit for Follow<'_> {
             let added = apply(working, entry, plan)?;
             report.added = added.said;
             report.colours.pairs.extend(added.pairs);
+            if let Some(arrival) = &arrival {
+                arrival.icons(working, &entry.part, (self.pictures, true), &mut report.dressed)?;
+            }
             report.alone = report.colours.taken > 0 && memory.is_alone(entry.id);
             if report.is_changed() || report.is_keeping() {
                 memory.write(working, entry, &report.colours.pairs)?;
@@ -387,30 +404,35 @@ impl Follow<'_> {
     }
 
     /// The sample's deck with the sample's shapes in the looks they have in the copies' deck, and those
-    /// looks; `None` where the sample is in that deck, or it changes none.
-    fn dressed(&self, working: &mut Working) -> Result<(Option<Deck>, Vec<String>), ToolError> {
+    /// looks; nothing where the sample is in that deck, or has none.
+    fn dressed(&self, working: &mut Working) -> Result<Brought, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let Some(other) = self.other else {
-            return Ok((None, Vec::new()));
+            return Ok(Brought::default());
         };
         let sample = slide_again(other, self.sample, "sample")?;
         let tree = other.package().tree(&sample.part).map_err(|e| internal(&e))?;
         let Some(tree) = tree.filter(|tree| has_looks(tree.root())) else {
-            return Ok((None, Vec::new()));
+            return Ok(Brought::default());
         };
         let deck = working.deck().clone();
         let copy = self.copies.first().and_then(|id| deck.slide(*id));
         let here = copy.and_then(|copy| deck.theme_of(copy.master.as_deref()?));
         let from = sample.master.as_deref().and_then(|master| other.theme_of(master));
         let arrival = Arrival::new(working, here, (other, from), Look::Target)?;
-        let mut looks = Vec::new();
-        let Some(root) = arrival.dressed(tree.root(), &mut looks) else {
-            return Ok((None, looks));
-        };
-        let package = other.package().with_tree(&sample.part, tree.with_root(Arc::new(root)));
-        let package = package.map_err(|e| internal(&e))?;
-        let deck = Deck::read_from(package, other).map_err(|e| internal(&e))?;
-        Ok((Some(deck), looks))
+        let mut dressed = Vec::new();
+        let seen = SeenIds::opened(other.package().clone());
+        let mut there = Working::new(other.clone(), seen, Arc::clone(working.office()));
+        if let Some(root) = arrival.dressed(tree.root(), &mut dressed) {
+            there.put(&sample.part, tree.with_root(Arc::new(root)));
+        }
+        // (its icons as large as they are here: what of them a copy has is the same)
+        arrival.icons(&mut there, &sample.part, (self.pictures, false), &mut dressed)?;
+        Ok(Brought {
+            here: Some(there.deck_now()?),
+            dressed,
+            arrival: Some(arrival),
+        })
     }
 
     /// Which style a table of the sample's has in the copies' deck; `None` where the sample is in

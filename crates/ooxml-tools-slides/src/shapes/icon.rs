@@ -11,11 +11,12 @@ use super::add_picture::{pictured, Image, Placing};
 use super::fill_of;
 use super::glued::drawingml_like;
 use super::set_shape::nv_tag;
+pub(crate) use super::set_shape::recolour::svg_of;
 use super::set_shape::recolour::{fill_on, Graphic};
 use crate::edit::Working;
 use crate::read::sheet::Frame;
 use ooxml_drawingml::shape_props::{set_fill, set_outline, Fill, Outline, OutlineColour, Transform};
-use ooxml_drawingml::svg_recolour::{recolour, Recolour};
+use ooxml_drawingml::svg_recolour::{recolour, shows, Recolour};
 use ooxml_slides::new_shapes::{autoshape, default_name, group, shape_name, NewShape};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_pictures::PictureInputs;
@@ -29,6 +30,9 @@ use std::sync::Arc;
 const WHERE: &str = "tools-slides:icon";
 /// The name PowerPoint gives a group.
 const GROUP_NAME: &str = "Group";
+/// A tile's preset and colour where nothing says them.
+pub(crate) const TILE_PRESET: &str = "roundRect";
+pub(crate) const TILE_FILL: &str = "accent1";
 
 /// What `ppt_set_shape`'s `fill` is on a sheet for a picture: worked out once for all of a call's in
 /// one colour, since the sheet is read for it.
@@ -63,6 +67,14 @@ impl Colour {
         Ok(Some(Image::read(Arc::from(svg))))
     }
 
+    /// Whether the SVG `svg` is in it, every shape of it.
+    pub(crate) fn is_in(&self, svg: &[u8]) -> bool {
+        match self {
+            Colour::Own(Recolour { fill: Some(fill), .. }) => shows(svg, fill),
+            _ => false,
+        }
+    }
+
     /// What it puts behind the picture.
     pub(crate) fn behind(&self) -> Option<&Fill> {
         match self {
@@ -81,6 +93,17 @@ pub(crate) struct Tile<'a> {
     pub frame: Frame,
     /// The language of text typed in it.
     pub language: &'a str,
+}
+
+/// A tile as it is made where nothing says how: accent1, without an outline.
+pub(crate) fn bare_tile() -> Element {
+    let tile = Tile {
+        preset: TILE_PRESET,
+        fill: fill_of(TILE_FILL).unwrap_or(Fill::None),
+        frame: Frame::default(),
+        language: "",
+    };
+    tile.element(1)
 }
 
 /// An icon, to be made.

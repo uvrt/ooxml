@@ -12,6 +12,7 @@
 
 use super::affine::{fitted, Affine};
 use super::geometry::{turned_box, FAR, FLAT};
+use super::looks::{paint, IconLook};
 use super::paint::share;
 use super::style::Node;
 use super::unread::Said;
@@ -21,6 +22,7 @@ use crate::svg_picture::SVG_NS;
 use ooxml_xml::Element;
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::sync::Arc;
 use svgtypes::ViewBox;
 
 /// Why an image without a size is not made.
@@ -62,6 +64,8 @@ pub struct Picture {
     pub fill: Option<Colour>,
     /// How much of it covers, 0 to 1.
     pub alpha: f64,
+    /// The look it has as an icon.
+    pub look: Option<IconLook>,
 }
 
 impl Picture {
@@ -118,21 +122,40 @@ pub(super) fn words(node: &Node<'_>) -> Option<String> {
 }
 
 impl Reader<'_, '_> {
-    /// The address the `image` `at` names, and what is known of what is there; or why it is not made.
-    fn known(&self, at: usize) -> Result<(String, Known), Said> {
+    /// The address the `image` `at` names, and what is known of what is there, which is as large as its look
+    /// says an icon is where it says no size, drawn `scale` times as large; or why it is not made.
+    fn known(&self, at: usize, scale: f64) -> Result<(String, Known), Said> {
         let address = self.document.node(at).map_or("", |n| address(n.element));
-        let known = (self.images)(address)?;
-        let says = |side: &str| self.said(at, side).is_some_and(|v| v != "auto");
+        let mut known = (self.images)(address)?;
+        let says = |side: &str| self.says_side(at, side);
+        if let Some(longer) = self.icon_size(at, known.vector) {
+            let (w, h) = known.size.filter(|(w, h)| *w > 0.0 && *h > 0.0).unwrap_or((1.0, 1.0));
+            let times = longer / scale.max(1e-9) / w.max(h);
+            known.size = Some((w * times, h * times));
+        }
         if known.size.is_none() && !(says("width") && says("height")) {
             return Err(SIZELESS.into());
         }
         Ok((address.to_owned(), known))
     }
 
-    /// How large the image of the `image` `at` is by itself, in the element's units (nothing where it does
-    /// not say, but the element does); `None` where it is not made.
-    pub(super) fn own_size(&self, at: usize) -> Option<(f64, f64)> {
-        Some(self.known(at).ok()?.1.size.unwrap_or_default())
+    fn says_side(&self, at: usize, side: &str) -> bool {
+        self.said(at, side).is_some_and(|v| v != "auto")
+    }
+
+    /// The longer side, points, that the look around the `image` `at`, an SVG where `vector`, gives an icon,
+    /// where it says neither side.
+    fn icon_size(&self, at: usize, vector: bool) -> Option<f64> {
+        if !vector || self.says_side(at, "width") || self.says_side(at, "height") {
+            return None;
+        }
+        self.dressings.icon(&self.document, at)?.icon.as_ref()?.size
+    }
+
+    /// How large the image of the `image` `at` is by itself, in the element's units, each `scale` points
+    /// (nothing where it does not say, but the element does); `None` where it is not made.
+    pub(super) fn own_size(&self, at: usize, scale: f64) -> Option<(f64, f64)> {
+        Some(self.known(at, scale).ok()?.1.size.unwrap_or_default())
     }
 
     /// What the `image` `at` makes: a picture, or nothing where there is no such image, which is told.
@@ -153,7 +176,7 @@ impl Reader<'_, '_> {
     }
 
     fn pictured(&mut self, at: usize, own: &Around, label: &str) -> Result<Picture, Said> {
-        let (image, Known { size, vector }) = self.known(at)?;
+        let (image, Known { size, vector }) = self.known(at, own.matrix.scale())?;
         let ([x, y, w, h], cut) = self.framed(at, own, size);
         let Affine([a, b, c, d, ..]) = own.matrix;
         let (wide, tall) = (w * a.hypot(b), h * c.hypot(d));
@@ -180,6 +203,7 @@ impl Reader<'_, '_> {
             self.note(label, "a picture is made without a shadow", true);
         }
         let (outline, corner) = self.cut_out(at, own, (w, h));
+        let (fill, look) = (self.coloured(at, own, vector, label), self.icon_look(at, vector));
         Ok(Picture {
             image,
             vector,
@@ -189,8 +213,9 @@ impl Reader<'_, '_> {
             cut,
             outline,
             corner,
-            fill: self.coloured(at, own, vector, label),
+            fill,
             alpha: own.opacity,
+            look,
         })
     }
 
@@ -252,11 +277,26 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The colour the `image` `at` states for all it draws. It counts only on the element itself: what a
-    /// group says of its shapes would paint over a logo in it.
+    /// What the `image` `at`, an SVG where `vector`, has of the look around it.
+    fn icon_look(&self, at: usize, vector: bool) -> Option<IconLook> {
+        let dress = self.dressings.icon(&self.document, at).filter(|_| vector)?;
+        let filled = self.said(at, "fill").is_some_and(|fill| fill != "inherit");
+        Some(IconLook {
+            dress: Arc::clone(dress),
+            colour: !filled && dress.icon.as_ref()?.colour.is_some(),
+            size: self.icon_size(at, vector).is_some(),
+            filled,
+        })
+    }
+
+    /// The colour the `image` `at` states for all it draws, else its look's for an icon. It counts only on the
+    /// element itself: what a group says of its shapes would paint over a logo in it. `none` is its own.
     fn coloured(&mut self, at: usize, own: &Around, vector: bool, label: &str) -> Option<Colour> {
         let none = ["none", "transparent", "inherit"];
-        let said = self.said(at, "fill").filter(|f| !none.contains(f))?.to_owned();
+        let look = self.icon_look(at, vector).filter(|look| look.colour);
+        let look = look.and_then(|look| Some(paint(look.dress.icon.as_ref()?.colour.as_ref()?)));
+        let stated = self.said(at, "fill").filter(|f| !none.contains(f)).map(str::to_owned);
+        let said = look.or(stated)?;
         if !vector {
             self.note(label, "fill colours an SVG alone: a bitmap keeps its colours", false);
             return None;

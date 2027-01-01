@@ -22,6 +22,7 @@ use ooxml_slides::default_text::{with_default_text, DefaultTextChange, THEME_BOD
 use ooxml_slides::theme_change::{with_colours, with_fonts};
 use ooxml_slides::Deck;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -91,6 +92,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         default_text: default_text.as_ref(),
         style: style.as_ref(),
         looks: named.as_ref(),
+        pictures: call.pictures,
     };
     let mut out = call.editor()?.run(&edit)?.out;
     if let (Some(given), Some(reply)) = (&args.default_text, out.as_object_mut()) {
@@ -214,6 +216,8 @@ struct ThemeEdit<'a> {
     default_text: Option<&'a DefaultTextChange>,
     style: Option<&'a table_style::Given<'a>>,
     looks: Option<&'a looks::Given<'a>>,
+    /// What an icon that follows its look is drawn with.
+    pictures: PictureInputs<'a>,
 }
 
 impl DeckEdit for ThemeEdit<'_> {
@@ -235,7 +239,7 @@ impl DeckEdit for ThemeEdit<'_> {
         }
         // (last: a hex becomes the theme colour it is once the colours are set)
         if let (Some(looks), Some(reply)) = (self.looks, reply.as_object_mut()) {
-            reply.insert(looks::KEY.to_owned(), looks.write(working)?);
+            reply.insert(looks::KEY.to_owned(), looks.write(working, self.pictures)?);
         }
         Ok(reply)
     }

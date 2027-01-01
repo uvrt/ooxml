@@ -125,7 +125,7 @@ pub struct SetThemeTableStyle {
 pub struct SetThemeLook {
     /// E.g. card.
     pub name: String,
-    /// E.g. fill bg1; line #DDE5DF 0.75; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90; text tx1 32 bold. A gradient: fill accent1 > accent2 90. none: not there; inherit: the template's default; remove: drops it, its shapes stay as they are.
+    /// E.g. fill bg1; line #DDE5DF 0.75; corner 6; shadow #000000 alpha=16% blur 10 distance 3 angle 90; text tx1 32 bold. An icon on a tile: fill accent2; corner 4; icon bg1 20 tile 30 (longer side, tile's side). A gradient: fill accent1 > accent2 90. none: not there; inherit: the template's default; remove: drops it, its shapes stay as they are.
     // (an object is taken to be refused in this look's own words)
     pub look: NameOr<Map<String, Value>>,
 }

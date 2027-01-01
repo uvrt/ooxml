@@ -122,13 +122,13 @@ fn an_object_is_refused_with_the_words_that_say_the_same() {
         json!([
             {"name": "card", "look": CARD},
             {"name": "banner", "look": "fill accent1 0% > accent2 60% 0; text bg1"},
-            {"name": "tile", "look": "fill accent2; text 30; icon bg1 20"},
+            {"name": "tile", "look": "fill accent2; icon bg1 20 tile 30"},
             {"name": "figure", "look": "text tx1 32 bold"},
             {"name": "plain", "look": "line none"},
         ])
     );
     let warnings = done(set(&s, &doc, retry))["warnings"].to_string();
-    assert!(warnings.contains("nothing uses it yet"), "{warnings}");
+    assert_eq!(warnings, "[]");
     let reply = set(&s, &doc, json!([{"name": "x", "look": {"fill": "mauve"}}]));
     refused(&reply, "'mauve' is neither a hex colour nor a theme colour");
 }

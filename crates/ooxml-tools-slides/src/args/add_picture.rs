@@ -81,6 +81,9 @@ pub struct AddPictureItem {
     pub fill: Option<String>,
     /// A shape behind it, one group with it.
     pub tile: Option<AddPictureTile>,
+    /// One of the deck's looks (describe): an icon's colour and size, on a tile if it has a fill or line; a photo's line, corner and shadow. What you state goes over it.
+    #[arg(empty_is_absent)]
+    pub look: Option<String>,
     #[arg(facts)]
     pub alt_text: Option<String>,
     /// Ref name: later arguments write $name; with a tile also $name_icon and $name_tile.

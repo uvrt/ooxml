@@ -14,7 +14,9 @@
 //! Must not: read a look's words ([`super::words`]), or choose which look a shape has.
 
 use super::follow::scale;
-use super::words::{colour_words, Colours, LineWords, LookWords, Piece, Said, ShadowWords, TextWords, ANGLE};
+use super::words::{
+    colour_words, Colours, IconWords, LineWords, LookWords, Piece, Said, ShadowWords, TextWords, ANGLE,
+};
 use crate::args::look::Shadow as ShadowArg;
 use crate::edit::Working;
 use crate::shapes::glued::drawingml_like;
@@ -23,7 +25,7 @@ use crate::shapes::{change_shape, emu, outlined};
 use crate::text::Found;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{set_adjustments, set_preset, Dash, Fill, Gradient, Outline, OutlineColour, Rings};
-use ooxml_drawingml::svg_design::{Dress, DressText};
+use ooxml_drawingml::svg_design::{Dress, DressIcon, DressText};
 use ooxml_drawingml::text_format::{colour_element, py_round};
 use ooxml_drawingml::transform::rotation_of;
 use ooxml_schema::orders::local::{PARAGRAPH_PROPERTIES, RUN_PROPERTIES};
@@ -90,6 +92,10 @@ pub(crate) enum Wears {
     Drawn,
     /// A text of a drawing: it has the look's text alone.
     Text,
+    /// The tile behind an icon: all but the text.
+    Tile,
+    /// A picture that is no icon: the line, the corner and the shadow.
+    Picture,
 }
 
 impl DeckLook {
@@ -139,6 +145,22 @@ impl DeckLook {
         }))
     }
 
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// What it says of an icon.
+    pub(crate) fn icon(&self) -> IconWords {
+        self.words.icon.clone().unwrap_or_default()
+    }
+
+    /// Whether an icon in it stands on a tile.
+    pub(crate) fn has_tile(&self) -> bool {
+        matches!(self.words.fill, Some(Said::Is(_)))
+            || matches!(self.words.line, Some(Said::Is(_)))
+            || self.icon().tile.is_some()
+    }
+
     /// It as a drawing needs it.
     pub(crate) fn dress(&self) -> Dress {
         let first = |said: &Said<Colours>| match said {
@@ -163,6 +185,10 @@ impl DeckLook {
             },
             width: line.width,
             dash: line.dash,
+            icon: self.words.icon.as_ref().map(|icon| DressIcon {
+                colour: icon.colour.as_ref().map(colour_words),
+                size: icon.size,
+            }),
             text: self.words.text.as_ref().map(|text| DressText {
                 colour: text.colour.as_ref().map(colour_words),
                 size: text.size,
@@ -200,7 +226,7 @@ impl DeckLook {
         (address, warnings): (&str, &mut Vec<String>),
     ) -> Result<(), ToolError> {
         let mut gives = self.words.clone();
-        // (an icon's: a shape has none)
+        // (an icon's: `super::icons`)
         gives.take_out(Piece::Icon);
         if wearer.line {
             for piece in [Piece::Fill, Piece::Corner, Piece::Text] {
@@ -213,11 +239,13 @@ impl DeckLook {
                 ));
             }
         }
-        if wearer.of == Wears::Text {
-            for piece in [Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow] {
-                gives.take_out(piece);
-            }
-        }
+        let without: &[Piece] = match wearer.of {
+            Wears::Text => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow],
+            Wears::Tile => &[Piece::Text],
+            Wears::Picture => &[Piece::Fill, Piece::Text],
+            Wears::Shape | Wears::Drawn => &[],
+        };
+        without.iter().for_each(|piece| gives.take_out(*piece));
         for piece in wearer.own {
             // (a line the call says in part has the rest of the look's under it)
             if *piece != Piece::Line || wearer.of == Wears::Drawn {
@@ -265,6 +293,8 @@ impl DeckLook {
                 Wears::Shape => "",
                 Wears::Drawn => Worn::DRAWN,
                 Wears::Text => Worn::TEXT,
+                Wears::Tile => Worn::TILE,
+                Wears::Picture => Worn::PICTURE,
             }
             .to_owned(),
         };

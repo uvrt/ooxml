@@ -15,6 +15,7 @@ use crate::looks::words::{LookChange, LookWords, EXAMPLE};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::looks::{home, looks_in, with_looks, KeptLook};
 use ooxml_tools::{Done, NameOr, Refusal, ToolError, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -80,12 +81,12 @@ impl<'a> Given<'a> {
     }
 
     /// The looks made, changed or taken away in `working`, and the shapes that have them with them; what
-    /// the reply says of it.
+    /// the reply says of it. An icon's PNG is drawn with `pictures`.
     ///
     /// # Errors
     /// More looks than a deck keeps; one that would say nothing; one there whose words are not read
     /// here, changed.
-    pub(super) fn write(&self, working: &mut Working) -> Result<Value, ToolError> {
+    pub(super) fn write(&self, working: &mut Working, pictures: PictureInputs<'_>) -> Result<Value, ToolError> {
         let deck = working.deck_now()?;
         let theme = home(&deck).map_err(|e| internal(&e))?;
         let theme = theme.ok_or_else(|| internal(&"the deck has no theme"))?;
@@ -93,7 +94,6 @@ impl<'a> Given<'a> {
         let mut kept = looks_in(tree.root());
         let (mut said, mut made, mut changed) = (Map::new(), Vec::new(), Vec::new());
         let (mut removed, mut absent, mut follows) = (Vec::new(), Vec::new(), Vec::new());
-        let mut icons = false;
         for (at, (name, change)) in self.looks.iter().enumerate() {
             let there = kept.iter().position(|look| same(&look.name, name));
             let refused = |message: String| {
@@ -120,7 +120,6 @@ impl<'a> Given<'a> {
             if look.is_empty() {
                 return Err(refused(format!("the look {} would say nothing", repr_str(name))));
             }
-            icons |= look.icon.is_some();
             let words = look.to_string();
             follows.push(Change {
                 name,
@@ -157,9 +156,9 @@ impl<'a> Given<'a> {
             kept: own,
             freed,
             unread,
-        } = follow(working, &follows)?;
+        } = follow(working, &follows, pictures)?;
         Ok(
-            json!({"said": said, MADE: made, CHANGED: changed, REMOVED: removed, ABSENT: absent, ICONS: icons, SHAPES: shapes,
+            json!({"said": said, MADE: made, CHANGED: changed, REMOVED: removed, ABSENT: absent, SHAPES: shapes,
             ON: sheets, OWN: own, FREED: freed, UNREAD: unread}),
         )
     }
@@ -181,7 +180,6 @@ fn few_enough(kept: &[KeptLook], made: &[String]) -> Result<(), ToolError> {
 /// What the edit says for [`said`] alone.
 const MADE: &str = "made";
 const CHANGED: &str = "changed";
-const ICONS: &str = "icons";
 const REMOVED: &str = "removed";
 const ABSENT: &str = "absent";
 const SHAPES: &str = "shapes";
@@ -203,7 +201,6 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
     let count = |key: &str| given.get(key).and_then(Value::as_u64).unwrap_or_default();
     let (made, changed, removed) = (names(MADE), names(CHANGED), names(REMOVED));
     let (sheets, shapes, freed) = (texts(ON), count(SHAPES), count(FREED));
-    let icons = given.get(ICONS) == Some(&Value::Bool(true));
     *looks = given.get("said").cloned().unwrap_or_default();
     let mut what: Vec<String> = Vec::new();
     for (names, verb) in [(&made, "made"), (&changed, "changed"), (&removed, "removed")] {
@@ -246,10 +243,6 @@ pub(super) fn said(out: &mut Value, done: &mut Done, beside: bool) {
         let first = letters.next().map(char::to_uppercase);
         first.into_iter().flatten().chain(letters).collect()
     };
-    if icons {
-        done.warnings
-            .push("a look's icon is kept, but nothing uses it yet".to_owned());
-    }
     let own = texts(OWN);
     if !own.is_empty() {
         let named = own.iter().take(NAMED).copied().collect::<Vec<_>>().join(", ");
@@ -363,6 +356,11 @@ fn words_of(object: &Map<String, Value>) -> (String, Vec<String>, Option<String>
         (!said.is_empty()).then(|| said.join(" "))
     };
     let (mut pieces, mut text, mut left) = (Vec::new(), [None, None, None, None], Vec::new());
+    // (beside an icon a size is its tile's, where nothing else says a text)
+    let tile = ["text", "bold", "italic"]
+        .iter()
+        .all(|name| !object.contains_key(*name));
+    let tile = object.get("size").filter(|_| tile).and_then(word);
     for (name, value) in object {
         let said = match name.as_str() {
             "fill" | "gradient" => gradient_words(value)
@@ -373,7 +371,11 @@ fn words_of(object: &Map<String, Value>) -> (String, Vec<String>, Option<String>
             "shadow" => {
                 members(value, &["color", "blur", "distance", "angle"], true).map(|said| format!("shadow {said}"))
             }
-            "picture" | "icon" => members(value, &["color", "size"], false).map(|said| format!("icon {said}")),
+            "picture" | "icon" => members(value, &["color", "size"], false).map(|said| match &tile {
+                Some(side) => format!("icon {said} tile {side}"),
+                None => format!("icon {said}"),
+            }),
+            "size" if tile.is_some() && (object.contains_key("picture") || object.contains_key("icon")) => continue,
             "text" | "size" | "bold" | "italic" => {
                 let [colour, size, bold, italic] = &mut text;
                 match name.as_str() {

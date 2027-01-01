@@ -43,6 +43,7 @@ use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
+mod dressed;
 mod items;
 mod news;
 

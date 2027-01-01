@@ -11,18 +11,21 @@
 //!   text's colour too;
 //! - a shape pasted with its source's formatting follows nothing ([`Following::pasted`]);
 //! - a text of a drawing follows its look's text alone, a shape of one has SVG's black and no line where
-//!   nothing said them;
+//!   nothing said them; the tile behind an icon has a tile's default ([`bare_of`]) and no text, a picture
+//!   its line, corner and shadow; an icon, and a tile's size, follow by [`super::icons`];
 //! - a record that is not read here (a later version's) leaves its shape alone.
 //!
 //! A look taken away leaves each shape its formatting and takes its record.
 //!
 //! Must not: read or keep the deck's looks, or word a reply (`crate::slides::looks`).
 
+use super::icons::{Icons, Turn};
 use super::wear::{ROUNDED, SQUARE};
 use super::words::{LookWords, Piece, TextWords};
 use crate::edit::Working;
 use crate::place::Host;
 use crate::shapes::glued::drawingml_like;
+use crate::shapes::icon::bare_tile;
 use crate::shapes::look::Style;
 use crate::shapes::new_look::{begun, theme_part};
 use ooxml_colour::spec::ColourSpec;
@@ -34,10 +37,12 @@ use ooxml_slides::new_shapes::{drawn_by, is_line, text_box, Autofit, Look as Dra
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, LedgerKey, Sheet};
 use ooxml_tools::ToolError;
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use pieces::{Following, Step};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 const WHERE: &str = "tools-slides:follow";
@@ -65,14 +70,19 @@ pub(crate) struct Reach {
     pub unread: usize,
 }
 
-/// The shapes that have a look of `changes` made to follow it.
+/// The shapes that have a look of `changes` made to follow it; an icon's PNG drawn with `pictures`.
 ///
 /// # Errors
 /// A part that cannot be read.
-pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Reach, ToolError> {
+pub(crate) fn follow(
+    working: &mut Working,
+    changes: &[Change<'_>],
+    pictures: PictureInputs<'_>,
+) -> Result<Reach, ToolError> {
     let deck = working.deck().clone();
     let mut reach = Reach::default();
     let mut defaults = Defaults::default();
+    let mut icons = Icons::new(pictures, false);
     for host in hosts(&deck)? {
         // (a shape given the look meanwhile is a member more)
         working.reads_members(&host.part);
@@ -82,16 +92,13 @@ pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Re
         let tree = working.tree(&host.part)?;
         let index = working.index(&tree);
         let theme = theme_part(working, &host.part);
-        let before = reach.shapes;
+        let (mut followed_here, mut kept_here) = (BTreeSet::new(), BTreeSet::new());
         for one in index.shapes() {
             let Some(shape) = shape_at(tree.root(), &one.path) else {
                 continue;
             };
             let worn = Worn::of(shape);
-            let change = worn.as_ref().and_then(|worn| {
-                let same = |change: &&Change<'_>| change.name.to_lowercase() == worn.look.to_lowercase();
-                changes.iter().find(same)
-            });
+            let change = worn.as_ref().and_then(|worn| change_of(changes, worn));
             let (Some(worn), Some(change)) = (worn, change) else {
                 continue;
             };
@@ -100,9 +107,15 @@ pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Re
                 reach.freed += 1;
                 continue;
             };
+            if worn.of == Worn::ICON {
+                continue;
+            }
             let made = made_of(shape);
             let goes_back = is.fill.is_none() && worn.gave.contains(Piece::Fill.name());
-            let base = defaults.of(working, (&host.part, theme.as_deref()), made, goes_back)?;
+            let base = match bare_of(&worn.of) {
+                Some(bare) => Arc::new(bare),
+                None => defaults.of(working, (&host.part, theme.as_deref()), made, goes_back)?,
+            };
             let style = match (&theme, styled(shape)) {
                 (Some(theme), true) => Style::stated_by(shape, working.tree(theme)?.root()),
                 _ => None,
@@ -120,18 +133,37 @@ pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Re
             match came {
                 None => reach.unread += 1,
                 Some(came) => {
-                    reach.shapes += usize::from(came.followed);
-                    if came.kept {
-                        reach.kept.push(host.address(&one.local));
-                    }
+                    followed_here.extend(came.followed.then(|| one.local.clone()));
+                    kept_here.extend(came.kept.then(|| one.local.clone()));
                 }
             }
         }
-        if reach.shapes > before {
+        for (local, came) in icons.follow(working, &host.part, |worn| turn_of(changes, worn))? {
+            // (a tile that is not read here is counted already)
+            reach.unread += usize::from(came.unread && !followed_here.contains(&local));
+            followed_here.extend(came.followed.then(|| local.clone()));
+            kept_here.extend(came.kept.then_some(local));
+        }
+        reach.shapes += followed_here.len();
+        let order = index.shapes().iter().filter(|one| kept_here.contains(&one.local));
+        reach.kept.extend(order.map(|one| host.address(&one.local)));
+        if !followed_here.is_empty() {
             reach.sheets.push(host.place());
         }
     }
     Ok(reach)
+}
+
+/// The one of `changes` that is of the look `worn` has.
+fn change_of<'c, 'a>(changes: &'c [Change<'a>], worn: &Worn) -> Option<&'c Change<'a>> {
+    let name = worn.look.to_lowercase();
+    changes.iter().find(|change| change.name.to_lowercase() == name)
+}
+
+/// What the look `worn` has said before `changes` and says now.
+fn turn_of<'c>(changes: &'c [Change<'_>], worn: &Worn) -> Option<Turn<'c>> {
+    let change = change_of(changes, worn)?;
+    Some((Some(&change.was), change.is.as_ref()?))
 }
 
 /// A new shape of each kind in the template's default, by its theme's part.
@@ -238,6 +270,41 @@ pub(super) fn bare(made: Made) -> Element {
     }
 }
 
+/// What lies under the look of a shape whose record is `of` a kind that has not the template's default: a
+/// tile's own, nothing for a picture.
+pub(super) fn bare_of(of: &str) -> Option<Element> {
+    match of {
+        Worn::TILE => Some(bare_tile()),
+        Worn::PICTURE => Some(bare(Made::Shape)),
+        _ => None,
+    }
+}
+
+/// Whether `shape`, whose record is `worn`, was pasted with its source's formatting ([`Following::pasted`]).
+pub(super) fn is_pasted(shape: &Element, worn: &Worn) -> bool {
+    let (Some(gave), Some(properties)) = (LookWords::kept(&worn.gave), child(shape, "spPr")) else {
+        return false;
+    };
+    let under = Under {
+        made: Made::Shape,
+        base: shape,
+        from: shape,
+        style: None,
+        scale: (1.0, 1.0),
+    };
+    let following = Following {
+        shape: properties,
+        base: properties,
+        from: properties,
+        a: &drawingml_like(shape),
+        gave: &gave,
+        is: &gave,
+        under: &under,
+        drawn: false,
+    };
+    following.pasted(shape)
+}
+
 /// How much larger the groups around the shape at `path` show it, across and down.
 pub(crate) fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
     let groups = (1..path.len()).filter_map(|depth| shape_at(root, path.get(..depth)?));
@@ -284,6 +351,8 @@ pub(super) struct Came {
 fn pieces_of(of: &str, made: Made) -> Option<&'static [Piece]> {
     Some(match (of, made) {
         (Worn::TEXT, _) => &[Piece::Text],
+        (Worn::TILE, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow],
+        (Worn::PICTURE, _) => &[Piece::Line, Piece::Corner, Piece::Shadow],
         ("" | Worn::DRAWN, Made::Line) => &[Piece::Line, Piece::Shadow],
         ("" | Worn::DRAWN, _) => &[Piece::Fill, Piece::Line, Piece::Corner, Piece::Shadow, Piece::Text],
         _ => return None,
@@ -324,7 +393,7 @@ pub(super) fn followed(
     let (mut out, mut came) = (Owned::open(shape), Came::default());
     // (what is behind a text of a drawing is another shape's)
     let behind = worn.of == Worn::TEXT || following.has_its_fill();
-    if under.made != Made::Line && (own.contains(&Piece::Fill) || !behind) {
+    if pieces.contains(&Piece::Text) && (own.contains(&Piece::Fill) || !behind) {
         wants = LookWords {
             text: with_colour_of(is.text.as_ref(), gave.text.as_ref()),
             ..is.clone()
