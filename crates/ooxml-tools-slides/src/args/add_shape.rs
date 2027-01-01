@@ -76,6 +76,9 @@ pub struct AddShapeItem {
     pub frame: Option<TextFrame>,
     /// Set h to what the text needs. Default false.
     pub fit_height: Option<bool>,
+    /// One of the deck's looks (describe); what you state goes over it.
+    #[arg(empty_is_absent)]
+    pub look: Option<String>,
     /// Colour or none. Default the theme's; arcs, brackets, braces: none.
     pub fill: Option<String>,
     /// Instead of fill.

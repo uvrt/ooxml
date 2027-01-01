@@ -19,7 +19,7 @@ use ooxml_xml::Element;
 /// PowerPoint's own) defines for `made`.
 ///
 /// # Errors
-/// The theme's part, or its picture's, cannot be read.
+/// As [`begun_under`].
 pub(crate) fn begun(
     working: &mut Working,
     part: &str,
@@ -27,8 +27,23 @@ pub(crate) fn begun(
     made: Made,
     shape: &Element,
 ) -> Result<(Element, NewLook), ToolError> {
+    begun_under(working, part, theme, (made, &[]), shape)
+}
+
+/// [`begun`], without the settings of its text's runs that `said` names: the shape is given a look
+/// by name, which says them.
+///
+/// # Errors
+/// The theme's part, or its picture's, cannot be read.
+pub(crate) fn begun_under(
+    working: &mut Working,
+    part: &str,
+    theme: Option<&str>,
+    (made, said): (Made, &[&str]),
+    shape: &Element,
+) -> Result<(Element, NewLook), ToolError> {
     let tree = theme.map(|theme| working.tree(theme)).transpose()?;
-    let look = NewLook::of(tree.as_ref().map(|tree| &**tree.root()), made);
+    let look = NewLook::of(tree.as_ref().map(|tree| &**tree.root()), made).without_text(said);
     let shape = look.given_to(shape);
     let Some(theme) = theme.filter(|_| look.is_related()) else {
         return Ok((shape, look));

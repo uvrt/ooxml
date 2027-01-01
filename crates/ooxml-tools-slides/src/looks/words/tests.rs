@@ -248,3 +248,27 @@ fn a_files_look_as_it_is_described_is_read_as_the_same() {
         assert!(message(not_a_looks).contains("a look has none of"), "{not_a_looks}");
     }
 }
+
+/// A gradient line with one number, as a file's without a width is described: the refusal has the
+/// caller's own look with both, so that one retry does.
+#[test]
+fn a_gradient_line_of_one_number_is_given_back_with_its_width() {
+    for (given, mended) in [
+        (
+            "fill bg1; line accent1 > #112233 90; corner 6",
+            "fill bg1; line accent1 > #112233 90 0.75; corner 6",
+        ),
+        (
+            "line accent1 > accent2 75% > bg1 0 dash",
+            "line accent1 > accent2 75% > bg1 0 0.75 dash",
+        ),
+        ("line: accent1 > bg1 1.5", "line accent1 > bg1 90 1.5"),
+    ] {
+        let error = LookChange::read(given).unwrap_err();
+        let way_out = format!("{:?}", error.way_out());
+        assert!(way_out.contains(&format!("\"{mended}\"")), "{given}: {way_out}");
+        assert!(LookWords::kept(mended).is_some(), "{mended}");
+    }
+    let other = LookChange::read("line accent1 > bg1 90 dash 2").unwrap_err();
+    assert!(format!("{:?}", other.way_out()).contains(EXAMPLE));
+}

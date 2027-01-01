@@ -64,6 +64,30 @@ impl NewLook {
         NewLook { made, definition }
     }
 
+    /// This look without the settings of a run that `said` names (`sz`, `b`, `solidFill`...): a
+    /// look the shape has by name says them, in its list style, which a run's own would hide.
+    #[must_use]
+    pub fn without_text(mut self, said: &[&str]) -> NewLook {
+        let Some(definition) = self.definition.as_ref().filter(|_| !said.is_empty()) else {
+            return self;
+        };
+        let mut definition = Owned::open(definition);
+        let run = definition
+            .child("lstStyle")
+            .and_then(|styles| styles.child("defPPr"))
+            .and_then(|paragraph| paragraph.child("defRPr"));
+        if let Some(run) = run {
+            for name in said {
+                run.remove_attr(name);
+                if let Some(at) = run.place(name) {
+                    run.remove(at);
+                }
+            }
+            self.definition = Some(definition.close());
+        }
+        self
+    }
+
     /// Whether its definition names parts of the theme's (a picture filling the shape).
     #[must_use]
     pub fn is_related(&self) -> bool {

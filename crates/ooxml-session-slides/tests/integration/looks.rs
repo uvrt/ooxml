@@ -166,3 +166,18 @@ fn what_makes_no_look_is_refused_and_nothing_written() {
     assert!(reply.to_string().contains("look 7"), "{reply}");
     done(set(&s, &doc, one("look 7", CARD)));
 }
+
+#[test]
+fn a_gradient_line_of_one_number_is_mended_by_one_retry() {
+    let s = session();
+    let doc = opened(&s, DECK);
+    let reply = set(
+        &s,
+        &doc,
+        json!([{"name": "frame", "look": "line accent1 > accent2 90; corner 6"}]),
+    );
+    refused(&reply, "an angle, then the width");
+    let mended = json!([{"name": "frame", "look": "line accent1 > accent2 90 0.75; corner 6"}]);
+    assert_eq!(reply["error"]["valid_options"], json!([mended[0]["look"]]), "{reply}");
+    done(set(&s, &doc, mended));
+}

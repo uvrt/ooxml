@@ -11,7 +11,7 @@ use crate::args::{AddShapeItem, AddShapePreset, Bounds};
 use crate::edit::Working;
 use crate::place::Host;
 use crate::shapes::emu;
-use crate::shapes::new_look::{begun, theme_part};
+use crate::shapes::new_look::{begun_under, theme_part};
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::shape_props::{preset_geometry, Transform};
 use ooxml_slides::default_text::Made;
@@ -189,7 +189,8 @@ impl Form<'_> {
         }
     }
 
-    /// The new shape's element.
+    /// The new shape's element, in the template's default look but for what `said` names of its
+    /// runs' text, which its look by name says.
     ///
     /// # Errors
     /// The theme's part.
@@ -197,7 +198,7 @@ impl Form<'_> {
         &self,
         working: &mut Working,
         host: &Host,
-        adjustments: &[(String, i64)],
+        (adjustments, said): (&[(String, i64)], &[&str]),
         shape: &NewShape<'_>,
     ) -> Result<Element, ToolError> {
         let made = self.made();
@@ -208,7 +209,7 @@ impl Form<'_> {
             Form::Path(path) => drawn_by(shape, |a| path.geometry(a), look),
         };
         let theme = theme_part(working, &host.part);
-        begun(working, &host.part, theme.as_deref(), made, &element).map(|(element, _)| element)
+        begun_under(working, &host.part, theme.as_deref(), (made, said), &element).map(|(element, _)| element)
     }
 
     /// Says so where the item, a line without a fill, has its line hidden too.

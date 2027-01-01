@@ -21,6 +21,7 @@ mod foreign_ids;
 mod imported_tables;
 mod latin_symbols;
 mod links;
+mod look_shapes;
 mod looks;
 mod markdown;
 mod named_weights;

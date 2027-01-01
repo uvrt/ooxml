@@ -10,6 +10,7 @@ use super::change_properties;
 use crate::checks::shape_lines;
 use crate::checks::Measuring;
 use crate::edit::Working;
+use crate::looks::wear::corner_again;
 use crate::text::Found;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::transform::{of_properties, set_extent};
@@ -138,14 +139,15 @@ pub(crate) fn not_a_slide(sheet: &Sheet) -> ToolError {
     )
 }
 
-/// The shape's height set to `height`, EMU.
+/// The shape's height set to `height`, EMU; the corner a look gave it stays as many points.
 ///
 /// # Errors
 /// As [`change_properties`].
 pub(crate) fn set_height(working: &mut Working, shape: &Fitted<'_>, height: i64) -> Result<(), ToolError> {
     change_properties(working, shape.part, shape.local, |properties, a| {
         set_extent(of_properties(properties, a), a, None, Some(height), &shape.inherited);
-    })
+    })?;
+    corner_again(working, shape.part, shape.local)
 }
 
 /// The least height at which the shape's text fits (`needed <= available`), and the shape
