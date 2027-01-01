@@ -1,0 +1,90 @@
+{
+ "_about": "How PowerPoint for Windows 2612 (16.0.20625) draws a table that names no table style, or one that neither the deck nor PowerPoint has (decision table-plain-2027-01-01): made-up decks, saved as PDF by a script and read from it (1 January 2027). Each deck has the same 12 tables of 3 by 3 cells on two slides: none (an empty a:tblPr), none-flags (header row and banded rows on), no-tblPr, unknown and unknown-flags (an id nobody has), grid and grid-flags (No Style, Table Grid), none-own, unknown-own and grid-own (cells with a fill, a 3 pt red lower line, four noFill lines, and a merged pair), def-own (the deck's default named), none-all (all six flags on). `lines`: the strokes, `width colour`: how many; `fills`: as many; `text`: `face size colour`: how many runs. The plain tables are alike in every deck, whatever their flags and `def`: 1 pt black lines, also where the theme's text colour is another; Table Grid's are in the text colour (tx1). The text is in the theme's body face and text colour, with otherStyle's size and not its face or colour. In table-plain-other.pptx the tables of the upper row grew into those below them: the counts of def-own and none-all take in a row of those. `also`: seen in decks of one table each. table-plain.pptx and table-plain-other.pptx are the third and the fourth deck; the others and the PDFs are not committed.",
+ "also": {"own id in small letters": "the own style", "inline a:tableStyle": "the deck's own style of its id", "empty a:tableStyleId": "the file is not opened", "a:tableStyleId without a GUID (Medium)": "the file is not opened"},
+ "decks": [
+  {"deck": "light, def a style of the deck's own", "file": null, "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "grid": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "grid-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "none-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "unknown-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "grid-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "def-own": {"lines": {"3.00 #00AA00": 8}, "fills": {"#3366AA": 3, "#FFEECC": 6}, "text": {"Aptos,BoldItalic 18.0 #FFFFFF": 3, "Aptos,Italic 18.0 #AA00AA": 6}},
+   "none-all": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}}
+  }},
+  {"deck": "light, dk1 1F3864, lt1 FFF2CC, body face Georgia, def Medium Style 2 - Accent 1", "file": null, "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "grid": {"lines": {"1.00 #1F3864": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "grid-flags": {"lines": {"1.00 #1F3864": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "none-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #1F3864": 8}},
+   "unknown-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #1F3864": 8}},
+   "grid-own": {"lines": {"1.00 #1F3864": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #1F3864": 8}},
+   "def-own": {"lines": {"1.00 #FFF2CC": 7, "3.00 #FFF2CC": 1}, "fills": {"#156082": 3, "#CCD2D8": 3, "#E7EAED": 3}, "text": {"Georgia-Bold 18.0 #FFF2CC": 3, "Georgia 18.0 #1F3864": 6}},
+   "none-all": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}}
+  }},
+  {"deck": "that theme, the master's tx1 mapped to lt1, def a style of the deck's own", "file": "table-plain.pptx", "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "grid": {"lines": {"1.00 #FFF2CC": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "grid-flags": {"lines": {"1.00 #FFF2CC": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}},
+   "none-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #FFF2CC": 8}},
+   "unknown-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #FFF2CC": 8}},
+   "grid-own": {"lines": {"1.00 #FFF2CC": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #FFF2CC": 8}},
+   "def-own": {"lines": {"3.00 #00AA00": 8}, "fills": {"#3366AA": 3, "#FFEECC": 6}, "text": {"Georgia-BoldItalic 18.0 #FFFFFF": 3, "Georgia-Italic 18.0 #AA00AA": 6}},
+   "none-all": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #FFF2CC": 9}}
+  }},
+  {"deck": "Office theme, tx1 mapped to lt1, the master's otherStyle 24 pt red Courier New, def Medium Style 2 - Accent 1", "file": "table-plain-other.pptx", "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "grid": {"lines": {"1.00 #FFFFFF": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "grid-flags": {"lines": {"1.00 #FFFFFF": 8}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 9}},
+   "none-own": {"lines": {"1.00 #000000": 8, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 24.0 #FFFFFF": 7}},
+   "unknown-own": {"lines": {"1.00 #000000": 8, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 24.0 #FFFFFF": 7}},
+   "grid-own": {"lines": {"1.00 #FFFFFF": 8, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 24.0 #FFFFFF": 7}},
+   "def-own": {"lines": {"1.00 #000000": 2, "1.00 #FFFFFF": 7, "3.00 #FFFFFF": 1}, "fills": {"#156082": 3, "#CCD2D8": 3, "#E7EAED": 3}, "text": {"Aptos 24.0 #FFFFFF": 2, "Aptos,Bold 24.0 #FFFFFF": 3, "Aptos 24.0 #000000": 6}},
+   "none-all": {"lines": {"1.00 #000000": 10}, "fills": {}, "text": {"Aptos 24.0 #FFFFFF": 11}}
+  }},
+  {"deck": "light, no table styles part", "file": null, "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "grid": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "grid-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}},
+   "none-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "unknown-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "grid-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Aptos 18.0 #000000": 8}},
+   "def-own": {"lines": {"1.00 #FFFFFF": 7, "3.00 #FFFFFF": 1}, "fills": {"#156082": 3, "#CCD2D8": 3, "#E7EAED": 3}, "text": {"Aptos,Bold 18.0 #FFFFFF": 3, "Aptos 18.0 #000000": 6}},
+   "none-all": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Aptos 18.0 #000000": 9}}
+  }},
+  {"deck": "as the second, def a style of the deck's own, and the deck defines one of its own under No Style, Table Grid's id", "file": null, "tables": {
+   "none": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "none-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "no-tblPr": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "unknown": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "unknown-flags": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}},
+   "grid": {"lines": {"3.00 #00AA00": 8}, "fills": {"#FFEECC": 9}, "text": {"Georgia-Italic 18.0 #AA00AA": 9}},
+   "grid-flags": {"lines": {"3.00 #00AA00": 8}, "fills": {"#3366AA": 3, "#FFEECC": 6}, "text": {"Georgia-BoldItalic 18.0 #FFFFFF": 3, "Georgia-Italic 18.0 #AA00AA": 6}},
+   "none-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #1F3864": 8}},
+   "unknown-own": {"lines": {"1.00 #000000": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1}, "text": {"Georgia 18.0 #1F3864": 8}},
+   "grid-own": {"lines": {"3.00 #00AA00": 10, "3.00 #FF0000": 1}, "fills": {"#FFCC00": 1, "#3366AA": 2, "#FFEECC": 5}, "text": {"Georgia-BoldItalic 18.0 #FFFFFF": 3, "Georgia-Italic 18.0 #AA00AA": 5}},
+   "def-own": {"lines": {"3.00 #00AA00": 8}, "fills": {"#3366AA": 3, "#FFEECC": 6}, "text": {"Georgia-BoldItalic 18.0 #FFFFFF": 3, "Georgia-Italic 18.0 #AA00AA": 6}},
+   "none-all": {"lines": {"1.00 #000000": 8}, "fills": {}, "text": {"Georgia 18.0 #1F3864": 9}}
+  }}
+ ]
+}

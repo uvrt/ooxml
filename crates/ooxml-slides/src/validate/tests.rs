@@ -103,3 +103,28 @@ fn a_kept_validator_finds_what_a_fresh_check_finds() {
     assert_eq!(found[4][0].code, "no-content-type");
     assert_eq!(validator.check(&sound), check(&sound), "the deck opened again");
 }
+
+/// Not 0.1's: PowerPoint does not open a deck whose `a:tableStyleId` is no GUID
+/// (`table-plain.json`); a table without one is sound, and one in small letters.
+#[test]
+fn a_table_style_id_that_is_no_guid_is_a_problem() {
+    let with = |properties: &str| {
+        let table = format!("<a:tbl>{properties}<a:tblGrid/></a:tbl></p:spTree>");
+        said(&deck(&[("ppt/slides/slide1.xml", "</p:spTree>", &table)]))
+    };
+    assert!(with("<a:tblPr/>").is_empty());
+    let small = "{11111111-2222-4333-8444-5555555555ab}";
+    assert!(with(&format!("<a:tblPr><a:tableStyleId>{small}</a:tableStyleId></a:tblPr>")).is_empty());
+    for broken in [
+        "<a:tableStyleId/>",
+        "<a:tableStyleId> </a:tableStyleId>",
+        "<a:tableStyleId>Medium</a:tableStyleId>",
+    ] {
+        let found = with(&format!("<a:tblPr>{broken}</a:tblPr>"));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with("[table-style] ppt/slides/slide1.xml: a table whose a:tableStyleId is no"),
+            "{found:?}"
+        );
+    }
+}

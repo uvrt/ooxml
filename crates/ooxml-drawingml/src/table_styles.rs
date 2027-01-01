@@ -2,7 +2,8 @@
 //! each region's fill, text and edges), a deck's list of them ([`TableStyles`]), and
 //! PowerPoint's built-in styles: their names ([`BUILTIN`], [`builtin_name`]) and what each
 //! draws ([`builtin`], from `data/table-styles.tsv`), in the same model a deck's own style is read into
-//! ([`crate::read::table_style`]), so a resolver cannot tell the two apart.
+//! ([`crate::read::table_style`]), so a resolver cannot tell the two apart; and how PowerPoint
+//! draws a table without a style ([`plain`]), as one more.
 //!
 //! **Why the catalogue exists.** PowerPoint writes no definition of a built-in style into a
 //! deck, not even for the style a table in it uses (`names`' measurement), so a table naming
@@ -20,7 +21,9 @@
 //! how wrong candidates were dropped. The borders that sweep did not read -- every "Light
 //! Style 2" style's 1 pt lines round the table, along each odd banded row and down each odd
 //! banded column -- were measured apart in PowerPoint 16 (production feedback round 3) and
-//! are in the file. "Themed Style 1" and "Themed Style 2" draw on the theme's format scheme,
+//! are in the file. "No Style" and "Light Style" are in the master's text and background colours
+//! (`tx1`, `bg1`), the others in the theme's `dk1` and `lt1`: PowerPoint for Windows,
+//! `observations/windows/table-builtins.json`. "Themed Style 1" and "Themed Style 2" draw on the theme's format scheme,
 //! so the file keeps them as `a:tblStyle` definitions written from their own measurement
 //! (`crates/ooxml-drawingml/tools/derive_themed_table_styles.py`: five themes built to tell the indices and `phClr`
 //! apart), read like a deck's style. With 0.3.10 gone the file is the source of truth: a
@@ -216,22 +219,75 @@ impl TableStyle {
     }
 }
 
-/// A deck's `a:tblStyleLst`.
+/// A deck's `a:tblStyleLst`, without its `def`: that is a new table's style, not the one of a
+/// table that names none ([`plain`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableStyles {
-    /// `def`: the style a table naming none uses.
-    pub default_id: Option<String>,
     /// The deck's own styles, in order.
     pub styles: Vec<Arc<TableStyle>>,
 }
 
 impl TableStyles {
-    /// The deck's own style `id` (exactly as written; the last of that id, as 0.3.10 keeps
-    /// them).
+    /// The deck's own style `id` (any case, as PowerPoint takes it: `table-plain.json`; the last
+    /// of that id, as 0.3.10 keeps them).
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Arc<TableStyle>> {
-        self.styles.iter().rev().find(|s| s.id == id)
+        self.styles.iter().rev().find(|s| s.id.eq_ignore_ascii_case(id))
     }
+}
+
+/// The line PowerPoint draws on an edge that nothing states, of a deck's own style or of a table
+/// without one: 1 pt, black whatever the theme's colours are.
+#[must_use]
+pub fn unstated_edge() -> Border {
+    Border::Line(Box::new(Outline {
+        width: Some(12_700.0),
+        fill: Some(Fill::Solid(SourceColour::Srgb {
+            hex: "000000".into(),
+            transforms: Vec::new(),
+            linear: None,
+        })),
+        ..Outline::default()
+    }))
+}
+
+/// A table without a style, or with one nobody has, as PowerPoint for Windows draws it
+/// (`table-plain.json`): [`unstated_edge`] on every edge, no fill, text in the theme's body face
+/// and text colour, and no region for a flag to show. Not "No Style, Table Grid", whose lines are
+/// in the text colour.
+#[must_use]
+pub fn plain() -> Arc<TableStyle> {
+    static PLAIN: OnceLock<Arc<TableStyle>> = OnceLock::new();
+    let style = || {
+        let edge = || Some(unstated_edge());
+        let whole = RegionStyle {
+            text: Some(RegionText {
+                latin: Some("+mn-lt".to_owned()),
+                colour: Some(catalogue::scheme_colour("tx1")),
+                ..RegionText::default()
+            }),
+            borders: Borders {
+                left: edge(),
+                right: edge(),
+                top: edge(),
+                bottom: edge(),
+                inside_h: edge(),
+                inside_v: edge(),
+            },
+            ..RegionStyle::default()
+        };
+        let mut regions: [Option<RegionStyle>; Region::COUNT] = Default::default();
+        if let Some(slot) = regions.get_mut(Region::WholeTable.rank()) {
+            *slot = Some(whole);
+        }
+        Arc::new(TableStyle {
+            id: String::new(),
+            name: None,
+            background: None,
+            regions,
+        })
+    };
+    Arc::clone(PLAIN.get_or_init(style))
 }
 
 /// The built-in style `guid` names (any case), as PowerPoint draws it; `None` for a GUID that

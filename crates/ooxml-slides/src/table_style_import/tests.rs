@@ -150,3 +150,20 @@ fn a_look_is_the_same_whatever_its_prefix_name_or_an_empty_border_list() {
     assert!(alike(&one, &two) && !alike(&one, &bold));
     assert_eq!(default_of(&with_default_style(&one, MEDIUM)), MEDIUM);
 }
+
+#[test]
+fn an_empty_style_id_does_not_come_along() {
+    let (ours, source) = (deck(TARGET, &[target()]), deck(MEDIUM, &[]));
+    for look in [Look::Target, Look::Source] {
+        let xml =
+            format!(r#"<a:x xmlns:a="{A}"><a:tbl><a:tblPr bandRow="1"><a:tableStyleId/></a:tblPr></a:tbl></a:x>"#);
+        let tree = parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+        let mut told = Vec::new();
+        let mut styles = StyleImport::new(&ours, &source, look).unwrap();
+        let root = styles.restyled(tree.root(), &mut told).unwrap();
+        let written = String::from_utf8(root.write()).unwrap();
+        assert!(written.contains(r#"<a:tblPr bandRow="1"/>"#), "{written}");
+        assert!(told.is_empty());
+        assert!(styles.restyled(&root, &mut told).is_none());
+    }
+}

@@ -731,6 +731,10 @@ id = "table-bands-2026-12-31"
 reason = "A table's bands leave out the header row, the total row, the first and the last column where the table shows them and its style has a look for them, also an empty one; where the style has none, the bands go over them and start at the first row or column. Measured in PowerPoint for Windows (observations/windows/table-styles.json; an empty total row or last column is inferred). 0.1 left them out by the table's flags alone. Every style built into PowerPoint that has bands has all four; round 89, lane tablestyles"
 
 [[decision]]
+id = "table-builtins-dark-2027-01-01"
+reason = "PowerPoint's built-in table styles No Style, No Grid, No Style, Table Grid and Light Style 1, 2 and 3, plain and in each accent, take the master's text and background colours (tx1, bg1) where the catalogue said the theme's dk1 and lt1; the Themed, Medium and Dark ones take dk1 and lt1, as it said. Measured in PowerPoint for Windows with the master's colours both ways round (observations/windows/table-builtins.json). On a master that maps tx1 to dk1 nothing changes; on a dark one those 23 styles were drawn dark on dark; round 89, lane nostyle, main's ruling"
+
+[[decision]]
 id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
@@ -757,6 +761,10 @@ reason = "the text of a table cell merged over columns is wrapped and drawn in t
 [[decision]]
 id = "table-places-2026-12-29"
 reason = "ppt_read_slides geometry gives where a table's rows and columns are on the slide, points, as drawn: row_y and column_x in the entry's table, each with the end of the last, for the rows and columns whose cells it gives; none for a table drawn turned, whose rows are at no one y (round 84; main's OK 2026-12-29)"
+
+[[decision]]
+id = "table-plain-2027-01-01"
+reason = "a table that names no table style, or one that neither the deck nor PowerPoint has, is drawn as PowerPoint for Windows draws it (observations/windows/table-plain.json): a 1 pt line on every edge, black whatever the theme's colours are, no fill, the text in the theme's body face and text colour, whatever its flags and the deck's default style. It is not No Style, Table Grid, whose lines are in the text colour. 0.1 drew a table without an id in the deck's default, and one with an unknown id without lines. ppt_set_theme no longer counts a table without an id among the default's. A deck's own style is found by its id in any case of letters. An a:tableStyleId that is no GUID, an empty one too, with which PowerPoint does not open the file, is a problem of its own (table-style), and does not come along from another deck; round 89, lane nostyle"
 
 [[decision]]
 id = "table-row-spans-2026-12-26"

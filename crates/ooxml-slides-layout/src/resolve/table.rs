@@ -1,8 +1,7 @@
 //! Owns: a table resolved through its style, as pptx2svg 0.3.10 resolves one
 //! (`resolve/view.py`'s `_resolve_table`):
-//! - its style: the deck's own (`ppt/tableStyles.xml`) of its `a:tableStyleId`, else the
-//!   built-in of that GUID ([`ooxml_drawingml::table_styles::builtin`]); the deck's default
-//!   where the table names none; none for an id neither knows;
+//! - its style: the one its `a:tableStyleId` names, plain where it names none or one nobody has
+//!   ([`ooxml_slides::Deck::table_style_drawn`]);
 //! - a deck's own style as PowerPoint draws it: each `wholeTbl` edge it leaves unstated a
 //!   1 pt black line (measured in PowerPoint 16, production feedback round 3; a built-in's id
 //!   and a style without `wholeTbl` left alone);
@@ -108,20 +107,6 @@ fn span(value: i64) -> usize {
     usize::try_from(value.max(1)).unwrap_or(1)
 }
 
-/// A line drawn 1 pt black: what PowerPoint draws for an edge a deck's own style leaves
-/// unstated.
-fn black_hairline() -> Border {
-    Border::Line(Box::new(Outline {
-        width: Some(12_700.0),
-        fill: Some(Fill::Solid(ooxml_colour::SourceColour::Srgb {
-            hex: "000000".into(),
-            transforms: Vec::new(),
-            linear: None,
-        })),
-        ..Outline::default()
-    }))
-}
-
 /// A deck's own style as PowerPoint draws it: every `wholeTbl` edge it leaves unstated a 1 pt
 /// black line. A built-in style's id and a style without `wholeTbl` are left alone.
 fn unstated_edges_black(style: &TableStyle) -> Cow<'_, TableStyle> {
@@ -151,7 +136,7 @@ fn unstated_edges_black(style: &TableStyle) -> Cow<'_, TableStyle> {
             &mut b.inside_h,
             &mut b.inside_v,
         ] {
-            edge.get_or_insert_with(black_hairline);
+            edge.get_or_insert_with(table_styles::unstated_edge);
         }
     }
     Cow::Owned(owned)
@@ -232,11 +217,8 @@ impl Grid<'_> {
     }
 
     /// `style` laid onto the cell at `at`, region over region.
-    fn cell_style<'s>(&self, style: Option<&'s TableStyle>, at: (usize, usize), cell: &TableCell) -> CellStyle<'s> {
+    fn cell_style<'s>(&self, style: &'s TableStyle, at: (usize, usize), cell: &TableCell) -> CellStyle<'s> {
         let mut merged = CellStyle::default();
-        let Some(style) = style else {
-            return merged;
-        };
         if self.rows == 0 || self.columns == 0 {
             return merged;
         }
@@ -317,7 +299,7 @@ struct Edges<'t, 's> {
 }
 
 impl<'t, 's> Edges<'t, 's> {
-    fn of(grid: Grid<'t>, style: Option<&'s TableStyle>) -> Edges<'t, 's> {
+    fn of(grid: Grid<'t>, style: &'s TableStyle) -> Edges<'t, 's> {
         let row = |(r, row): (usize, &tree::TableRow)| {
             let cells = row.cells.iter().enumerate();
             cells.map(|(c, cell)| grid.cell_style(style, (r, c), cell)).collect()
@@ -402,9 +384,9 @@ fn text_layer(text: &RegionText) -> ListStyle {
 impl SheetContext<'_> {
     /// A table resolved through its style (the module's docs).
     pub(super) fn table(&self, table: &tree::Table, part: &str) -> TableLook {
-        let found = self.table_style(table);
-        let style = found.as_deref().map(unstated_edges_black);
-        let style = style.as_deref();
+        let found = self.deck.table_style_drawn(table.style_id.as_deref());
+        let style = unstated_edges_black(&found);
+        let style = &*style;
         let grid = Grid {
             table,
             rows: table.rows.len(),
@@ -421,9 +403,8 @@ impl SheetContext<'_> {
                 .collect(),
         };
         let rows = table.rows.iter().zip(&edges.styles).enumerate().map(row).collect();
-        let (background, effects) = style
-            .and_then(|s| s.background.as_ref())
-            .map_or((None, None), |b| self.table_background(b, part));
+        let (background, effects) =
+            (style.background.as_ref()).map_or((None, None), |b| self.table_background(b, part));
         TableLook {
             columns: table.columns.clone(),
             rows,
@@ -436,7 +417,7 @@ impl SheetContext<'_> {
     /// The table of `grid` with the cells `only` names, each as [`SheetContext::table`] resolves
     /// it but without its edges, which are drawn with the whole; of their neighbours in a row the
     /// spans.
-    fn only_cells(&self, (grid, style): (&Grid<'_>, Option<&TableStyle>), only: &OnlyCells, part: &str) -> TableLook {
+    fn only_cells(&self, (grid, style): (&Grid<'_>, &TableStyle), only: &OnlyCells, part: &str) -> TableLook {
         let asked: HashSet<usize> = only.cells.iter().map(|at| at.0).collect();
         let cell = |at: (usize, usize), cell: &TableCell| match only.cells.contains(&at) {
             true => self.table_cell(
@@ -471,21 +452,6 @@ impl SheetContext<'_> {
             background: None,
             effects: None,
         }
-    }
-
-    /// The table's style: the deck's own of its id (else of the deck's default), else the
-    /// built-in of that GUID; none where neither knows it.
-    fn table_style(&self, table: &tree::Table) -> Option<std::sync::Arc<TableStyle>> {
-        let list = self.deck.table_style_list().ok().flatten();
-        let id = table
-            .style_id
-            .clone()
-            .or_else(|| list.as_ref().and_then(|l| l.default_id.clone()))
-            .filter(|id| !id.is_empty())?;
-        if let Some(own) = list.as_ref().and_then(|l| l.get(&id)) {
-            return Some(std::sync::Arc::clone(own));
-        }
-        table_styles::builtin(&id)
     }
 
     /// The edges of the cell `at` as they are drawn: a side with one line for all of its length,

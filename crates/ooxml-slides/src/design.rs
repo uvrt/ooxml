@@ -213,7 +213,7 @@ impl Deck {
         Ok(counts)
     }
 
-    /// The deck's `ppt/tableStyles.xml` read (its default style's id and its own styles), from
+    /// The deck's `ppt/tableStyles.xml` read (its own styles), from
     /// the presentation's first table styles relationship; `None` where it has none.
     ///
     /// # Errors

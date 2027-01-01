@@ -3348,3 +3348,14 @@ tool = "describe"
 at = 2
 fields = ["result.data.theme.table_styles.own[0]", "result.data.theme.table_styles.own[0].look", "result.data.theme.table_styles.own[0].style"]
 cause = "round 89 (decision table-styles-described-2026-12-31): the name of each own table style comes with its look in words"
+
+# new-shape-look-2026-12-31: an item of ppt_add_shape takes look.
+
+[[difference]]
+decision = "new-shape-look-2026-12-31"
+stream = "tests/test_tools"
+case = "test_tools::test_a_key_one_level_off_says_where_it_belongs#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.error.valid_options[18]"]
+cause = "round 89 (decision new-shape-look-2026-12-31): ppt_add_shape's items take look, so the refusal's sorted list of its keys is one longer (the places before its last are in round 75's and round 80's entries above); the message and its field are the same"
