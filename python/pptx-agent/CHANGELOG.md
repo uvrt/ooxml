@@ -5,7 +5,7 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
-## 0.2.25 -- v2027.1.1
+## 0.2.25 -- v2027.01.01
 
 ### Added
 

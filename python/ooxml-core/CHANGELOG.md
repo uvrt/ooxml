@@ -3,7 +3,7 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
-## 0.13.29 -- v2027.1.1
+## 0.13.29 -- v2027.01.01
 
 ### Added
 

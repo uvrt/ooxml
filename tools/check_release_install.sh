@@ -83,7 +83,7 @@
 # fits it, and gives text that does not wrap a line for each break.
 # v2026.12.30.2: pptx-agent breaks a long chart title and starts its plot under it, puts a centred text's bullet
 # beside it, and stands a line in its face as Windows does.
-# v2027.1.1: pptx-agent keeps a deck's own table style and looks, which shapes, icons and drawings take and follow,
+# v2027.01.01: pptx-agent keeps a deck's own table style and looks, which shapes, icons and drawings take and follow,
 # places a table in a drawing, and tells a covered text and what departs from the template.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
@@ -1928,7 +1928,7 @@ print(f"  titles ok: a long chart title in {len(lines)} lines with its plot unde
 PY
     "$work/$agent/bin/python" - "$root" <<'PY'
 # pptx-agent: the deck's own table style and looks on tables, shapes, icons and drawings, followed when they change,
-# told by check where something departs, and a placed table, a reference in a drawing and a hidden text (v2027.1.1)
+# told by check where something departs, and a placed table, a reference in a drawing and a hidden text (v2027.01.01)
 import sys
 from ooxml_edit.tools import Toolbox
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS

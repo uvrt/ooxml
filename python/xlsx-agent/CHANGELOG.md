@@ -5,7 +5,7 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
-## 0.2.22 -- v2027.1.1
+## 0.2.22 -- v2027.01.01
 
 ### Fixed
 
