@@ -25,7 +25,7 @@ impl Drawn {
         let (mut lines, mut fills, mut texts) = (HashSet::new(), HashSet::new(), HashSet::new());
         let solid = |fill: &Resolved| match fill {
             Resolved::Solid(colour) => colour.hex().to_uppercase(),
-            other => panic!("{other:?}"),
+            other => format!("{other:?}"),
         };
         for cell in look.rows.iter().flat_map(|row| &row.cells) {
             let b = &cell.borders;
