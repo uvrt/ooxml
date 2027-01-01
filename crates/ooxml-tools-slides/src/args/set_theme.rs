@@ -1,6 +1,7 @@
 //! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, with `default_text`: decision
 //! default-text-2026-12-27; with `table_style`: table-style-made-2026-12-31; and with
-//! `looks`: shape-looks-2026-12-31; its shapes following: looks-followed-2027-01-01).
+//! `looks`: shape-looks-2026-12-31; its shapes following: looks-followed-2027-01-01; with
+//! `default_shape`: default-shape-2027-01-01).
 //!
 //! Must not: hold a handler.
 
@@ -152,4 +153,7 @@ pub struct SetTheme {
     /// Named looks for shapes, made or changed: what you leave out stays; shapes that have one follow.
     #[arg(map_as_pairs)]
     pub looks: Option<Vec<SetThemeLook>>,
+    /// The look new shapes get, a person's too; none removes it.
+    #[arg(empty_is_absent)]
+    pub default_shape: Option<String>,
 }

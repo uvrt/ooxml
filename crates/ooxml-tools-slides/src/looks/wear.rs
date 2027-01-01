@@ -29,7 +29,7 @@ use ooxml_drawingml::svg_design::{Dress, DressIcon, DressText};
 use ooxml_drawingml::text_format::{colour_element, py_round};
 use ooxml_drawingml::transform::rotation_of;
 use ooxml_schema::orders::local::{PARAGRAPH_PROPERTIES, RUN_PROPERTIES};
-use ooxml_slides::looks::{home, kept, with_worn, Worn};
+use ooxml_slides::looks::{home, kept, with_worn, KeptLook, Worn};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::SlidesError;
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -67,6 +67,8 @@ const LIST_STYLE: Order = &[
 pub(crate) struct DeckLook {
     name: String,
     words: LookWords,
+    /// Whether nobody named it: new shapes get it.
+    default: bool,
 }
 
 /// The shape a look is given to.
@@ -142,7 +144,17 @@ impl DeckLook {
         Ok(Some(DeckLook {
             name: found.name.clone(),
             words,
+            default: false,
         }))
+    }
+
+    /// The look a new shape is given that names none; `None` where its words are not read here.
+    pub(crate) fn by_default(look: &KeptLook) -> Option<DeckLook> {
+        Some(DeckLook {
+            name: look.name.clone(),
+            words: LookWords::kept(&look.words)?,
+            default: true,
+        })
     }
 
     pub(crate) fn name(&self) -> &str {
@@ -276,7 +288,9 @@ impl DeckLook {
         })?
         .flatten();
         if corner == Some(None) {
-            warnings.push(format!("{address}: only a rectangle takes the corner of a look"));
+            if !self.default {
+                warnings.push(format!("{address}: only a rectangle takes the corner of a look"));
+            }
             gives.take_out(Piece::Corner);
         }
         if wearer.own.contains(&Piece::Line) {
@@ -411,21 +425,28 @@ pub(super) fn listed(body: &mut Owned, a: &Name, text: &TextWords) {
         let run = styles
             .sub(a, level, Some(LIST_STYLE))
             .sub(a, "defRPr", Some(PARAGRAPH_PROPERTIES));
-        if let Some(size) = text.size {
-            run.set_attr("sz", &format!("{:.0}", size * 100.0));
+        run_says(run, a, text);
+    }
+}
+
+/// `run`, a run's properties, saying `text`.
+pub(super) fn run_says(run: &mut Owned, a: &Name, text: &TextWords) {
+    if let Some(size) = text.size {
+        run.set_attr("sz", &format!("{:.0}", size * 100.0));
+    }
+    for (name, on) in [("b", text.bold), ("i", text.italic)] {
+        if let Some(on) = on {
+            run.set_attr(name, if on { "1" } else { "0" });
         }
-        for (name, on) in [("b", text.bold), ("i", text.italic)] {
-            if let Some(on) = on {
-                run.set_attr(name, if on { "1" } else { "0" });
-            }
-        }
-        if let Some(colour) = &text.colour {
-            if let Some(at) = run.place("solidFill") {
+    }
+    if let Some(colour) = &text.colour {
+        for fill in ["solidFill", "gradFill"] {
+            if let Some(at) = run.place(fill) {
                 run.remove(at);
             }
-            let fill = Owned::like(a, "solidFill").with(colour_element(a, colour));
-            run.insert_ordered(Some(RUN_PROPERTIES), fill);
         }
+        let fill = Owned::like(a, "solidFill").with(colour_element(a, colour));
+        run.insert_ordered(Some(RUN_PROPERTIES), fill);
     }
 }
 

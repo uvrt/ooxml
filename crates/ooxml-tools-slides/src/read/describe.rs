@@ -3,7 +3,7 @@
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
 //! comment threads. The size and font new text gets only where they are not 18 pt and the
-//! theme's body font ([`default_text`]); the deck's looks for shapes, where it has any, each in its words. A master, layout or slide that states its own background gives it as
+//! theme's body font ([`default_text`]); the deck's looks for shapes, where it has any, each in its words, and which of them new shapes get. A master, layout or slide that states its own background gives it as
 //! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
 //! layout's name more than one layout has gives the background it shows, which its layout's
 //! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).
@@ -17,6 +17,8 @@ use crate::read::table_looks::insert_own;
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
 use ooxml_drawingml::source::Fill;
+use ooxml_slides::default_shape::written;
+use ooxml_slides::looks::default_look;
 use ooxml_slides::{Deck, SlideEntry, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
@@ -373,6 +375,10 @@ fn theme(deck: &Deck, master: Option<&str>, default_text: Option<Value>) -> Resu
     out.insert("tints".into(), Value::Object(tints));
     out.insert("table_styles".into(), Value::Object(styles));
     let looks = ooxml_slides::looks::kept_under(deck, master)?;
+    let default = default_shape(deck, master)?;
+    if let Some(default) = default {
+        out.insert("default_shape".into(), default.into());
+    }
     if !looks.is_empty() {
         let said = looks.into_iter().map(|look| (look.name, Value::from(look.words)));
         out.insert("looks".into(), Value::Object(said.collect()));
@@ -381,6 +387,29 @@ fn theme(deck: &Deck, master: Option<&str>, default_text: Option<Value>) -> Resu
         out.insert("default_text".into(), default);
     }
     Ok(Value::Object(out))
+}
+
+/// The look new shapes get, one of those `deck` keeps in the theme of its `first` master; said with it
+/// where a person set another default since, on some masters or all.
+fn default_shape(deck: &Deck, first: Option<&str>) -> Result<Option<String>, SlidesError> {
+    let tree = |theme: Option<&str>| Ok::<_, SlidesError>(theme.map(|t| deck.package().tree(t)).transpose()?.flatten());
+    let home = tree(first.and_then(|first| deck.theme_of(first)))?;
+    let Some(look) = home.and_then(|home| default_look(home.root())) else {
+        return Ok(None);
+    };
+    let (mut theirs, mut ours) = (0, 0);
+    for master in deck.masters()? {
+        match tree(deck.theme_of(&master.part))?.and_then(|theme| written(theme.root())) {
+            Some(there) if there.stands => ours += 1,
+            Some(_) => theirs += 1,
+            None => {}
+        }
+    }
+    Ok(Some(match (theirs, ours) {
+        (0, _) => look.name,
+        (_, 0) => format!("{}, but a person set another default", look.name),
+        _ => format!("{}, but on {theirs} master(s) a person set another default", look.name),
+    }))
 }
 
 /// How the built-in table styles' names go, in brief (0.1's `BUILTIN_NAMES`).

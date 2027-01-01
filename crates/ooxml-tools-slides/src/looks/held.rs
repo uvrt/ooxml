@@ -48,9 +48,11 @@ const CORNER: f64 = 0.5;
 pub(crate) struct Defaults([Element; 3]);
 
 impl Defaults {
-    /// Those of `theme` (an `a:theme`).
-    pub(crate) fn of(theme: Option<&Element>) -> Defaults {
-        Defaults([Made::Shape, Made::TextBox, Made::Line].map(|made| NewLook::of(theme, made).given_to(&bare(made))))
+    /// Those of `theme` (an `a:theme`): the template's own where the deck's look `default` is written
+    /// over them, as a shape that has that look has it of a look.
+    pub(crate) fn of(theme: Option<&Element>, default: Option<&KeptLook>) -> Defaults {
+        let given = |made| NewLook::of_template(theme, made, default).given_to(&bare(made));
+        Defaults([Made::Shape, Made::TextBox, Made::Line].map(given))
     }
 
     fn properties(&self, made: Made) -> Option<&Element> {

@@ -416,6 +416,8 @@ impl Follow<'_> {
             return Ok(Brought::default());
         };
         let deck = working.deck().clone();
+        // (one dressed sample for all: where the copies have different masters, a piece that goes back to
+        // the template's default has that of the first copy's theme)
         let copy = self.copies.first().and_then(|id| deck.slide(*id));
         let here = copy.and_then(|copy| deck.theme_of(copy.master.as_deref()?));
         let from = sample.master.as_deref().and_then(|master| other.theme_of(master));

@@ -64,6 +64,24 @@ fn tiles_have_a_look_and_follow_it() {
 }
 
 #[test]
+fn tiles_without_a_look_have_the_one_new_shapes_get() {
+    let s = host(TWO_MASTERS, 4);
+    let given = json!({"doc": "d1", "looks": {"card": CARD}, "default_shape": "card"});
+    ok(&s, "ppt_set_theme", given);
+    let grid = json!({"columns": 2, "gap": 12, "box": {"x": 40, "y": 100, "w": 640, "h": 380}});
+    let count = || part(&s, "slides/slide3.xml").matches("look=\"card\"").count();
+    let made = tiles(&s, "{name}", json!({"grid": grid}));
+    assert_eq!(made["ok"], json!(true), "{made:#}");
+    assert_eq!(count(), 4);
+    ok(&s, "undo", json!({"doc": "d1"}));
+    let none = tiles(&s, "{name}", json!({"grid": grid, "look": "none"}));
+    assert_eq!((&none["ok"], count()), (&json!(true), 0), "{none:#}");
+    // like another shape: that one's format, here none
+    let like = tiles(&s, "{name}", json!({"grid": grid, "like": none["created"][0]}));
+    assert_eq!((&like["ok"], count()), (&json!(true), 0), "{like:#}");
+}
+
+#[test]
 fn a_look_beside_another_shapes_format_is_refused_with_the_call_that_works() {
     let s = host(TWO_MASTERS, 2);
     let looks = json!([{"name": "card", "look": CARD}]);

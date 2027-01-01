@@ -52,6 +52,7 @@ pub mod compare;
 pub mod copies;
 pub mod copies_of;
 mod deck;
+pub mod default_shape;
 pub mod default_text;
 mod design;
 pub mod given;

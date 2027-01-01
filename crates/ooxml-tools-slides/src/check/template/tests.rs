@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use crate::looks::defined::defining;
+use crate::looks::words::LookWords;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::looks::{home, with_looks, KeptLook};
 use std::sync::Arc;
@@ -59,6 +61,11 @@ fn table(id: u32, style: &str, cell: impl Fn(usize, usize) -> String) -> String 
 
 /// What a check tells of the sample with `slides` in the place of its first ones, keeping `looks`.
 fn told(looks: &[(&str, &str)], slides: &[String]) -> Value {
+    told_with(looks, None, slides)
+}
+
+/// [`told`], where the look `default` is the one new shapes get.
+fn told_with(looks: &[(&str, &str)], default: Option<(&str, &str)>, slides: &[String]) -> Value {
     let mut package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
     for (n, shapes) in slides.iter().enumerate() {
         let xml = format!(
@@ -74,7 +81,11 @@ fn told(looks: &[(&str, &str)], slides: &[String]) -> Value {
             words: (*words).to_owned(),
         })
         .collect();
-    let theme = with_looks(package.tree(&part).unwrap().unwrap().root(), &looks);
+    let tree = package.tree(&part).unwrap().unwrap();
+    let mut theme = with_looks(tree.root(), &looks, default.map(|(name, _)| name));
+    if let Some((_, words)) = default {
+        theme = defining(&theme, &LookWords::kept(words).unwrap(), words).unwrap();
+    }
     let deck = Deck::read(package.with_bytes(&part, Arc::from(theme.write()))).unwrap();
     let ids: Vec<u32> = deck.slides().iter().take(slides.len()).map(|slide| slide.id).collect();
     template_json(&deck, &ids).unwrap()
@@ -104,6 +115,25 @@ fn a_shape_that_looks_as_a_look_says_is_not_told_with_a_record_or_without() {
     let found = told(&[CARD, BANNER], &[slide]);
     assert_eq!(entries(&found, "shapes"), &Vec::<Value>::new());
     assert_eq!(said(&found), ", nothing off the template");
+}
+
+#[test]
+fn the_look_new_shapes_get_hides_nothing_that_departs() {
+    let card = format!("{WHITE}{GREY_LINE}");
+    let slide = [
+        shape(2, &card),
+        shape_of(3, &of_card(""), SIX, &card),
+        // the template's own default
+        shape(4, ""),
+        // all the theme's definition says, without the corner it cannot say; and another fill
+        shape_of(5, "", r#"<a:gd name="adj" fmla="val 0"/>"#, &card),
+        shape(6, &format!("{}{GREY_LINE}", hex("FF0000"))),
+    ]
+    .concat();
+    let slides = [slide];
+    let found = told_with(&[CARD, BANNER], Some(CARD), &slides);
+    assert_eq!(entries(&found, "shapes").len(), 2, "{found}");
+    assert_eq!(found, told(&[CARD, BANNER], &slides));
 }
 
 #[test]

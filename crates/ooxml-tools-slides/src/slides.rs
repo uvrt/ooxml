@@ -773,6 +773,7 @@ mod draft;
 pub use draft::draft_slides;
 mod edit_master;
 pub use edit_master::edit_master;
+mod default_shape;
 pub(crate) mod empty_placeholders;
 pub mod follow_sample;
 mod import;

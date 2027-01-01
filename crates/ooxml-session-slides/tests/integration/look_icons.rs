@@ -541,3 +541,14 @@ fn a_look_taken_away_leaves_the_icon_as_it_is() {
     open.is_in(&made[2], "Background1");
     assert!(open.shape(SLIDE, &made[1]).1.is_none() && open.shape(SLIDE, &made[2]).1.is_none());
 }
+
+#[test]
+fn the_look_new_shapes_get_by_default_is_no_icons() {
+    let s = session();
+    let open = Open::new(&s);
+    open.call("ppt_set_theme", json!({"default_shape": "tile"}));
+    let item = json!({"look": "", "tile": {}, "box": {"x": 100, "y": 100, "w": 60, "h": 60}});
+    let made = open.add(item);
+    has(&open.xml(&made[1]), &["accent1"]);
+    assert!(made.iter().all(|one| open.shape(SLIDE, one).1.is_none()));
+}

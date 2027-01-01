@@ -4,16 +4,17 @@
 //! reply is the theme after, with its colour roles; and the default size and font of new
 //! text boxes and shapes (`default_text`), in every master's theme, with how many masters
 //! have it now; a table style made, changed or made the default (`table_style`); and named looks for shapes
-//! made or changed, with the shapes that have them (`looks`).
+//! made or changed, with the shapes that have them (`looks`), and which of them new shapes get (`default_shape`).
 //!
 //! Must not: write the theme's XML (`ooxml_slides::theme_change`, `default_text`), or read the
-//! roles but as `Deck::design` reads them, or know a table style (`super::table_style`) or a look (`super::looks`).
+//! roles but as `Deck::design` reads them, or know a table style (`super::table_style`) or a look (`super::looks`, `super::default_shape`).
 
 use super::edit_master::{refused, Again};
-use super::{looks, table_style};
+use super::{default_shape, looks, table_style};
 use crate::args::{SetTheme, SetThemeColors, SetThemeDefaultText};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::looks::defined::beneath;
 use crate::read::compact::number;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_colour::effective_colour_map;
@@ -61,11 +62,12 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let style = style.map(|given| table_style::Given::read(given, again)).transpose()?;
     let named = args.looks.as_deref().filter(|looks| !looks.is_empty());
     let named = named.map(|given| looks::Given::read(given, again)).transpose()?;
-    if !themed && default_text.is_none() && style.is_none() && named.is_none() {
+    let shape = args.default_shape.as_deref();
+    if !themed && default_text.is_none() && style.is_none() && named.is_none() && shape.is_none() {
         let example = json!([{"slot": "accent1", "hex": "#1F4E79"}]);
         return Err(refused(
             call,
-            "give colors, fonts, default_text, table_style or looks".to_owned(),
+            "give colors, fonts, default_text, table_style, looks or default_shape".to_owned(),
             Some("colors"),
             "colors",
             example,
@@ -93,6 +95,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         style: style.as_ref(),
         looks: named.as_ref(),
         pictures: call.pictures,
+        shape,
     };
     let mut out = call.editor()?.run(&edit)?.out;
     if let (Some(given), Some(reply)) = (&args.default_text, out.as_object_mut()) {
@@ -116,6 +119,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     if named.is_some() {
         looks::said(&mut out, &mut done, of_theme || style.is_some());
     }
+    default_shape::said(&mut out, &mut done, of_theme || style.is_some() || named.is_some());
     done.data = Some(out.into());
     Ok(done)
 }
@@ -218,6 +222,8 @@ struct ThemeEdit<'a> {
     looks: Option<&'a looks::Given<'a>>,
     /// What an icon that follows its look is drawn with.
     pictures: PictureInputs<'a>,
+    /// The name of the look new shapes get, or none.
+    shape: Option<&'a str>,
 }
 
 impl DeckEdit for ThemeEdit<'_> {
@@ -238,8 +244,18 @@ impl DeckEdit for ThemeEdit<'_> {
             reply.insert(table_style::KEY.to_owned(), style.write(working)?);
         }
         // (last: a hex becomes the theme colour it is once the colours are set)
-        if let (Some(looks), Some(reply)) = (self.looks, reply.as_object_mut()) {
-            reply.insert(looks::KEY.to_owned(), looks.write(working, self.pictures)?);
+        let (looks, default) = match self.looks {
+            Some(looks) => {
+                let (looks, default) = looks.write(working, self.shape, self.pictures)?;
+                (Some(looks), default)
+            }
+            None if self.shape.is_some() => (None, default_shape::alone(working, self.shape)?),
+            None => (None, None),
+        };
+        for (key, said) in [(looks::KEY, looks), (default_shape::KEY, default)] {
+            if let (Some(said), Some(reply)) = (said, reply.as_object_mut()) {
+                reply.insert(key.to_owned(), said);
+            }
         }
         Ok(reply)
     }
@@ -314,7 +330,7 @@ fn default_text_set(working: &mut Working, change: &DefaultTextChange) -> Result
         }
         written.push(theme);
         let tree = working.tree(theme)?;
-        let root = with_default_text(tree.root(), change);
+        let root = beneath(tree.root(), |theme| with_default_text(theme, change))?;
         working.put(theme, tree.with_root(Arc::new(root)));
     }
     Ok(themes.len())

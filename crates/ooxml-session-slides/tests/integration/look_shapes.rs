@@ -38,7 +38,7 @@ fn deck(default: bool) -> Vec<u8> {
         name: name.to_owned(),
         words: words.to_owned(),
     });
-    let root = with_looks(tree.root(), &looks);
+    let root = with_looks(tree.root(), &looks, None);
     let package = package.with_tree(THEME, tree.with_root(Arc::new(root))).unwrap();
     package.save().unwrap()
 }
