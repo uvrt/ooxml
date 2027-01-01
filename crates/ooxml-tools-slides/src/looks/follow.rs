@@ -17,15 +17,14 @@
 //! Must not: read or keep the deck's looks, or word a reply (`crate::slides::looks`).
 
 use super::facts::{fixed, run_colours, run_says, shadow_of, shadow_says, Line, Paint, OF_RUNS, SOLID};
-use super::wear::{corner_of, fill, listed, outline, rounded, shadow, LEVELS, ROUNDED, SQUARE};
+use super::wear::{corner_of, fill, listed, outline, rounded, shadow, shown_size, LEVELS, ROUNDED, SQUARE};
 use super::words::{LookWords, Piece, Said, TextWords};
 use crate::edit::Working;
 use crate::place::Host;
 use crate::shapes::glued::drawingml_like;
-use crate::shapes::look::{effects_of, style_in, written, Look, Style};
+use crate::shapes::look::{effects_of, written, Look, Style};
 use crate::shapes::new_look::{begun, theme_part};
 use crate::shapes::outlined;
-use crate::text::Found;
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::shape_effects::{EffectsChange, ShadowChange};
 use ooxml_drawingml::shape_props::{
@@ -107,21 +106,17 @@ pub(crate) fn follow(working: &mut Working, changes: &[Change<'_>]) -> Result<Re
                 reach.freed += 1;
                 continue;
             };
-            let found = Found {
-                part: host.part.clone(),
-                sheet: host.sheet.clone(),
-                local: one.local.clone(),
-            };
             let made = made_of(shape);
             let goes_back = is.fill.is_none() && worn.gave.contains(Piece::Fill.name());
             let base = defaults.of(working, (&host.part, theme.as_deref()), made, goes_back)?;
-            let style = match styled(shape) {
-                true => style_in(working, &deck, &found)?,
-                false => None,
+            let style = match (&theme, styled(shape)) {
+                (Some(theme), true) => Style::stated_by(shape, working.tree(theme)?.root()),
+                _ => None,
             };
             let under = Under {
                 made,
                 base: &base,
+                from: &base,
                 style: style.as_ref(),
                 scale: scale(tree.root(), &one.path),
             };
@@ -212,7 +207,7 @@ fn preset_of(properties: &Element) -> Option<&str> {
 }
 
 /// Whose default in the template `shape` has.
-fn made_of(shape: &Element) -> Made {
+pub(super) fn made_of(shape: &Element) -> Made {
     let about = child(shape, "nvSpPr").and_then(|about| child(about, "cNvSpPr"));
     if about
         .and_then(|about| attr(about, "txBox"))
@@ -235,7 +230,7 @@ fn made_of(shape: &Element) -> Made {
 }
 
 /// A new shape of its kind, before the template's default.
-fn bare(made: Made) -> Element {
+pub(super) fn bare(made: Made) -> Element {
     let shape = NewShape {
         id: 1,
         name: "",
@@ -250,27 +245,37 @@ fn bare(made: Made) -> Element {
 }
 
 /// How much larger the groups around the shape at `path` show it, across and down.
-fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
-    let groups = (1..path.len()).filter_map(|depth| {
-        let frame = child(child(shape_at(root, path.get(..depth)?)?, "grpSpPr")?, "xfrm")?;
+pub(super) fn scale(root: &Element, path: &[usize]) -> (f64, f64) {
+    let groups = (1..path.len()).filter_map(|depth| shape_at(root, path.get(..depth)?));
+    groups.fold((1.0, 1.0), within)
+}
+
+/// How much larger a member of `group` is shown, where the group itself is shown `scale` larger.
+pub(super) fn within((across, down): (f64, f64), group: &Element) -> (f64, f64) {
+    let own = || {
+        let frame = child(child(group, "grpSpPr")?, "xfrm")?;
         let of = |tag: &str, side: &str| attr(child(frame, tag)?, side)?.parse::<f64>().ok().filter(|n| *n > 0.0);
         Some((
             of("ext", "cx")? / of("chExt", "cx")?,
             of("ext", "cy")? / of("chExt", "cy")?,
         ))
-    });
-    groups.fold((1.0, 1.0), |(across, down), (x, y)| (across * x, down * y))
+    };
+    let (x, y) = own().unwrap_or((1.0, 1.0));
+    (across * x, down * y)
 }
 
 /// What lies under the look of a shape.
-struct Under<'a> {
-    made: Made,
+pub(super) struct Under<'a> {
+    pub made: Made,
     /// A new shape of its kind in the template's default.
-    base: &'a Element,
+    pub base: &'a Element,
+    /// One in the default of the template it was made in, by which what is not its own is told:
+    /// another where it comes from another deck.
+    pub from: &'a Element,
     /// The effects its style gives it.
-    style: Option<&'a Style>,
+    pub style: Option<&'a Style>,
     /// As [`scale`].
-    scale: (f64, f64),
+    pub scale: (f64, f64),
 }
 
 /// What became of a piece.
@@ -285,13 +290,13 @@ enum Step {
 /// What became of a shape: whether a piece followed, and whether it keeps one of its own where the look
 /// changed.
 #[derive(Debug, Clone, Copy, Default)]
-struct Came {
-    followed: bool,
-    kept: bool,
+pub(super) struct Came {
+    pub followed: bool,
+    pub kept: bool,
 }
 
 /// `shape`, whose look said `was` and now `is`, following it, its record written anew. `None` where its record is not read here.
-fn followed(
+pub(super) fn followed(
     shape: &Element,
     worn: &Worn,
     (was, is): (&LookWords, &LookWords),
@@ -313,6 +318,7 @@ fn followed(
     let mut following = Following {
         shape: properties,
         base: child(under.base, "spPr")?,
+        from: child(under.from, "spPr")?,
         a: &a,
         gave: &gave,
         is,
@@ -397,6 +403,8 @@ struct Following<'a> {
     shape: &'a Element,
     /// A new shape's, in the template's default.
     base: &'a Element,
+    /// One's in the default it was made in.
+    from: &'a Element,
     a: &'a Name,
     gave: &'a LookWords,
     is: &'a LookWords,
@@ -472,7 +480,7 @@ impl Following<'_> {
         let now = Paint::filling(self.shape);
         match &self.gave.fill {
             Some(gave) => now == Paint::filling(&self.stating(|p| set_fill(p, self.a, &fill(gave)))),
-            None => now.is_none() || now == Paint::filling(self.base),
+            None => now.is_none() || now == Paint::filling(self.from),
         }
     }
 
@@ -504,7 +512,7 @@ impl Following<'_> {
             Some(words) => Line::of(&self.stating(|p| outlined(p, self.a, &outline(words)))),
             None => Line::default(),
         };
-        let (now, base) = (Line::of(self.shape), Line::of(self.base));
+        let (now, from) = (Line::of(self.shape), Line::of(self.from));
         // (a gradient along a line turns with its size)
         let along = self.under.made == Made::Line;
         let painted = |one: &Option<Paint>, other: &Option<Paint>| match (one, other) {
@@ -520,9 +528,9 @@ impl Following<'_> {
             dashed(&now.dash) == dashed(&gave.dash),
         ];
         let free = [
-            now.paint.is_none() || painted(&now.paint, &base.paint),
-            now.width.is_none() || now.width == base.width,
-            now.dash.is_none() || dashed(&now.dash) == dashed(&base.dash),
+            now.paint.is_none() || painted(&now.paint, &from.paint),
+            now.width.is_none() || now.width == from.width,
+            now.dash.is_none() || dashed(&now.dash) == dashed(&from.dash),
         ];
         for ((had, has), (kept, free)) in had.into_iter().zip(has).zip(kept.into_iter().zip(free)) {
             if had && !kept || !had && has && !free {
@@ -554,13 +562,13 @@ impl Following<'_> {
         let given = self.given()?;
         let value = |of: Option<Option<&Element>>| of.map(|shadow| shadow.map(shadow_says));
         let (now, gave) = (value(shadow_of(self.shape)), value(shadow_of(&given)));
-        let base = shadow_of(self.base);
+        let (base, from) = (shadow_of(self.base), shadow_of(self.from));
         let same = match &self.gave.shadow {
             Some(Said::Is(_)) => now == gave,
             Some(Said::None) => matches!(now, None | Some(None)),
             // (effects without a shadow hide its style's, where that has one)
-            None if now == Some(None) => base == Some(None) || !self.hides_one(),
-            None => now.is_none() || now == value(base),
+            None if now == Some(None) => from == Some(None) || !self.hides_one(),
+            None => now.is_none() || now == value(from),
         };
         if !same {
             return Some(Step::Own);
@@ -607,18 +615,10 @@ impl Following<'_> {
             }
             return Step::Followed;
         };
-        let extent = child(self.shape, "xfrm").and_then(|frame| child(frame, "ext"));
-        let side = |name: &str, scale: f64| {
-            let side = attr(extent?, name)?.parse::<f64>().ok()? * scale;
-            #[allow(clippy::cast_possible_truncation, reason = "a slide's EMU are far below 2^52")]
-            let side = side.round() as i64;
-            Some(side)
-        };
-        let (across, down) = self.under.scale;
-        let (Some(width), Some(height)) = (side("cx", across), side("cy", down)) else {
+        let Some(size) = shown_size(self.shape, self.under.scale) else {
             return Step::NotHere;
         };
-        *corner = rounded(out, self.a, points, (width, height));
+        *corner = rounded(out, self.a, points, size);
         Step::Followed
     }
 
@@ -639,8 +639,8 @@ impl Following<'_> {
                 }
             }
         }
-        let default = child(self.under.base, "txBody").and_then(|body| child(body, "p"));
-        let default = default.and_then(|p| child(p, "endParaRPr"));
+        let run = |of: &'_ Element| child(child(child(of, "txBody")?, "p")?, "endParaRPr").cloned();
+        let defaults = (run(self.under.base), run(self.under.from));
         let Some(body) = out.child("txBody") else {
             return Step::NotHere;
         };
@@ -658,10 +658,10 @@ impl Following<'_> {
         if let Some(words) = &self.is.text {
             listed(body, self.a, words);
         }
-        if let Some(default) = default {
+        if let (Some(default), Some(from)) = &defaults {
             for place in body.places("p") {
                 if let Some(paragraph) = body.at(place) {
-                    runs(paragraph, self.a, default, (&gone, &new));
+                    runs(paragraph, self.a, (default, from), (&gone, &new));
                 }
             }
         }
@@ -739,9 +739,9 @@ fn without(run: &mut Owned, name: &str) {
     }
 }
 
-/// The runs of `paragraph` without what of `new` they have as `default` states it, which would hide
+/// The runs of `paragraph` without what of `new` they have as `from` states it, which would hide
 /// the look's, and with `default`'s of `gone`, which the look no longer says, where they state none.
-fn runs(paragraph: &mut Owned, a: &Name, default: &Element, (gone, new): (&[&str], &[&str])) {
+fn runs(paragraph: &mut Owned, a: &Name, (default, from): (&Element, &Element), (gone, new): (&[&str], &[&str])) {
     for (place, name) in paragraph.elements() {
         let Some(piece) = paragraph.at(place) else { continue };
         let run = match name.as_str() {
@@ -756,7 +756,7 @@ fn runs(paragraph: &mut Owned, a: &Name, default: &Element, (gone, new): (&[&str
         let now = run.clone().close();
         for name in new {
             let stated = run_says(&now, name);
-            if stated.is_some() && stated == run_says(default, name) {
+            if stated.is_some() && stated == run_says(from, name) {
                 without(run, name);
             }
         }

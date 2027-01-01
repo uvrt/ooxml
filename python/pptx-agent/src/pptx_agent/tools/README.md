@@ -450,6 +450,9 @@ calls need not repeat them:
 - **Giving a shape one**: `look` in an item of `ppt_add_shape`, `{"preset": "rect", "box": {"x": 40, "y": 90, "w": 200, "h": 80}, "look": "card"}`.
   What the item states itself goes over the look, piece by piece, and the look over the template's default for new shapes. Only a
   rectangle takes the corner, as many points on any size; a line takes the look's line and shadow alone.
+  A shape resized by a tool, or a member of a resized group, keeps the corner's points.
+- **A shape from another deck**, imported or following a sample there, takes this deck's look of the same name, but for what
+  is its own; the reply counts them in `looks`. Without one here, or on a slide that keeps its own master, the formatting stays.
 - **Reading them.** `describe` gives `theme.looks`, each in the words that make it.
 - **They are in the file**, in its first theme. PowerPoint keeps them, but shows them nowhere.
 

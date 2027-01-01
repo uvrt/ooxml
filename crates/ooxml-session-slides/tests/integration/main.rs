@@ -22,6 +22,7 @@ mod imported_tables;
 mod latin_symbols;
 mod links;
 mod look_follow;
+mod look_import;
 mod look_shapes;
 mod looks;
 mod markdown;

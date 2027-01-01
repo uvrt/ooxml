@@ -1,0 +1,1 @@
+- A shape with a look that comes from another deck takes the deck's look of that name, and a resized one keeps its corner in points.

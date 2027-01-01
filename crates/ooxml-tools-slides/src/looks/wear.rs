@@ -13,9 +13,11 @@
 //!
 //! Must not: read a look's words ([`super::words`]), or choose which look a shape has.
 
+use super::follow::scale;
 use super::words::{colour_words, Colours, LineWords, LookWords, Piece, Said, ShadowWords, TextWords, ANGLE};
 use crate::args::look::Shadow as ShadowArg;
 use crate::edit::Working;
+use crate::shapes::glued::drawingml_like;
 use crate::shapes::look::{effects_of, looked, Look};
 use crate::shapes::{change_shape, emu, outlined};
 use crate::text::Found;
@@ -25,6 +27,7 @@ use ooxml_drawingml::text_format::{colour_element, py_round};
 use ooxml_drawingml::transform::rotation_of;
 use ooxml_schema::orders::local::{PARAGRAPH_PROPERTIES, RUN_PROPERTIES};
 use ooxml_slides::looks::{home, kept, with_worn, Worn};
+use ooxml_slides::reshape::shape_at;
 use ooxml_slides::SlidesError;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::{Order, Owned};
@@ -208,28 +211,56 @@ impl DeckLook {
     }
 }
 
-/// The corner the look of the shape `local` of `part` gave it, in points, again for the size it states
-/// now. Where it has another than the one it was given, that is its own and stays.
+/// The corner their look gave the shape `local` of `part` and the members of it, a group, in points,
+/// again for the size each is shown at now. Where one has another than the one it was given, that is its
+/// own and stays.
 ///
 /// # Errors
 /// The part.
 pub(crate) fn corner_again(working: &mut Working, part: &str, local: &str) -> Result<(), ToolError> {
-    working.change_shape(part, local, |shape| {
-        let mut worn = Worn::of(shape)?;
-        let given = worn.corner?;
-        let points = LookWords::kept(&worn.gave)?.corner?;
-        let extent = child(child(child(shape, "spPr")?, "xfrm")?, "ext")?;
-        let side = |name: &str| attr(extent, name)?.parse::<i64>().ok();
-        let size = (side("cx")?, side("cy")?);
-        if corner_of(shape) != Some(given) || adjustment(points, size) == given {
-            return None;
-        }
-        let a = crate::shapes::glued::drawingml_like(shape);
-        let mut owned = Owned::open(shape);
-        worn.corner = Some(rounded(&mut owned, &a, points, size)?);
-        Some((with_worn(&owned.close(), Some(&worn))?, ()))
-    })?;
+    let tree = working.tree(part)?;
+    let index = working.index(&tree);
+    let Some(sized) = index.find(local) else {
+        return Ok(());
+    };
+    let inside = index.shapes().iter().filter(|one| one.path.starts_with(&sized.path));
+    let worn = inside.filter(|one| {
+        let worn = shape_at(tree.root(), &one.path).and_then(Worn::of);
+        worn.is_some_and(|worn| worn.corner.is_some())
+    });
+    for one in worn {
+        let scale = scale(tree.root(), &one.path);
+        working.change_shape(part, &one.local, |shape| cornered(shape, scale))?;
+    }
     Ok(())
+}
+
+/// `shape`, shown `scale` larger than it says, with its look's corner for that size; `None` where it
+/// stays as it is.
+fn cornered(shape: &Element, scale: (f64, f64)) -> Option<(Element, ())> {
+    let mut worn = Worn::of(shape)?;
+    let given = worn.corner?;
+    let points = LookWords::kept(&worn.gave)?.corner?;
+    let size = shown_size(child(shape, "spPr")?, scale)?;
+    if corner_of(shape) != Some(given) || adjustment(points, size) == given {
+        return None;
+    }
+    let a = drawingml_like(shape);
+    let mut owned = Owned::open(shape);
+    worn.corner = Some(rounded(&mut owned, &a, points, size)?);
+    Some((with_worn(&owned.close(), Some(&worn))?, ()))
+}
+
+/// The width and height `properties` (a shape's) state, shown `scale` larger.
+pub(super) fn shown_size(properties: &Element, (across, down): (f64, f64)) -> Option<(i64, i64)> {
+    let extent = child(child(properties, "xfrm")?, "ext")?;
+    let side = |name: &str, scale: f64| {
+        let side = attr(extent, name)?.parse::<f64>().ok()? * scale;
+        #[allow(clippy::cast_possible_truncation, reason = "a slide's EMU are far below 2^52")]
+        let side = side.round() as i64;
+        Some(side)
+    };
+    Some((side("cx", across)?, side("cy", down)?))
 }
 
 /// `points` as a rounded rectangle of `size` has them.
@@ -241,7 +272,7 @@ fn adjustment(points: f64, size: (i64, i64)) -> i64 {
 }
 
 /// The corner `shape` states, a rounded rectangle's adjustment; 0 for a plain rectangle.
-pub(super) fn corner_of(shape: &Element) -> Option<i64> {
+pub(crate) fn corner_of(shape: &Element) -> Option<i64> {
     let geometry = child(child(shape, "spPr")?, "prstGeom")?;
     match attr(geometry, "prst")? {
         SQUARE => Some(0),
