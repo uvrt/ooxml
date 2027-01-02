@@ -331,7 +331,10 @@ fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
             let icon = serde_json::json!({"image": "b1", "target": format!("{table}/cell{},0", rng.below(2))});
             return ("ppt_add_picture", serde_json::json!({"doc": d, "items": [icon]}));
         }
-        1 => serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": "accent2", "rows": [0]}),
+        1 => {
+            let fill = ["accent2", "inherit"][rng.below(2)];
+            serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": fill, "rows": [0]})
+        }
         5 | 6 => {
             let cell = serde_json::json!({"row": rng.below(2), "col": 1, "text": "line\n".repeat(rng.below(4))});
             serde_json::json!({"doc": d, "target": table, "action": "set_cells", "cells": [cell]})

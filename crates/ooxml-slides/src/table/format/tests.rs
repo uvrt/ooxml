@@ -40,12 +40,12 @@ fn a_cells_properties_come_in_the_schemas_order_lines_then_fill() {
     let borders = [
         Border {
             side: Side::Bottom,
-            line: line.clone(),
+            line: Some(line.clone()),
             bare: None,
         },
         Border {
             side: Side::Left,
-            line,
+            line: Some(line),
             bare: None,
         },
     ];

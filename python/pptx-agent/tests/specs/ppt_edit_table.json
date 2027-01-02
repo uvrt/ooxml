@@ -42,7 +42,7 @@
        "type": "string"
       },
       "width": {
-       "description": "0 removes.",
+       "description": "0 removes; with color inherit the table style's.",
        "type": "number"
       }
      },
@@ -111,7 +111,7 @@
     "type": "number"
    },
    "fill": {
-    "description": "format_cells: colour or none.",
+    "description": "format_cells: colour, none, or inherit (the table style's).",
     "type": "string"
    },
    "fit_rows": {

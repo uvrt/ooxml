@@ -30,6 +30,7 @@ pub struct FormatTextItem {
     /// Symbol font: the text becomes its symbols (a:sym), as Insert Symbol writes them.
     #[arg(empty_is_absent)]
     pub symbol_font: Option<String>,
+    /// inherit: its style's.
     pub color: Option<String>,
     /// URL; empty removes it.
     pub hyperlink: Option<String>,

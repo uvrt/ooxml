@@ -40,11 +40,11 @@ fn border(side: Side, hex: &str) -> Border {
     let solid = |given: &str| Some(OutlineColour::Solid(colour(given, &["tx1"]).unwrap()));
     Border {
         side,
-        line: Outline {
+        line: Some(Outline {
             colour: solid(hex),
             width: Some(12_700),
             ..Outline::default()
-        },
+        }),
         bare: solid("tx1"),
     }
 }
@@ -114,6 +114,39 @@ fn a_line_asked_for_is_seen_along_the_whole_edge_whichever_cell_is_named() {
 }
 
 #[test]
+fn a_line_taken_off_leaves_no_cell_stating_it_and_every_other_edge_as_it_was() {
+    let every = || (0..9).map(|i| (i / 3, i % 3));
+    for merges in arrangements() {
+        // a line on every side of every cell, covered ones too, as another program may write it
+        let mut full = table(3, &merges);
+        for at in every() {
+            for side in Side::ALL {
+                stating(&mut full, at, side, RED);
+            }
+        }
+        let lines = Lines::of(&full.clone().close());
+        for at in every() {
+            for side in Side::ALL {
+                let mut t = full.clone();
+                let off = Border {
+                    side,
+                    line: None,
+                    bare: None,
+                };
+                format_cells(&mut t, &[at], None, &[off]);
+                let edge: Vec<_> = lines.edge(lines.region(at), side).iter().map(key).collect();
+                let mut wanted = seen(&full);
+                wanted.retain(|segment, _| !edge.contains(segment));
+                assert_eq!(seen(&t), wanted, "{merges:?} {at:?} {side:?}");
+                let missed = hidden_lines(&t.close());
+                let there = |h: &HiddenLine| lines.region(h.cell) == lines.region(at) && h.side == side;
+                assert!(!missed.iter().any(there), "{merges:?} {at:?} {side:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_line_below_a_row_passes_by_the_cell_merged_on_into_the_next() {
     // rows 1 and 2 of the first column are one cell
     let mut t = table(4, &[area(1, 0, 2, 0)]);
@@ -127,7 +160,7 @@ fn a_line_below_a_row_passes_by_the_cell_merged_on_into_the_next() {
 fn a_width_alone_takes_the_edges_colour_else_the_text_s() {
     let widen = |t: &mut Owned| {
         let mut wide = border(Side::Bottom, RED);
-        wide.line.colour = None;
+        wide.line.as_mut().unwrap().colour = None;
         format_cells(t, &[(0, 0)], None, &[wide]);
     };
     let ink = |t: &Owned| seen(t).into_values().collect::<Vec<_>>();
@@ -140,7 +173,7 @@ fn a_width_alone_takes_the_edges_colour_else_the_text_s() {
     assert_eq!(ink(&t), [BLUE]);
     // a line taken away has no colour left to take
     let mut none = border(Side::Bottom, RED);
-    none.line.colour = Some(OutlineColour::Hidden);
+    none.line.as_mut().unwrap().colour = Some(OutlineColour::Hidden);
     format_cells(&mut t, &[(0, 0)], None, &[none]);
     assert!(ink(&t).is_empty());
     widen(&mut t);

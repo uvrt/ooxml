@@ -1,0 +1,1 @@
+- pptx: a new table without a size takes the size of the theme's default text box; `inherit` takes a cell's fill, its lines and a text's colour away.

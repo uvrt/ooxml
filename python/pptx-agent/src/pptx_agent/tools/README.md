@@ -388,7 +388,8 @@ calls need not repeat them:
 
 - **Who takes it.** Text boxes and shapes made after it by `ppt_add_shape`, plain tiles of `ppt_tiles`, and by a
   person in PowerPoint. Text of `ppt_add_svg` that names no family takes the font; its size is the SVG's. A size or
-  font in the call, or `like`, wins. Tables, charts and placeholders do not take it, nor do arcs, as in PowerPoint,
+  font in the call, or `like`, wins. A new table without `size` takes the size, not the font: it is written on its text and
+  its empty cells, since PowerPoint gives no table this default. Charts and placeholders do not take it, nor do arcs, as in PowerPoint,
   nor brackets and open paths (inferred from the arc, not measured). Nothing already on a slide changes.
 - **Values.** `font` is `theme` (the body font), a typeface, or `none`; `size` 0 takes the size away. One left out stays
   as it was. It is written for every slide master: the reply's `default_text.masters` counts them.
@@ -1060,6 +1061,12 @@ cells across the edge state, and never asks a covered cell (measured, decision
 table-lines-2026-12-29), so the line is written on all it may ask. `check`, and the checks after a
 changing call, name a line that only a cell PowerPoint does not ask states in `hidden_lines`, with the
 `format_cells` call that draws it.
+
+`inherit` takes away what a cell has of its own, so that its table style shows again: `"fill": "inherit"`, and for a line
+`{"side": "all", "width": 0, "color": "inherit"}`, which goes from both cells of the edge. `none` and width 0 alone are
+something of its own: no fill, no line. A cell that `style_by_value` coloured has a text colour too; the reply then names
+the call that takes it away, `ppt_format_text` with `"color": "inherit"`, which works on any text: that of a shape with a
+look has the look's colour again, and follows it.
 
 `ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
 the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.

@@ -30,7 +30,7 @@ use crate::checks::{row_heights, table_needs, Measuring};
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
 use crate::read::sheet::pt;
-use crate::shapes::{change_shape, emu, fill_of, shape_at};
+use crate::shapes::{change_shape, emu, shape_at};
 use crate::text::facts::{by_field, Spot};
 use crate::text::symbol::Symbol;
 use crate::text::table_text::TableText;
@@ -464,8 +464,9 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::FitRows => self.fit_rows(working, record, address)?,
             EditTableAction::FormatCells => {
-                self.format_cells(working)?;
-                Acted::kept(record)
+                let mut acted = Acted::kept(record);
+                self.format_cells(working, address, &mut acted)?;
+                acted
             }
             EditTableAction::SetStyle => {
                 let style = need(self.args.action, "style", self.args.style.as_ref())?;
@@ -518,56 +519,6 @@ impl EditTableEdit<'_> {
             out
         })?;
         answer.ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))
-    }
-
-    /// `format_cells` (0.1's `_format_cells`): the rows and columns checked, then each cell
-    /// given the fill and the borders.
-    fn format_cells(&self, working: &mut Working) -> Result<(), ToolError> {
-        let args = self.args;
-        let borders = args.borders.as_deref().unwrap_or_default();
-        if args.fill.is_none() && borders.is_empty() {
-            return Err(ToolError::refusal(
-                Refusal::InvalidArguments,
-                "format_cells needs fill or borders",
-                WayOut::names(["fill".to_owned(), "borders".to_owned()])
-                    .unwrap_or_else(|| WayOut::one(Value::from("fill"))),
-            )
-            .at("fill"));
-        }
-        let (rows, columns) = self.table_size(working)?;
-        let row_list: Vec<usize> = args
-            .rows
-            .as_ref()
-            .map_or_else(|| (0..rows).collect(), |r| r.iter().map(|v| index(*v)).collect());
-        let column_list: Vec<usize> = args
-            .columns
-            .as_ref()
-            .map_or_else(|| (0..columns).collect(), |c| c.iter().map(|v| index(*v)).collect());
-        if let Some(row) = row_list.iter().find(|r| **r >= rows) {
-            return Err(ToolError::refusal(
-                Refusal::NotFound,
-                format!("no row {row}"),
-                WayOut::one(json!({"rows": rows})),
-            )
-            .at("rows"));
-        }
-        if let Some(column) = column_list.iter().find(|c| **c >= columns) {
-            return Err(ToolError::refusal(
-                Refusal::NotFound,
-                format!("no column {column}"),
-                WayOut::one(json!({"columns": columns})),
-            )
-            .at("columns"));
-        }
-        let fill = args.fill.as_deref().map(fill_of).transpose()?;
-        let lines = borders::read(borders)?;
-        let cells: Vec<(usize, usize)> = row_list
-            .iter()
-            .flat_map(|row| column_list.iter().map(move |column| (*row, *column)))
-            .collect();
-        self.change_table(working, |table| {
-            format::format_cells(table, &cells, fill.as_ref(), &lines)
-        })
     }
 
     /// `fit_rows` on the rows `chosen`: each set to its text's height, the frame to the rows'
@@ -1035,5 +986,6 @@ fn refused(error: StructureError, table: Option<&ooxml_xml::Element>) -> ToolErr
 }
 
 mod borders;
+mod cell_format;
 #[cfg(test)]
 mod tests;

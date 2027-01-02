@@ -138,6 +138,26 @@ fn least_ten() -> SlidesFormat {
 }
 
 #[test]
+fn a_decks_default_size_below_the_applications_least_is_told_on_a_new_table() {
+    let add = json!({"doc": "d1", "slide": "s:256", "box": {"x": 40, "y": 300, "w": 300, "h": 60},
+        "data": [["Pier", "Boats"], ["North", "4"]]});
+    for (size, told) in [(9, true), (11, false)] {
+        let s = session_with(DECK, least_ten());
+        ok(
+            &s,
+            "ppt_set_theme",
+            json!({"doc": "d1", "default_text": {"size": size}}),
+        );
+        let made = ok(&s, "ppt_add_table", add.clone());
+        let small = said(&made, "/checks/small_text");
+        assert_eq!(small.is_array(), told, "{made:#}");
+        if told {
+            assert_eq!(small[0]["size"], json!(9.0), "{made:#}");
+        }
+    }
+}
+
+#[test]
 fn what_does_not_fit_says_by_how_much_and_what_to_shorten() {
     let s = after(session_with(DECK, least_ten()), TABLE);
     let told = edit(&s, r#"{"end": 225}"#);

@@ -9,7 +9,8 @@
 //! Must not: add a slide but as `ppt_add_slide` adds one (`crate::slides::new_slide_in`), or
 //! empty one but as `delete_empty_placeholders` does.
 
-use super::add_table::{build, data_cell, Spec};
+use super::add_table::{build, data_cell, size_of, Built, Spec};
+use super::default_size::{said, size_without};
 use super::from::{page_from, PageFrom};
 use super::measure::{measured_heights, too_tall, Measured};
 use super::{table_in, table_json, with_table};
@@ -67,6 +68,7 @@ pub(super) fn continued(args: &AddTable, call: &DeckCall<'_>, spec: &Spec) -> Re
         heights,
         page_height,
         pages,
+        ..
     } = measured_heights(spec, call)?;
     let first = usize::from(spec.header());
     let mut pages = pages;
@@ -134,6 +136,7 @@ fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done {
     if !added.is_empty() {
         summary.push_str(&format!("; new slides {}", added.join(", ")));
     }
+    summary.push_str(&said(size_of(out)));
     let removed = super::removed(out);
     summary.push_str(&spec.said_place(&removed));
     let mut done = Done::new(summary);
@@ -178,6 +181,7 @@ impl DeckEdit for Continued<'_> {
         // one another writer took out is refused with nothing drawn
         let mut host = spec.host.again(working.deck(), "slide")?;
         let (mut pages, mut created, mut first_table) = (Vec::new(), Vec::new(), None);
+        let default_size = size_without(spec.size, working, &host.part)?;
         let removed = match spec.unplaced {
             true => emptied_in(working, host_id, Some(spec.area()))?.deleted,
             false => Vec::new(),
@@ -204,7 +208,9 @@ impl DeckEdit for Continued<'_> {
                 .map(|r| spec.data.get(*r).cloned().unwrap_or_default())
                 .collect();
             paged.frame.cy = height;
-            let found = build(working, &paged, &host, self.language)?;
+            // (the theme of a slide this edit adds is the given slide's)
+            paged.size = spec.size.or(default_size);
+            let Built { found, .. } = build(working, &paged, &host, self.language)?;
             let stored: Vec<(usize, i64)> = heights.iter().copied().enumerate().collect();
             change_shape(working, &found.part, &found.local, |shape, _| {
                 with_table(shape, |table| model::set_row_heights(table, &stored));
@@ -243,6 +249,7 @@ impl DeckEdit for Continued<'_> {
         Ok(json!({
             "pages": pages,
             "created": created,
+            "default_size": default_size,
             "removed": removed,
             "table": table_json(working.deck(), &address, table)?,
         }))

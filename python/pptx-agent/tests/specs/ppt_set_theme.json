@@ -48,7 +48,7 @@
    },
    "default_text": {
     "additionalProperties": false,
-    "description": "New text boxes and shapes get it where a call or a person states none; those there keep theirs.",
+    "description": "New text boxes, shapes and tables (size only) get it where a call or a person states none; those there keep theirs.",
     "properties": {
      "font": {
       "description": "theme, a typeface, or none to remove it.",

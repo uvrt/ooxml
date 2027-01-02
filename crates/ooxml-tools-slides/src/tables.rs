@@ -13,6 +13,7 @@ mod add_table;
 pub(crate) mod cell_places;
 pub(crate) mod cell_table;
 mod continued;
+pub(crate) mod default_size;
 mod edit_table;
 mod fit_columns;
 mod fit_end;

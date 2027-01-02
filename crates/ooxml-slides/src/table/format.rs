@@ -9,7 +9,9 @@ use super::edges::{Axis, Lines, Place};
 use super::structure::tc;
 use super::FLAGS;
 use crate::table_styles::is_guid;
-use ooxml_drawingml::shape_props::{line_fill, put_line_fill, set_fill_in, set_line, Fill, Outline, OutlineColour};
+use ooxml_drawingml::shape_props::{
+    fill_of, line_fill, put_line_fill, set_fill_in, set_line, Fill, Outline, OutlineColour,
+};
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, local};
@@ -75,8 +77,8 @@ impl Side {
 pub struct Border {
     /// The edge.
     pub side: Side,
-    /// The line.
-    pub line: Outline,
+    /// The line; `None`: no cell states one there, and the table style's shows.
+    pub line: Option<Outline>,
     /// The colour a line without one gets where the edge has no colour yet: a line that states no
     /// fill is not drawn (measured, decision table-lines-2026-12-29).
     pub bare: Option<OutlineColour>,
@@ -193,13 +195,16 @@ pub fn set_flags(table: &mut Owned, changes: &[(&str, bool)]) {
 /// A cell of a merge stands for the merge: named alone, whichever of its cells it is, and among
 /// others where the merge ends at that cell (the line below a row passes by a cell that is merged
 /// on into the next row).
+///
+/// What goes back to the table style ([`Fill::Inherit`], a border without a line) is taken off: a line
+/// off every cell beside the edge, a covered one too. A cell that has none of it is left as it is.
 pub fn format_cells(table: &mut Owned, cells: &[(usize, usize)], fill: Option<&Fill>, borders: &[Border]) {
     let lines = Lines::of(&table.clone().close());
     let mut regions = cells.iter().map(|cell| lines.region(*cell));
     let first = regions.next();
     let alone = first.is_some() && regions.all(|r| Some(r) == first);
     for &(row, column) in cells {
-        if let Some(fill) = fill {
+        if let Some(fill) = fill.filter(|fill| **fill != Fill::Inherit || states_fill(table, (row, column))) {
             with_cell_properties(table, row, column, |tc_pr, a| {
                 set_fill_in(tc_pr, a, fill, schema::TABLE_CELL_PROPERTIES);
             });
@@ -214,31 +219,44 @@ pub fn format_cells(table: &mut Owned, cells: &[(usize, usize)], fill: Option<&F
             };
             if alone || ends {
                 for segment in lines.edge(region, border.side) {
-                    set_border(table, &lines.stated_by(segment), border);
+                    match &border.line {
+                        Some(line) => set_border(table, &lines.stated_by(segment), line, border.bare.as_ref()),
+                        None => {
+                            for place in lines.written_at(segment) {
+                                put_line(table, place, None);
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/// The line of one edge, stated at `places`, changed by `border`: where `border` gives no colour
-/// and a place has none, the colour the edge has elsewhere, else [`Border::bare`].
-fn set_border(table: &mut Owned, places: &[Place], border: &Border) {
+/// Whether the cell at `row`, `column` states a fill, also none.
+fn states_fill(table: &mut Owned, cell: (usize, usize)) -> bool {
+    let properties = tc(table, cell).and_then(|tc| tc.read_child("tcPr").map(|p| fill_of(&p).is_some()));
+    properties == Some(true)
+}
+
+/// The line of one edge, stated at `places`, changed by `given`: where that gives no colour
+/// and a place has none, the colour the edge has elsewhere, else `bare` ([`Border::bare`]).
+fn set_border(table: &mut Owned, places: &[Place], given: &Outline, bare_colour: Option<&OutlineColour>) {
     let has = |table: &mut Owned, place: Place| {
         let line = stated(table, place)?;
         line_fill(&line)
             .filter(|f| local(f) != "noFill")
             .map(|f| Element::clone(f))
     };
-    let known = match border.line.colour {
+    let known = match given.colour {
         None => places.iter().find_map(|place| has(table, *place)),
         Some(_) => None,
     };
     for &place in places {
-        let bare = border.line.colour.is_none() && has(table, place).is_none();
-        let mut line = border.line.clone();
+        let bare = given.colour.is_none() && has(table, place).is_none();
+        let mut line = given.clone();
         if bare && known.is_none() {
-            line.colour.clone_from(&border.bare);
+            line.colour = bare_colour.cloned();
         }
         let ((row, column), side) = place;
         with_cell_properties(table, row, column, |tc_pr, a| {
