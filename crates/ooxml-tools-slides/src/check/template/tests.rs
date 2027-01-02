@@ -3,8 +3,11 @@
 use super::*;
 use crate::looks::defined::defining;
 use crate::looks::words::LookWords;
+use ooxml_numfmt::Locale;
 use ooxml_opc::{Limits, Package};
+use ooxml_slides::kept_scales::SCALES_URI;
 use ooxml_slides::looks::{home, with_looks, KeptLook};
+use ooxml_tools::scales::KeptScale;
 use std::sync::Arc;
 
 /// pptx2svg's frozen sample: six slides on one master's layouts.
@@ -59,6 +62,64 @@ fn table(id: u32, style: &str, cell: impl Fn(usize, usize) -> String) -> String 
     )
 }
 
+/// A scale of these tests: a step a colour, for the whole numbers from its `min`.
+struct FromMin {
+    name: String,
+    steps: Vec<(String, i64)>,
+}
+
+impl KeptScale for FromMin {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn gives(&self, fill: &str) -> bool {
+        self.steps.iter().any(|(own, _)| own == fill)
+    }
+
+    fn fits(&self, text: &str, fill: &str, _: &Locale) -> bool {
+        let value: Option<i64> = text.parse().ok();
+        let step = value.and_then(|value| self.steps.iter().rev().find(|(_, min)| *min <= value));
+        step.is_some_and(|(own, _)| own == fill)
+    }
+}
+
+fn read_scale(kept: &Map<String, Value>) -> Option<Box<dyn KeptScale>> {
+    let steps = kept.get("steps")?.as_array()?.iter();
+    let steps = steps.map(|step| Some((step["fill"].as_str()?.to_owned(), step["min"].as_i64()?)));
+    Some(Box::new(FromMin {
+        name: kept.get("name")?.as_str()?.to_owned(),
+        steps: steps.collect::<Option<_>>()?,
+    }))
+}
+
+/// The shape or frame of `xml` keeping a scale: red from 0, green from 5.
+fn scaled(xml: &str, name: &str) -> String {
+    let is = format!(
+        "{{&quot;name&quot;:&quot;{name}&quot;,&quot;steps&quot;:[{{&quot;fill&quot;:&quot;F4B6B6&quot;,&quot;min&quot;:0}},{{&quot;fill&quot;:&quot;A8D8B0&quot;,&quot;min&quot;:5}}]}}"
+    );
+    let ext = format!(r#"<a:ext uri="{SCALES_URI}"><uvs:scale xmlns:uvs="{SCALES_URI}" is="{is}"/></a:ext>"#);
+    let (head, tail) = xml.split_once("<p:cNvPr ").unwrap();
+    let (own, tail) = tail.split_once('>').unwrap();
+    match own.strip_suffix('/') {
+        Some(own) => format!("{head}<p:cNvPr {own}><a:extLst>{ext}</a:extLst></p:cNvPr>{tail}"),
+        None => {
+            // (beside a look's record)
+            let (record, tail) = tail.split_once("</p:cNvPr>").unwrap();
+            let list = match record.strip_suffix("</a:extLst>") {
+                Some(record) => format!("{record}{ext}</a:extLst>"),
+                None => format!("<a:extLst>{ext}</a:extLst>"),
+            };
+            format!("{head}<p:cNvPr {own}>{list}</p:cNvPr>{tail}")
+        }
+    }
+}
+
+fn saying(xml: &str, text: &str) -> String {
+    let body = format!("<p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>");
+    xml.replace("</p:sp>", &body)
+}
+
 /// What a check tells of the sample with `slides` in the place of its first ones, keeping `looks`.
 fn told(looks: &[(&str, &str)], slides: &[String]) -> Value {
     told_with(looks, None, slides)
@@ -88,7 +149,11 @@ fn told_with(looks: &[(&str, &str)], default: Option<(&str, &str)>, slides: &[St
     }
     let deck = Deck::read(package.with_bytes(&part, Arc::from(theme.write()))).unwrap();
     let ids: Vec<u32> = deck.slides().iter().take(slides.len()).map(|slide| slide.id).collect();
-    template_json(&deck, &ids).unwrap()
+    let scales = Scales {
+        reads: Some(read_scale),
+        locale: &ooxml_numfmt::EN_US,
+    };
+    template_json(&deck, &ids, scales).unwrap()
 }
 
 /// The entries of `kind` without their addresses' slides' ids.
@@ -334,4 +399,120 @@ fn of_two_looks_it_is_as_like_the_first_in_the_list_is_told() {
     for (looks, first) in [([one, two], "one"), ([two, one], "two")] {
         assert_eq!(entries(&told(&looks, &slide), "shapes")[0]["like"], first);
     }
+}
+
+/// A table whose second column says `values`, each filled `fills`, keeping the scale `Score`.
+fn scores(values: [&str; 3], fills: [&str; 3]) -> String {
+    let medium = "<a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId>";
+    let cell = |r: usize, c: usize| match (r, c) {
+        (1.., 1) => hex(fills[r - 1]),
+        _ => String::new(),
+    };
+    let mut xml = table(2, medium, cell);
+    for (value, fill) in values.iter().zip(fills) {
+        // (each fill once more, from the first cell that says nothing yet)
+        let empty = format!("<a:p/></a:txBody><a:tcPr>{}", hex(fill));
+        let said = empty.replace("<a:p/>", &format!("<a:p><a:r><a:t>{value}</a:t></a:r></a:p>"));
+        xml = xml.replacen(&empty, &said, 1);
+    }
+    scaled(&xml, "Score")
+}
+
+#[test]
+fn cells_coloured_by_a_scale_are_its_own_line_and_count_as_nothing_off() {
+    let found = told(&[], &[scores(["2", "7", "9"], ["F4B6B6", "A8D8B0", "A8D8B0"])]);
+    assert_eq!(found["scales"], json!([{"scale": "Score", "cells": 3, "slides": [1]}]));
+    assert_eq!(entries(&found, "cells").len(), 0, "{found}");
+    assert_eq!(said(&found), ", nothing off the template; the deck has no looks");
+}
+
+#[test]
+fn a_cell_of_another_value_than_its_colour_s_is_told_with_the_scale() {
+    // 7 with the colour of 2; a colour the scale does not have
+    let found = told(&[], &[scores(["2", "7", "9"], ["F4B6B6", "F4B6B6", "123456"])]);
+    assert_eq!(found["scales"][0]["cells"], 1, "{found}");
+    let cells = entries(&found, "cells");
+    assert_eq!(cells.len(), 2, "{found}");
+    let of = |own: &str| cells.iter().find(|cell| cell["own"] == own).unwrap();
+    let other = of("fill #F4B6B6");
+    assert_eq!((&other["scale"], &other["cells"]), (&json!("Score"), &json!(1)));
+    assert!(other["at"][0].as_str().unwrap().ends_with("/cell2,1"));
+    assert!(other["fix"].as_str().unwrap().contains("style_by_value with Score"));
+    assert_eq!(
+        (of("fill #123456").get("scale"), of("fill #123456").get("fix")),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_record_of_a_scale_that_cannot_be_read_hides_nothing() {
+    let xml = scores(["2", "7", "9"], ["F4B6B6", "A8D8B0", "A8D8B0"]).replace("&quot;steps&quot;", "&quot;no&quot;");
+    let found = told(&[], &[xml]);
+    assert_eq!(found.get("scales"), None);
+    assert_eq!(entries(&found, "cells").len(), 2, "{found}");
+}
+
+#[test]
+fn a_shape_with_a_look_coloured_by_a_scale_is_held_against_the_rest_of_the_look() {
+    let red = |line: &str| format!("{}{line}", hex("F4B6B6"));
+    let worn = |id: u32, line: &str| shape_of(id, &of_card("fill"), SIX, &red(line));
+    let slide = [
+        scaled(&saying(&worn(2, GREY_LINE), "2"), "Score"),
+        // one never given a look
+        scaled(&saying(&shape(3, &red(GREY_LINE)), "3"), "Score"),
+        // another line as well
+        scaled(&saying(&worn(4, NO_LINE), "4"), "Score"),
+        // the colour of another value
+        scaled(&saying(&worn(5, GREY_LINE), "8"), "Score"),
+    ]
+    .concat();
+    let found = told(&[CARD], &[slide]);
+    assert_eq!(
+        found["scales"],
+        json!([{"scale": "Score", "shapes": 3, "slides": [1]}]),
+        "{found}"
+    );
+    let shapes = entries(&found, "shapes");
+    assert_eq!(shapes.len(), 2, "{found}");
+    let of = |but: &str| shapes.iter().find(|shape| shape["but"] == but).unwrap();
+    let line = of("line none");
+    // (not the look whole, which would take the colour away)
+    assert_eq!(line["fix"]["items"][0].get("look"), None, "{found}");
+    assert!(line["fix"]["items"][0].get("line").is_some(), "{found}");
+    let other = of("fill #F4B6B6");
+    assert_eq!(other["scale"], "Score");
+    assert!(other["fix"].as_str().unwrap().contains("style_by_value"));
+}
+
+#[test]
+fn a_shape_coloured_by_a_scale_in_a_group_follows_it_and_is_no_format_of_a_deck_without_looks() {
+    let tile = |id: u32| scaled(&saying(&shape(id, &hex("A8D8B0")), "6"), "Score");
+    let tiles: String = (3..7).map(tile).collect();
+    let group = format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="Tiles"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{tiles}</p:grpSp>"#
+    );
+    let found = told(&[], &[group]);
+    assert_eq!(found["scales"][0]["shapes"], 4, "{found}");
+    assert_eq!(found["shapes"], json!({"looks": "none"}));
+}
+
+#[test]
+fn of_two_scales_with_one_colour_the_one_that_fits_the_value_is_named() {
+    // (Other, the newer, gives the red from 5 and no value below it)
+    let other = |xml: &str| {
+        let xml = scaled(xml, "Other");
+        let (head, tail) = xml.rsplit_once("<uvs:scale").unwrap();
+        let (own, tail) = tail.split_once("/>").unwrap();
+        let own = own
+            .replace("&quot;min&quot;:5", "&quot;min&quot;:50")
+            .replace("&quot;min&quot;:0", "&quot;min&quot;:20");
+        format!("{head}<uvs:scale{own}/>{tail}")
+    };
+    let tile = |id: u32, text: &str| other(&scaled(&saying(&shape(id, &hex("F4B6B6")), text), "Score"));
+    let found = told(&[], &[[tile(2, "3"), tile(3, "30"), tile(4, "9")].concat()]);
+    let scales = json!([
+        {"scale": "Score", "shapes": 1, "slides": [1]},
+        {"scale": "Other", "shapes": 1, "slides": [1]},
+    ]);
+    assert_eq!(found["scales"], scales, "{found}");
 }

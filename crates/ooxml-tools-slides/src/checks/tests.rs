@@ -421,3 +421,97 @@ fn many_broken_words_are_counted_and_a_long_one_shortened() {
     let own = broken_json(&(1..=14).map(word).collect::<Vec<_>>());
     assert_eq!((own.as_array().unwrap().len(), &own[12]), (13, &json!({"more": 2})));
 }
+
+/// The sample with a slide number on its first `slides` slides, 7 pt by hand on the last of
+/// them, and a slide number at 6 pt in a text box of the first slide's layout.
+fn numbered(slides: usize, body: &str) -> Deck {
+    let mut package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+    let mut insert = |part: &str, shape: &str| {
+        let xml = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+        let xml = xml.replace("</p:spTree>", &format!("{shape}</p:spTree>"));
+        package = package.with_bytes(part, Arc::from(xml.into_bytes()));
+    };
+    let field = |size: &str| {
+        format!(
+            r#"<p:spPr/><p:txBody>{body}<a:lstStyle/><a:p><a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}" type="slidenum"><a:rPr lang="en-GB"{size}/><a:t>1</a:t></a:fld></a:p></p:txBody></p:sp>"#
+        )
+    };
+    for n in 1..=slides {
+        let size = if n == slides { r#" sz="700""# } else { "" };
+        insert(
+            &format!("ppt/slides/slide{n}.xml"),
+            &format!(
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="90" name="No"/><p:cNvSpPr/><p:nvPr><p:ph type="sldNum" sz="quarter" idx="12"/></p:nvPr></p:nvSpPr>{}"#,
+                field(size)
+            ),
+        );
+    }
+    insert(
+        "ppt/slideLayouts/slideLayout1.xml",
+        &format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="91" name="Own"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>{}"#,
+            field(r#" sz="600""#)
+        ),
+    );
+    Deck::read(package).unwrap()
+}
+
+#[test]
+fn small_slide_numbers_of_the_template_are_one_line_and_no_slide_s_fault() {
+    let deck = numbered(3, "<a:bodyPr/>");
+    let minimums: crate::TextMinimums = [("body".to_owned(), 15.0)].into_iter().collect();
+    let measuring = Measuring::at(Clock::from_unix(0), repo_office());
+    let small = |found: &Map<String, Value>| -> Vec<String> {
+        let listed = found.get("small_text").and_then(Value::as_array);
+        let shapes = listed.into_iter().flatten().filter_map(|entry| entry["shape"].as_str());
+        shapes
+            .filter(|shape| shape.ends_with(".90"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let (first, last) = (deck.slides()[0].id, deck.slides()[2].id);
+    let ids: Vec<u32> = deck.slides().iter().map(|slide| slide.id).collect();
+
+    let checked = facts(&deck, &ids, measuring, &minimums, Wanted::CHECKS);
+    // (the size set on the slide is its own)
+    assert_eq!(small(&checked), [format!("{last}.90")]);
+    let lines = checked[TEMPLATE_SMALL_TEXT].as_array().unwrap();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(
+        (&lines[0]["type"], &lines[0]["slides"]),
+        (&json!("sldNum"), &json!([1, 2]))
+    );
+    assert!(lines[0]["from"].as_str().unwrap().contains("master"), "{lines:?}");
+
+    let changed = |touched: String| {
+        let checked = (&Validation::default(), &[] as &[Value]);
+        deck_checks(&deck, &[touched], measuring, &minimums, checked)
+    };
+    let slide = changed(format!("{first}.2"));
+    assert_eq!((small(&slide), slide.get(TEMPLATE_SMALL_TEXT)), (Vec::new(), None));
+    // whoever makes the template is told, its text box with a number too
+    let layout = changed("L1.91".to_owned());
+    let lines = layout[TEMPLATE_SMALL_TEXT].as_array().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["size"] == 6.0 && line["from"].as_str().unwrap().ends_with("text box")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_slide_number_its_slide_shrinks_to_fit_is_the_slides() {
+    let shrunk = r#"<a:bodyPr><a:normAutofit fontScale="50000"/></a:bodyPr>"#;
+    let deck = numbered(2, shrunk);
+    let minimums: crate::TextMinimums = [("body".to_owned(), 15.0)].into_iter().collect();
+    let first = deck.slides()[0].id;
+    let measuring = Measuring::at(Clock::from_unix(0), repo_office());
+    let checked = facts(&deck, &[first], measuring, &minimums, Wanted::CHECKS);
+    let listed = checked["small_text"].as_array().unwrap();
+    assert!(
+        listed.iter().any(|entry| entry["shape"] == format!("{first}.90")),
+        "{listed:?}"
+    );
+    assert_eq!(checked.get(TEMPLATE_SMALL_TEXT), None);
+}

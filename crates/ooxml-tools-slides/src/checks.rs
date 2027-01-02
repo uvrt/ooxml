@@ -39,6 +39,8 @@ use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, OnlyCells, Reso
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+pub(crate) use template_text::TEMPLATE_SMALL_TEXT;
+use template_text::{OfTemplate, TemplateText};
 pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
 use text_facts::{
@@ -151,6 +153,8 @@ struct Measured {
     empty: Vec<ooxml_slides_layout::checks::EmptyPlaceholder>,
     ids: HashMap<Vec<usize>, String>,
     small: Vec<SmallText>,
+    /// The small text its template gives it, where that is asked for.
+    of_template: Vec<SmallText>,
     titles: Vec<Value>,
     slack: Vec<RowSlack>,
     /// Where its tables past the slide's bottom can end.
@@ -201,6 +205,8 @@ struct Asked<'a> {
     wrote: Option<&'a [String]>,
     layout_limit: usize,
     boxes: bool,
+    /// What of its template's small text is told.
+    template: OfTemplate,
     /// Whether the charts' axes whose labels do not fit are told; `before`: the deck before the
     /// call, which showed some of them already.
     labels: bool,
@@ -293,7 +299,10 @@ fn measure(
     };
     let laid = told.map(|told| told.slide(shown));
     let texts = charts::texts(deck, entry, asked.minimums.contains_key("chart"));
-    let small = text_below(&slide, &ids, &Names::new(deck, entry), asked.minimums, &texts.pieces);
+    let names = Names::new(deck, entry);
+    let small = text_below(&slide, &ids, &names, asked.minimums, &texts.pieces);
+    let (of_template, small): (Vec<_>, Vec<_>) = small.into_iter().partition(|text| text.of_template.is_some());
+    let of_template = asked.template.told(of_template, (&slide, &names), asked.minimums);
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
     let lacked = lacked::of_slide(&slide, &measure.measure, &ids, asked.wrote);
@@ -331,6 +340,7 @@ fn measure(
         empty,
         ids,
         small,
+        of_template,
         titles: texts.titles,
         slack,
         ends,
@@ -589,7 +599,8 @@ pub fn deck_checks_of(
         "slides".into(),
         Value::from(slides.iter().map(|s| format!("s:{}", s.id)).collect::<Vec<_>>()),
     );
-    if !affects.is_empty() {
+    let affected = !affects.is_empty();
+    if affected {
         out.insert("affects".into(), Value::Object(affects));
     }
     let mut told = contrast.map(|asked| contrast::Told::new(deck, measuring, asked));
@@ -605,12 +616,14 @@ pub fn deck_checks_of(
             wrote: Some(wrote),
             layout_limit: wanted,
             boxes: false,
+            template: if affected { OfTemplate::All } else { OfTemplate::Nothing },
             labels: true,
             before,
         };
         if let Some(mut measured) = measure(deck, entry, &asked, told.as_mut()) {
             measured.leave_out(said);
             facts.add(&measured);
+            facts.of_template.add(deck, entry, measured.of_template);
             facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
             layout.push((entry.id, measured.layout));
         }
@@ -692,6 +705,7 @@ pub fn facts(
         wrote: None,
         layout_limit: 0,
         boxes: wanted.boxes,
+        template: OfTemplate::Placeholders,
         labels: wanted.labels,
         before: None,
     };
@@ -702,6 +716,7 @@ pub fn facts(
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
         if let Some(measured) = measure(deck, entry, &asked, None) {
             facts.add(&measured);
+            facts.of_template.add(deck, entry, measured.of_template);
             facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
         }
     }
@@ -730,6 +745,8 @@ struct Facts {
     empty: Vec<Value>,
     rows: bool,
     small: Vec<SmallText>,
+    /// The small text of the slides' templates.
+    of_template: TemplateText,
     titles: Vec<Value>,
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
@@ -892,6 +909,7 @@ impl Facts {
                 Value::from(small_text_note(&self.minimums, &self.small)),
             );
         }
+        self.of_template.put(out);
         if !self.titles.is_empty() {
             out.insert("chart_title_font".into(), Value::Array(self.titles));
             out.insert("chart_title_font_note".into(), Value::from(CHART_TITLE_FONT_NOTE));
@@ -952,6 +970,7 @@ mod over_cells;
 pub(crate) mod room;
 mod row_slack;
 mod rows_past;
+mod template_text;
 mod text_facts;
 mod told;
 pub(crate) mod typefaces;

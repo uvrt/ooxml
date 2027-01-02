@@ -789,6 +789,7 @@ impl FormatDoc for SlidesDoc {
                 faces: Some(&self.faces),
                 layouts: Some(&self.layouts),
                 pictures: Some(&self.small_pictures),
+                scales: Some(ooxml_session::scales::read_kept),
             },
             opened: opened.as_ref(),
             redline: redlined.as_ref(),

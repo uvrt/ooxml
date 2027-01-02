@@ -8,18 +8,20 @@
 //! none (`none`), for a scale of labels the texts that are not their value's label (`labels`)
 //! and the labels with no value recorded (`unrecorded`), capped, with the one
 //! `style_by_value` call that fixes them; and `style_by_value`'s choice of each value's step
-//! ([`styled`]), which its format writes.
+//! ([`styled`]), which its format writes, with what a document keeps of the scale ([`read_kept`]).
 //!
 //! Must not: read a document (its format reads the targets' values and the steps they are
 //! styled with now), or style one (each format's `style_by_value`).
 
 mod apply;
 mod contrast;
+mod kept;
 mod parse;
 mod report;
 
 pub use apply::{styled, LISTED};
 pub use contrast::{hex_colour, ratio, readable_text, BLACK, TEXT_MINIMUM, WHITE};
+pub use kept::read_kept;
 pub use parse::{example, parse, shows_labels};
 pub use report::{report, summary, ScaleEnv, ScaleValue};
 
