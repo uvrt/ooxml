@@ -217,3 +217,31 @@ fn a_plain_shapes_text_goes_back_to_its_styles_colour() {
     let refused = json!({"doc": open.doc, "items": [{"target": shape, "color": "inherited"}]});
     assert_eq!(call(&open.s, "ppt_format_text", refused)["ok"], json!(false));
 }
+
+/// The template check's fixes for cells called as they stand, until it has none.
+#[test]
+fn what_the_template_check_says_mends_cells_mends_them() {
+    let open = Open::new();
+    let told = || {
+        let found = ok(&open.s, "check", json!({"doc": open.doc, "include": ["template"]}));
+        let cells = found["data"]["template"]["cells"].as_array().unwrap().clone();
+        let of_table = |cell: &Value| cell["at"][0].as_str().unwrap().starts_with(&open.table);
+        cells.into_iter().filter(of_table).collect::<Vec<Value>>()
+    };
+    let (before, there) = (open.seen(), told().len());
+    assert_eq!(there, 0);
+    open.format(json!({"rows": [1, 2], "fill": "accent3"}));
+    open.format(json!({"rows": [1], "borders": [{"side": "bottom", "width": 2, "color": "C00000"}]}));
+    let departs = told();
+    assert_eq!(departs.len(), 2, "{departs:?}");
+    for cell in departs {
+        let mut fix = cell["fix"].clone();
+        assert_eq!(
+            fix.as_object_mut().unwrap().remove("tool"),
+            Some(json!("ppt_edit_table"))
+        );
+        open.format(fix);
+    }
+    assert_eq!(told(), [] as [Value; 0]);
+    assert_eq!(open.seen(), before);
+}

@@ -23,6 +23,7 @@ use crate::looks::held::{Defaults, Has, Looks, Stands};
 use crate::looks::words::Piece;
 use crate::slides::table_style::slot_of;
 use crate::text::Found as Place;
+use mend::{Own, Piece as OfCell};
 use ooxml_drawingml::look_words::{edge, fill, line};
 use ooxml_drawingml::read::tree::{node, Compatibility};
 use ooxml_drawingml::source::{Fill, Outline};
@@ -43,6 +44,7 @@ use serde_json::{json, Map, Value};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+mod mend;
 mod scaled;
 
 pub(super) use scaled::Scales;
@@ -73,6 +75,8 @@ struct Group {
     at: Vec<String>,
     /// The call that mends it, its targets left out.
     mend: Option<(&'static str, Value)>,
+    /// For cells: what takes it off.
+    back: Option<Value>,
     /// The scale that has its fill, for another value.
     scale: Option<String>,
 }
@@ -375,6 +379,7 @@ impl<'d> Found<'d> {
         };
         let style = self.deck.table_style_drawn(read.style_id.as_deref());
         let mut own: Vec<(Stated, Vec<(usize, usize)>)> = Vec::new();
+        let mut pieces: Vec<Own> = Vec::new();
         let (deck, followed) = (self.deck, &mut self.followed);
         each_styled_cell(&read, &style, |at, cell, gives| {
             let stated = cell.fill.as_ref().and_then(|own| own_fill(own, gives));
@@ -383,31 +388,50 @@ impl<'d> Found<'d> {
                 OfScale::Other(scale) => Some((words, Some(scale))),
                 OfScale::Step(scale) => {
                     followed.add(scale, slide, true);
+                    pieces.push(Own {
+                        at,
+                        piece: OfCell::Fill,
+                        group: None,
+                    });
                     None
                 }
             });
-            let lines = SIDES
-                .iter()
-                .filter_map(|side| own_border(own_line(cell, *side)?, *side, gives));
-            let lines: BTreeSet<String> = lines.collect();
-            for words in stated.into_iter().chain(lines.into_iter().map(|line| (line, None))) {
-                match own.iter_mut().find(|(known, _)| *known == words) {
-                    Some((_, cells)) => cells.push(at),
-                    None => own.push((words, vec![at])),
+            let lines = SIDES.iter().filter_map(|side| {
+                let words = own_border(own_line(cell, *side)?, *side, gives)?;
+                Some((OfCell::Line(*side), (words, None)))
+            });
+            for (piece, words) in stated.map(|stated| (OfCell::Fill, stated)).into_iter().chain(lines) {
+                let group = own.iter().position(|(known, _)| *known == words).unwrap_or_else(|| {
+                    own.push((words, Vec::new()));
+                    own.len() - 1
+                });
+                // (a cell with such a line on several sides is one)
+                if let Some((_, cells)) = own.get_mut(group).filter(|(_, cells)| cells.last() != Some(&at)) {
+                    cells.push(at);
                 }
+                pieces.push(Own {
+                    at,
+                    piece,
+                    group: Some(group),
+                });
             }
         });
         let size = (read.rows.len(), read.columns.len());
         if !own.is_empty() {
             self.departs(slide);
         }
-        for ((words, scale), cells) in own {
+        for (n, ((words, scale), cells)) in own.into_iter().enumerate() {
+            let line = (pieces.iter()).any(|one| one.group == Some(n) && one.piece != OfCell::Fill);
+            let call = || mend::call(address, n, &pieces, size);
             let group = self.cells.of(format!("{words} {scale:?}"), || {
                 let mut says = one("own", words);
                 says.extend(scale.as_ref().map(|scale| ("scale".to_owned(), json!(scale))));
                 says
             });
             group.scale = scale;
+            let first = group.tables.is_none();
+            let back = first.then(call).flatten();
+            group.back = Some(back.unwrap_or_else(|| mend::words(line)));
             *group.tables.get_or_insert(0) += 1;
             group.add(slide, cells.len(), format!("{address}{}", where_of(&cells, size)));
         }
@@ -435,8 +459,9 @@ impl<'d> Found<'d> {
             group.told("count", Some(fix))
         });
         put_entries(&mut out, "tables", tables.collect(), &[]);
-        let cells = self.cells.sorted().into_iter().map(|group| {
+        let cells = self.cells.sorted().into_iter().map(|mut group| {
             let fix = group.scale.as_deref().map(of_its_value);
+            let fix = fix.or_else(|| group.back.take());
             group.told("cells", fix)
         });
         put_entries(&mut out, "cells", cells.collect(), &[]);

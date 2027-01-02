@@ -360,6 +360,72 @@ fn cells_are_told_by_what_they_state_a_column_as_one_and_what_their_style_gives_
     assert!(cells[0]["at"][0].as_str().unwrap().ends_with(".2 column 2"));
     assert_eq!(cells[1]["own"], "borders #C00000 1");
     assert!(cells[1]["at"][0].as_str().unwrap().ends_with(".2/cell1,0"));
+    // each with the call that gives it back to the style
+    let table = cells[1]["at"][0].as_str().unwrap().trim_end_matches("/cell1,0");
+    assert_eq!(
+        cells[0]["fix"],
+        json!({"tool": "ppt_edit_table", "target": table, "action": "format_cells",
+            "rows": [1, 2, 3], "columns": [2], "fill": "inherit"})
+    );
+    assert_eq!(
+        cells[1]["fix"],
+        json!({"tool": "ppt_edit_table", "target": table, "action": "format_cells", "rows": [1], "columns": [0],
+            "borders": [{"side": "bottom", "width": 0, "color": "inherit"}]})
+    );
+}
+
+#[test]
+fn cells_no_one_call_gives_back_alone_are_told_the_call_in_words() {
+    let medium = "<a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId>";
+    let line = |name: &str, colour: &str| {
+        let fill = hex(colour);
+        format!(r#"<a:{name} w="12700">{fill}</a:{name}>"#)
+    };
+    let fixes = |slides: &[String]| -> Vec<Value> {
+        let found = told(&[], slides);
+        entries(&found, "cells")
+            .iter()
+            .map(|cell| cell["fix"].clone())
+            .collect()
+    };
+    let (fill, border) = (
+        json!("ppt_edit_table format_cells fill inherit, on those cells"),
+        json!("ppt_edit_table format_cells borders color inherit, on those cells"),
+    );
+    // two cells across, the other two in another colour
+    let crossed = |r: usize, c: usize| match (r, c) {
+        (1, 0) | (2, 1) => hex("F7DC6F"),
+        (1, 1) | (2, 0) => hex("123456"),
+        _ => String::new(),
+    };
+    assert_eq!(fixes(&[table(2, medium, crossed)]), [fill.clone(), fill.clone()]);
+    // across with nothing between: one call does it
+    let apart = |r: usize, c: usize| match (r, c) {
+        (1, 0) | (2, 1) => hex("F7DC6F"),
+        _ => String::new(),
+    };
+    assert_eq!(fixes(&[table(2, medium, apart)])[0]["columns"], json!([0, 1]));
+    // in two tables
+    let one = |r: usize, _: usize| match r {
+        1 => hex("F7DC6F"),
+        _ => String::new(),
+    };
+    assert_eq!(fixes(&[table(2, medium, one) + &table(3, medium, one)]), [fill]);
+    // another line on the other side of the edge
+    let edge = |r: usize, c: usize| match (r, c) {
+        (1, 0) => line("lnB", "C00000"),
+        (2, 0) => line("lnT", "2E7D32"),
+        _ => String::new(),
+    };
+    assert_eq!(fixes(&[table(2, medium, edge)]), [border.clone(), border]);
+    // every side of every cell
+    let all = |_: usize, _: usize| ["lnL", "lnR", "lnT", "lnB"].map(|name| line(name, "C00000")).concat();
+    let every = fixes(&[table(2, medium, all)]);
+    assert_eq!(
+        every[0]["borders"],
+        json!([{"side": "all", "width": 0, "color": "inherit"}])
+    );
+    assert_eq!((every[0].get("rows"), every[0].get("columns")), (None, None));
 }
 
 #[test]
@@ -438,9 +504,11 @@ fn a_cell_of_another_value_than_its_colour_s_is_told_with_the_scale() {
     assert_eq!((&other["scale"], &other["cells"]), (&json!("Score"), &json!(1)));
     assert!(other["at"][0].as_str().unwrap().ends_with("/cell2,1"));
     assert!(other["fix"].as_str().unwrap().contains("style_by_value with Score"));
+    let own = of("fill #123456");
+    assert_eq!((own.get("scale"), &own["fix"]["fill"]), (None, &json!("inherit")));
     assert_eq!(
-        (of("fill #123456").get("scale"), of("fill #123456").get("fix")),
-        (None, None)
+        (&own["fix"]["rows"], &own["fix"]["columns"]),
+        (&json!([3]), &json!([1]))
     );
 }
 
