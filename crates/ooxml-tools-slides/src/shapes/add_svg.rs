@@ -49,6 +49,7 @@ use paint::{Palette, Unnamed};
 use pictures::Shown;
 use placed::{Placed, Put};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -425,9 +426,15 @@ impl SvgEdit<'_> {
         let lost = || ToolError::internal(format!("{} has no properties", node.name), WHERE);
         match &node.kind {
             Kind::Shape(shape, words) => {
-                let made = paint::element(node, shape, self.language)?;
+                // (a trial shows the corner the look gives it after this)
+                let shape = if worn {
+                    Cow::Borrowed(&**shape)
+                } else {
+                    looks::cornered(shape)
+                };
+                let made = paint::element(node, &shape, self.language)?;
                 match words {
-                    Some(words) => words.inside(&made, shape, look).ok_or_else(lost),
+                    Some(words) => words.inside(&made, look).ok_or_else(lost),
                     None => Ok(made),
                 }
             }

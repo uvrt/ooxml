@@ -8,6 +8,7 @@
 
 use super::looks::takes;
 use super::picture::is_image;
+use super::tile::{Of, BOX};
 use super::{flow, Reader};
 use std::borrow::Cow;
 use std::str::FromStr;
@@ -226,7 +227,7 @@ pub(super) fn said_of(tag: &str, name: &str, value: &str) -> Option<(Said, bool)
         return None;
     }
     let words = match (tag, name) {
-        (_, "look") => "a look is for a shape, a text or a g".into(),
+        (_, "look") => "a look is for a shape, an image, a text or a g".into(),
         ("text" | "tspan", "width" | "inline-size") => "a text's width is its inline-size, stated on the text".into(),
         _ => {
             let name: String = name.chars().take(40).collect();
@@ -290,7 +291,9 @@ impl Reader<'_, '_> {
                     names.sort_unstable();
                     let placed = node.parent.is_some_and(|p| flow::holds(&self.document, p));
                     let roles = (flow::holds(&self.document, at), placed);
-                    let all = names.into_iter().filter_map(|n| {
+                    // (an icon that is its tile has what a box has)
+                    let tile = self.dressings.tile(at).is_some_and(|tile| tile.of == Of::Image);
+                    let all = names.into_iter().filter(|n| !(tile && among(BOX, n))).filter_map(|n| {
                         let value = node.get(n)?;
                         flow::said_of(roles, n, value).unwrap_or_else(|| said_of(node.tag(), n, value))
                     });

@@ -24,6 +24,7 @@ mod paint;
 mod picture;
 mod style;
 mod text;
+mod tile;
 mod unread;
 mod used;
 mod values;
@@ -37,8 +38,8 @@ pub use flow::{Measure, Measured, Overflow, Part, Place};
 use geometry::taken;
 pub use geometry::turned_box;
 pub use given::{Given, Theme};
+pub use looks::{Backing, Dress, DressIcon, DressText, IconLook, Looks, Own, RunLook, Worn};
 use looks::{Boxed, Dressings};
-pub use looks::{Dress, DressIcon, DressText, IconLook, Looks, Own, RunLook, Worn};
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
 pub use picture::{addresses, Images, Known, Picture};
@@ -465,7 +466,7 @@ fn read_once<'a>(
         ));
     };
     let mut reader = Reader {
-        dressings: Dressings::of(&document, given.looks)?,
+        dressings: Dressings::of(&document, given.looks, given.images)?,
         document,
         theme: given.theme,
         images: given.images,

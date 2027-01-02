@@ -3,13 +3,16 @@
 //! ([`Dressings`], [`Around::wears`]). A shape, and the box of a `g` that places its children, has all of it; a
 //! text its text; a `g` its text in every text inside that says nothing nearer, and where it
 //! places nothing itself the rest on its rearmost filled shape, as its shadow falls from that; an SVG
-//! `image` in it is an icon, and has the look's colour and size for one where it says none. What
+//! `image` in it is an icon, and has the look's colour and size for one where it says none; one that
+//! has a look itself, or is alone in a `g` with a look for icons, stands on its tile ([`super::tile`]). What
 //! is made says which look it has and what of that is its own ([`Worn`], [`RunLook`], [`IconLook`]).
 //!
 //! Must not: know how a look is said or kept, or draw more of one than where texts go and what is
 //! behind them needs: its caller writes the rest (a gradient, a corner, a shadow).
 
+use super::picture::{address, is_image, Images};
 use super::style::{Document, Node};
+use super::tile::{Of, Tile};
 use super::{flow, Around, Colour, Reader, SvgError, UNDRAWN};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -36,6 +39,8 @@ pub struct Dress {
     pub width: Option<f64>,
     /// Its line's dash, a preset's name.
     pub dash: Option<&'static str>,
+    /// A rectangle's corner, points.
+    pub corner: Option<f64>,
     /// What it says of text.
     pub text: Option<DressText>,
     /// What it says of an icon.
@@ -49,6 +54,8 @@ pub struct DressIcon {
     pub colour: Option<String>,
     /// Its longer side, points.
     pub size: Option<f64>,
+    /// The side of the tile behind it, points.
+    pub tile: Option<f64>,
 }
 
 /// The look an icon has its colour and size from, and which of them it does not say itself.
@@ -104,6 +111,15 @@ pub struct Worn {
     pub dress: Arc<Dress>,
     /// What is the shape's own.
     pub own: Own,
+    /// What the tile behind an icon is, where it is one.
+    pub tile: Option<Backing>,
+}
+
+/// The tile behind an icon.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Backing {
+    /// The icon's longer side and the tile's, points, where both are as the look has them.
+    pub sides: Option<(f64, f64)>,
 }
 
 /// The look a run has its format from, and what of that it does not say itself.
@@ -143,6 +159,10 @@ pub(super) struct Dressings {
     boxes: HashMap<usize, Boxed>,
     texts: HashMap<usize, RunLook>,
     icons: HashMap<usize, Arc<Dress>>,
+    /// The icons on a tile.
+    tiles: HashMap<usize, Tile>,
+    /// The bitmaps with a look of their own.
+    photos: HashMap<usize, Worn>,
     notes: HashMap<usize, String>,
 }
 
@@ -152,7 +172,7 @@ fn among(names: &str, name: &str) -> bool {
 
 /// Whether an element `tag` may have a look.
 pub(super) fn takes(tag: &str) -> bool {
-    among(SHAPES, tag) || matches!(tag, "text" | "g" | "svg" | "a")
+    among(SHAPES, tag) || matches!(tag, "text" | "g" | "svg" | "a") || is_image(tag)
 }
 
 /// What `node` says of `name` itself.
@@ -165,7 +185,7 @@ impl Dressings {
     ///
     /// # Errors
     /// As [`Looks`].
-    pub(super) fn of(document: &Document<'_>, looks: Looks<'_>) -> Result<Dressings, SvgError> {
+    pub(super) fn of(document: &Document<'_>, looks: Looks<'_>, images: Images<'_>) -> Result<Dressings, SvgError> {
         let mut all = Dressings::default();
         for at in 0..document.len() {
             let Some(node) = document.node(at).filter(|n| takes(n.tag())) else {
@@ -173,13 +193,13 @@ impl Dressings {
             };
             let Some(name) = node.get("look") else { continue };
             if let Some(dress) = looks(name, &label(document, at))? {
-                all.give(document, at, &dress);
+                all.give(document, at, &dress, images);
             }
         }
         Ok(all)
     }
 
-    fn give(&mut self, document: &Document<'_>, at: usize, dress: &Arc<Dress>) {
+    fn give(&mut self, document: &Document<'_>, at: usize, dress: &Arc<Dress>, images: Images<'_>) {
         let Some(node) = document.node(at) else { return };
         let tag = node.tag();
         let mut filled = false;
@@ -187,36 +207,28 @@ impl Dressings {
             self.boxes.insert(at, boxed(document, at, at, dress));
             return;
         }
+        if is_image(tag) {
+            self.give_image(document, at, dress, images);
+            return;
+        }
+        let icon = lone_icon(document, at, images).filter(|_| dress.icon.is_some() && dress.has_tile());
         if tag == "text" {
             if dress.text.is_none() {
                 self.notes
                     .insert(at, "a text takes a look's text, and its look says none".to_owned());
             }
         } else if flow::holds(document, at) {
-            let says = |names: &[&str]| names.iter().any(|name| says(node, name).is_some());
-            let faded = fades(document, at, "opacity");
-            let own = Own {
-                fill: says(&["background", "background-color"]) || faded,
-                line: says(&["border", "border-width", "border-style", "border-color"]) || faded,
-                corner: says(&["border-radius"]),
-                shadow: says(&["filter"]),
-            };
-            filled = own.fill;
-            let (fill, line) = (own.fill && !faded, own.line && !faded);
-            let worn = Worn {
-                dress: Arc::clone(dress),
-                own,
-            };
-            self.boxes.insert(
-                at,
-                Boxed {
-                    worn,
-                    fill,
-                    line,
-                    width: line,
-                    dash: line,
-                },
-            );
+            let given = papered(document, at, dress);
+            filled = given.worn.own.fill;
+            self.boxes.insert(at, given);
+            // (room it says around the image is its own: a card like another)
+            let padded = node.names().any(|name| name.starts_with("padding"));
+            if let Some(icon) = icon.filter(|_| !padded) {
+                self.tiles.insert(icon, Tile::new(dress, Of::Group(at)));
+            }
+        } else if let Some(icon) = icon {
+            self.boxes.insert(icon, papered(document, icon, dress));
+            self.tiles.insert(icon, Tile::new(dress, Of::Plain));
         } else {
             let mut shapes = Vec::new();
             areas(document, at, &mut shapes);
@@ -256,12 +268,47 @@ impl Dressings {
         }
     }
 
-    /// The look whose icon the `image` `at` is: of the nearest around it that says one.
+    /// Gives the `image` `at` the look it asks for: an SVG is an icon, on a tile where the look has one.
+    fn give_image(&mut self, document: &Document<'_>, at: usize, dress: &Arc<Dress>, images: Images<'_>) {
+        let Some(known) = document.node(at).and_then(|node| images(address(node.element)).ok()) else {
+            return;
+        };
+        let given = papered(document, at, dress);
+        if !known.vector {
+            self.photos.insert(at, given.worn);
+            return;
+        }
+        self.icons.insert(at, Arc::clone(dress));
+        if dress.has_tile() {
+            self.boxes.insert(at, given);
+            self.tiles.insert(at, Tile::new(dress, Of::Image));
+        }
+    }
+
+    /// The tile the `image` `at` stands on.
+    pub(super) fn tile(&self, at: usize) -> Option<&Tile> {
+        self.tiles.get(&at)
+    }
+
+    /// The image on the tile that the `g` `at`, which places it, is, and that tile.
+    pub(super) fn tile_of(&self, at: usize) -> Option<(usize, &Tile)> {
+        let mut tiles = self.tiles.iter();
+        tiles
+            .find(|(_, tile)| tile.of == Of::Group(at))
+            .map(|(image, tile)| (*image, tile))
+    }
+
+    /// The look of its own that the `image` `at`, a bitmap, has.
+    pub(super) fn photo(&self, at: usize) -> Option<&Worn> {
+        self.photos.get(&at)
+    }
+
+    /// The look whose icon the `image` `at` is: its own, or of the nearest around it that says one.
     pub(super) fn icon(&self, document: &Document<'_>, at: usize) -> Option<&Arc<Dress>> {
         if self.icons.is_empty() {
             return None;
         }
-        let mut at = document.node(at)?.parent?;
+        let mut at = at;
         loop {
             if let Some(dress) = self.icons.get(&at) {
                 return Some(dress);
@@ -342,12 +389,58 @@ fn boxed(document: &Document<'_>, at: usize, from: usize, dress: &Arc<Dress>) ->
         worn: Worn {
             dress: Arc::clone(dress),
             own,
+            tile: None,
         },
         fill,
         line,
         width,
         dash,
     }
+}
+
+/// The box behind what is in the element `at`, a `g` that places it or an icon on its tile, in the look
+/// `dress`: what CSS says of a box there is its own.
+fn papered(document: &Document<'_>, at: usize, dress: &Arc<Dress>) -> Boxed {
+    let node = document.node(at);
+    let says = |names: &[&str]| {
+        names
+            .iter()
+            .any(|name| node.and_then(|node| says(node, name)).is_some())
+    };
+    let faded = fades(document, at, "opacity");
+    let own = Own {
+        fill: says(&["background", "background-color"]) || faded,
+        line: says(&["border", "border-width", "border-style", "border-color"]) || faded,
+        corner: says(&["border-radius"]),
+        shadow: says(&["filter"]),
+    };
+    let (fill, line) = (own.fill && !faded, own.line && !faded);
+    Boxed {
+        worn: Worn {
+            dress: Arc::clone(dress),
+            own,
+            tile: None,
+        },
+        fill,
+        line,
+        width: line,
+        dash: line,
+    }
+}
+
+/// The one thing drawn in the `g` `at`, where that is an SVG image without a look of its own.
+fn lone_icon(document: &Document<'_>, at: usize, images: Images<'_>) -> Option<usize> {
+    let drawn = |child: &usize| {
+        let node = document.node(*child);
+        node.is_some_and(|n| !n.tag().is_empty() && !among(UNDRAWN, n.tag()) && n.get("display") != Some("none"))
+    };
+    let mut inside = document.node(at)?.children.iter().copied().filter(drawn);
+    let (one, None) = (inside.next()?, inside.next()) else {
+        return None;
+    };
+    let node = document.node(one)?;
+    let icon = is_image(node.tag()) && node.get("look").is_none() && images(address(node.element)).ok()?.vector;
+    icon.then_some(one)
 }
 
 /// The filled shapes in the `g` `at` that have no look of their own, back to front.

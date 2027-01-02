@@ -295,6 +295,14 @@ id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 
 [[decision]]
+id = "drawn-text-side-2027-01-02"
+reason = "a text of ppt_add_svg that goes into a shape keeps its side (left, centre, right) and its height there (top, middle, bottom), with insets from where it was drawn: every text was centred, so one that filled its card, or wrapped in it, lost its side. The one text of a g with a background, a border or a look is that card's text wherever it stands in it; a short one at the left was a text box over it. On the side it does not stand at the shape leaves a point to spare, so that a line PowerPoint sets a little wider does not wrap. A single line in the middle is centred whatever its anchor, as before, and a text drawn by hand over a rect away from its middle stays apart and is told. In a row that says no justify-content the one text stands where its text-align or text-anchor says, where CSS leaves it at the start; of several that cannot move it is told; round 91, lane tiles, main's ruling 2027-01-02"
+
+[[decision]]
+id = "drawn-tiles-2027-01-02"
+reason = "an image of ppt_add_svg with a look of its own, and the one SVG image alone in a g with a look that says an icon, is the icon on its tile, two shapes in one group with the records ppt_add_picture makes of the look (of=tile, of=icon), so that it follows the look as that one does (looks-followed-2027-01-01); looks-in-drawings-2027-01-01 refused the first and made the second without its tile or with one of the icon's size. The tile counts at its full size in a row, column or grid. A tile of no stated side is half as large again as its icon. What the drawing states goes first: width and height on the image with the look, or on the g that places it, are the tile's (one of them: a square), padding on that image is the room around the icon, a size on an image in such a g is the icon's; what is stated does not follow. An icon not smaller than its tile is made smaller, which is told. A g that says a padding stays a card around its image, as people write it today. An image in a look with no fill, line or tile is the icon alone; a bitmap with a look has its line, corner and shadow; round 91, lane tiles, main's ruling 2027-01-02"
+
+[[decision]]
 id = "embedded-not-on-host-2026-12-02"
 reason = "a family a deck embeds and the host has installed is drawn from the host (font-embedded-vs-installed.json); lane ph4-r1, main's ruling"
 

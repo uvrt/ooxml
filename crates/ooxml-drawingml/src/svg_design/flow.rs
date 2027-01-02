@@ -7,6 +7,7 @@
 //! Must not: measure text, or make anything the second read does not.
 
 mod grid;
+mod lone;
 mod solve;
 mod style;
 
@@ -14,6 +15,7 @@ use super::affine::Affine;
 use super::looks::Boxed;
 use super::picture::is_image;
 use super::style::{Document, Node};
+use super::tile::{Tile, ROUND};
 use super::used::{Objects, Sizing};
 use super::{Around, Item, Made, Reader, Run, SvgError, TextBlock, UNDRAWN};
 use crate::freeform::Point;
@@ -21,7 +23,7 @@ use ooxml_xml::Element;
 use solve::{both, Box4, Cell, Group, Kind, Root, Text, Thing};
 use style::places;
 pub(super) use style::said_of;
-use style::{Child, Look, Size};
+use style::{Child, Look, Placing, Size};
 
 /// A text laid out as it is, in points.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -78,6 +80,8 @@ pub struct Place {
     pub short: Option<usize>,
     /// Whether it is that group's own background.
     pub panel: bool,
+    /// Whether it is the one thing in the box of its group, which has a background or a border.
+    pub alone: bool,
     /// The outermost group that places it: one of its cells that grows moves the others.
     pub root: Option<usize>,
     /// Whether a cell beside it may grow, across or down, and not move it: it has a place of its own,
@@ -332,7 +336,7 @@ impl Reader<'_, '_> {
         let kind = if self.document.node(at).is_some_and(|n| is_image(n.tag())) {
             self.seen += 1;
             let scale = own.matrix.scale();
-            let (w, h) = self.own_size(at, scale)?;
+            let (w, h) = self.own_size(at, own)?;
             Kind::Picture((w * scale, h * scale))
         } else {
             Kind::Bar
@@ -379,14 +383,14 @@ impl Reader<'_, '_> {
             return Ok(None);
         };
         let look = Look { node, own: &own };
-        let (child, placing) = (look.child(), look.placing());
+        let (mut child, placing) = (look.child(), look.placing());
         let level = own.matrix.turned().is_some_and(|t| t.degrees == 0.0) && own.matrix.0[0] > 0.0;
         let group = places(node) || style::boxed(node);
         let kind = match tag.as_str() {
             "g" if level && group => {
                 self.seen += 1;
                 self.limited(around.depth)?;
-                Kind::Group(Box::new(self.group(at, &own, placing, &child)?))
+                Kind::Group(Box::new(self.group(at, &own, placing, &mut child)?))
             }
             "rect" | "image" | "img" if level => match self.box_cell(at, &own, &child, stated) {
                 Some(kind) => kind,
@@ -442,7 +446,7 @@ impl Reader<'_, '_> {
     }
 
     /// The group `at` as cells.
-    fn group(&mut self, at: usize, own: &Around, placing: style::Placing, child: &Child) -> Result<Group, SvgError> {
+    fn group(&mut self, at: usize, own: &Around, placing: Placing, child: &mut Child) -> Result<Group, SvgError> {
         let id = self.groups.count;
         self.groups.count += 1;
         let children = self.document.node(at).map(|n| n.children.clone()).unwrap_or_default();
@@ -450,13 +454,16 @@ impl Reader<'_, '_> {
         for element in children {
             cells.push(self.cell(element, own, (child.width, child.height))?);
         }
-        Ok(Group {
+        let mut group = Group {
             id,
             placing,
             cells,
             short: None,
             largest: Vec::new(),
-        })
+        };
+        self.aligned_by_its_text(at, &mut group);
+        self.as_a_tile(at, child, &mut group);
+        Ok(group)
     }
 
     /// The group `at` no other places, first read: its cells kept, nothing made.
@@ -491,10 +498,11 @@ impl Reader<'_, '_> {
             guessed: false,
         });
         let before = std::mem::take(&mut self.groups.inside);
-        let group = self.group(at, own, placing, &child)?;
+        let group = self.group(at, own, placing, &mut child)?;
         self.groups.inside = before;
         self.groups.inside.push(place);
         if let Some(root) = self.groups.roots.get_mut(place) {
+            root.cell.child = child;
             root.cell.kind = Kind::Group(Box::new(group));
         }
         Ok(Vec::new())
@@ -556,6 +564,7 @@ impl Reader<'_, '_> {
             place.short = short;
             place.panel = short.is_some();
         });
+        self.unmoved_texts(at, own, (&placed, size), label);
         let children = self.document.node(at).map(|n| n.children.clone()).unwrap_or_default();
         let scale = own.matrix.scale().max(1e-9);
         for (child, cell) in children.into_iter().zip(placed.cells) {
@@ -591,7 +600,10 @@ impl Reader<'_, '_> {
             });
             items.append(&mut made);
         }
-        Ok(items)
+        if let [panel, text] = items.as_mut_slice() {
+            text.place.alone = matches!((&panel.made, &text.made), (Made::Shape(_), Made::Text(_)));
+        }
+        Ok(self.with_tile(at, size, label, items))
     }
 
     /// The thing `path` leads to from the group `at`: the first on it with an id, else the last.
@@ -641,16 +653,21 @@ impl Reader<'_, '_> {
     }
 
     /// The rectangle behind a group `size` large that has a background or a border.
-    fn panel(&mut self, at: usize, own: &Around, size: (f64, f64), label: &str) -> Vec<Item> {
+    pub(super) fn panel(&mut self, at: usize, own: &Around, size: (f64, f64), label: &str) -> Vec<Item> {
         let Some(node) = self.document.node(at) else {
             return Vec::new();
         };
         let border = Look { node, own }.border();
+        let tile = self
+            .dressings
+            .tile(at)
+            .or(self.dressings.tile_of(at).map(|(_, tile)| tile));
         let fill = node
             .get("background-color")
             .or(node.get("background"))
             .map(str::to_owned)
             .or_else(|| own.boxed.as_ref().and_then(Boxed::filling))
+            .or_else(|| tile.and_then(Tile::fill))
             .unwrap_or_else(|| "none".to_owned());
         if border.is_none() && matches!(fill.as_str(), "none" | "transparent") {
             return Vec::new();
@@ -659,7 +676,10 @@ impl Reader<'_, '_> {
         let (w, h) = (size.0 / scale, size.1 / scale);
         let round = node
             .get("border-radius")
-            .and_then(|r| own.length(r.split(' ').next()?, w.min(h)));
+            .and_then(|r| own.length(r.split(' ').next()?, w.min(h)))
+            .or(tile.map(|_| w.min(h) * ROUND));
+        // (a tile's frame is its side, as PowerPoint has it)
+        let inset = tile.is_none();
         let mut drawn = own.clone();
         // (what a group says of its shapes' paint is not of its panel)
         for name in super::INHERITED
@@ -681,6 +701,7 @@ impl Reader<'_, '_> {
             drawn.said.insert("stroke-width", wide.to_string());
             drawn.said.insert("stroke-dasharray", dash);
         }
+        let wide = if inset { wide } else { 0.0 };
         let frame = [wide / 2.0, wide / 2.0, w - wide, h - wide];
         self.back(at, frame, (round.unwrap_or(0.0) - wide / 2.0).max(0.0), &drawn, label)
     }

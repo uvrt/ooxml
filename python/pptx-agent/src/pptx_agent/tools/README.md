@@ -467,7 +467,9 @@ calls need not repeat them:
 - **In a drawing**: `look="card"` on an element of `ppt_add_svg` or on a `g`. With `display:flex` or `grid` the `g` draws its box in the look and
   gives its text to the texts inside, which are measured in it; a plain `g` has the look on its rearmost filled shape and its texts. A text that
   says nothing itself and stands wholly on a shape with a look has that shape's text. What the element, its class or its style says goes over
-  the look. `ppt_tiles` takes `look` for its new shapes, not beside `like` or `targets`, whose format they would have.
+  the look. An `<image>` with a `look`, or alone in a `g` with a look for icons, is the icon on its tile as `ppt_add_picture` makes it, as large as the
+  tile in a row, column or grid; a `width` or `height` on that image, or on the `g` that places it, is the tile's, and then does not follow.
+  `ppt_tiles` takes `look` for its new shapes, not beside `like` or `targets`, whose format they would have.
 - **The one new shapes get**: `default_shape: "card"` in `ppt_set_theme`. `ppt_add_shape` and `ppt_tiles` give it to each new shape that names no `look`;
   `"look": "none"` gives the template's own default. It is also the default of every master's theme, so a shape a person draws in
   PowerPoint has its fill, line, shadow and text. It has no corner there, and does not follow the look later. Text boxes and lines do not get it.
@@ -511,7 +513,8 @@ places an SVG as a picture.
 - **Place.** A `viewBox` as large as the slide in points places everything where the numbers say;
   another is fitted into the slide, or into `box`, its proportions kept.
 - **Text in its shape.** Text centred in a filled shape becomes that shape's text, its lines kept
-  when the shape gets wider. `text_apart` counts text left as a text box over a shape, by reason
+  when the shape gets wider. The one text of a `g` with a background, a border or a look is in that box too, at the side
+  and the height where the drawing puts it. `text_apart` counts text left as a text box over a shape, by reason
   (several texts over it, not centred, turned, does not fit); `text: separate` moves none.
 - **Theme.** `var(--accent1)` or `accent1` is the theme's colour, and so is a hex that is exactly
   one theme colour of the slide. Text with no `fill` takes the slide's text colour. The theme's

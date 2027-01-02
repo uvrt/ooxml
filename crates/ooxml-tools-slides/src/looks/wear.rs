@@ -41,8 +41,8 @@ use serde_json::Value;
 
 const WHERE: &str = "tools-slides:wear";
 /// The preset with a corner of its own, and the one it is made of.
-pub(super) const ROUNDED: &str = "roundRect";
-pub(super) const SQUARE: &str = "rect";
+pub(crate) const ROUNDED: &str = "roundRect";
+pub(crate) const SQUARE: &str = "rect";
 /// The largest corner: half the shorter side, 100,000ths of it.
 pub(super) const ROUNDEST: i64 = 50_000;
 /// The levels of a list style, each of which a paragraph may have.
@@ -228,9 +228,11 @@ impl DeckLook {
             },
             width: line.width,
             dash: line.dash,
+            corner: self.words.corner,
             icon: self.words.icon.as_ref().map(|icon| DressIcon {
                 colour: icon.colour.as_ref().map(colour_words),
                 size: icon.size,
+                tile: icon.tile,
             }),
             text: self.words.text.as_ref().map(|text| DressText {
                 colour: text.colour.as_ref().map(colour_words),
@@ -292,7 +294,7 @@ impl DeckLook {
         without.iter().for_each(|piece| gives.take_out(*piece));
         for piece in wearer.own {
             // (a line the call says in part has the rest of the look's under it)
-            if *piece != Piece::Line || wearer.of == Wears::Drawn {
+            if *piece != Piece::Line || matches!(wearer.of, Wears::Drawn | Wears::Tile) {
                 gives.take_out(*piece);
             }
         }
@@ -313,7 +315,9 @@ impl DeckLook {
             if let Some(line) = &gives.line {
                 outlined(shape.child("spPr")?, a, &outline(line));
                 // (the width SVG has where nothing says one is not the look's)
-                if wearer.of == Wears::Drawn && matches!(line, Said::Is(line) if line.width.is_none()) {
+                if matches!(wearer.of, Wears::Drawn | Wears::Tile)
+                    && matches!(line, Said::Is(line) if line.width.is_none())
+                {
                     shape.child("spPr")?.child("ln")?.remove_attr("w");
                 }
             }
@@ -408,7 +412,7 @@ pub(super) fn shown_size(properties: &Element, (across, down): (f64, f64)) -> Op
 }
 
 /// `points` as a rounded rectangle of `size` has them.
-fn adjustment(points: f64, size: (i64, i64)) -> i64 {
+pub(crate) fn adjustment(points: f64, size: (i64, i64)) -> i64 {
     let side = size.0.min(size.1).max(1);
     #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
     let share = py_round((emu(points) as f64 * 100_000.0 / side as f64).min(ROUNDEST as f64));

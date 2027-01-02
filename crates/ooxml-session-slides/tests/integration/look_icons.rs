@@ -447,6 +447,107 @@ fn an_icon_of_a_drawing_has_its_groups_look() {
     assert!(open.drawn(SLIDE, own).contains("FF0000"));
 }
 
+/// The first shape `ppt_add_svg` makes of `inner`, with what is in it.
+#[track_caller]
+fn drawn_first(open: &Open<'_>, inner: &str) -> (Value, String) {
+    let svg = format!("<svg viewBox='0 0 960 540'>{inner}</svg>");
+    let reply = open.call("ppt_add_svg", json!({"slide": "s:256", "svg": svg}));
+    let first = reply["created"][0].as_str().unwrap().to_owned();
+    (reply, first)
+}
+
+/// `xml` without what numbers and names its shapes and its images, and how a text stands that is not there.
+fn unnumbered(xml: &str) -> String {
+    let mut out = String::new();
+    let mut rest = xml;
+    while let Some((at, name)) = [" id=\"", " val=\"", " name=\"", ":embed=\""]
+        .iter()
+        .filter_map(|name| Some((rest.find(name)?, name.len())))
+        .min()
+    {
+        let (before, after) = rest.split_at(at + name);
+        out.push_str(before);
+        rest = &after[after.find('"').unwrap()..];
+    }
+    out + rest
+}
+
+#[test]
+fn a_drawings_icon_on_its_tile_is_the_one_add_picture_makes_and_follows_the_same() {
+    let s = session();
+    let open = Open::new(&s);
+    for look in [
+        "fill accent2; line none; corner 4; icon bg1 20 tile 30",
+        "fill accent2; line accent3 1 dash; shadow #000000 alpha=16% blur 10 distance 3 angle 90; icon bg1 20 tile 30",
+        "icon bg1 20 tile 30",
+    ] {
+        open.look("tile", "remove");
+        open.look("tile", look);
+        let [made, tile, icon] = open
+            .add(json!({"box": {"x": 100, "y": 100, "w": 30, "h": 30}}))
+            .try_into()
+            .unwrap();
+        let drawings = [
+            "<image href='b2' look='tile' x='100' y='100'/>",
+            "<g look='tile' transform='translate(100 100)'><image href='b2'/></g>",
+            "<g look='tile' transform='translate(100 100)' style='display:flex'><image href='b2'/></g>",
+        ];
+        let drawn: Vec<String> = drawings.iter().map(|inner| drawn_first(&open, inner).1).collect();
+        let same = |when: &str| {
+            for (drawn, inner) in drawn.iter().zip(drawings) {
+                let (ours, theirs) = (open.xml(drawn), open.xml(&made));
+                let part = |xml: &str, from: &str, to: &str| {
+                    let (_, after) = xml.split_once(from).unwrap();
+                    unnumbered(after.split_once(to).unwrap().0)
+                };
+                for (from, to) in [("<p:grpSpPr>", "</p:grpSpPr>"), ("<p:pic>", "</p:pic>")] {
+                    assert_eq!(part(&ours, from, to), part(&theirs, from, to), "{look} {inner} {when}");
+                }
+                for from in ["<a:off", "<a:prstGeom", "gave=", " of="] {
+                    let at = |xml: &str| {
+                        let sp = xml.split_once("<p:sp>").unwrap().1;
+                        sp.split_once(from).unwrap().1.split_once("/>").unwrap().0.to_owned()
+                    };
+                    assert_eq!(at(&ours), at(&theirs), "{look} {inner} {when}: {from}");
+                }
+            }
+        };
+        same("as made");
+        open.look("tile", "fill accent4; corner 8; icon tx1 24 tile 40");
+        near(open.frame(&tile), [95.0, 95.0, 40.0, 40.0]);
+        near(open.frame(&icon), [103.0, 103.0, 24.0, 24.0]);
+        same("followed");
+    }
+}
+
+#[test]
+fn a_drawings_photo_has_the_line_corner_and_shadow() {
+    let s = session();
+    let open = Open::new(&s);
+    open.look("tile", "fill accent2; line accent3 2; corner 6; icon bg1 20");
+    let (_, photo) = drawn_first(&open, "<image href='b1' look='tile' width='100' height='80'/>");
+    assert_eq!(open.worn(&photo).of, Worn::PICTURE);
+    has(&open.xml(&photo), &["roundRect", "w=\"25400\"", "accent3"]);
+    open.look("tile", "fill accent2; line accent4 3; corner 6; icon bg1 20");
+    has(&open.xml(&photo), &["w=\"38100\"", "accent4"]);
+}
+
+#[test]
+fn a_side_a_drawing_states_is_its_tiles_own() {
+    let s = session();
+    let open = Open::new(&s);
+    let (reply, made) = drawn_first(&open, "<image id='go' href='b2' look='tile' width='18'/>");
+    assert!(
+        reply["data"]["approximated"].to_string().contains("made smaller"),
+        "{reply}"
+    );
+    near(open.frame(&made), [0.0, 0.0, 18.0, 18.0]);
+    assert_eq!(reply["data"]["made"][0][0], json!("$go"), "{reply}");
+    open.look("tile", "fill accent4; corner 4; icon tx1 24 tile 40");
+    near(open.frame(&made), [0.0, 0.0, 18.0, 18.0]);
+    has(&open.xml(&made), &["accent4"]);
+}
+
 #[test]
 fn an_imported_icon_takes_this_decks_look() {
     let s = session();

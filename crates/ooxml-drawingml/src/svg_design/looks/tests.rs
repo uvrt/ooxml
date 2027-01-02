@@ -32,6 +32,16 @@ pub(in super::super) fn looks(name: &str, element: &str) -> Result<Option<Arc<Dr
             dash: Some("dash"),
             ..Dress::default()
         },
+        // (an icon of 20 on a tile of 30; on one of no stated side; on none)
+        "tile" | "bare" | "pin" => Dress {
+            fill: words("accent1").filter(|_| name != "pin"),
+            icon: Some(super::DressIcon {
+                colour: words("tx1"),
+                size: Some(20.0),
+                tile: (name == "tile").then_some(30.0),
+            }),
+            ..Dress::default()
+        },
         _ => return Err(SvgError(format!("{element}: no look {name}"))),
     };
     let name = name.to_owned();
@@ -172,8 +182,8 @@ fn a_look_that_is_nowhere_or_for_nothing_is_said() {
     assert_eq!(error.0, "rect 2: no look crad");
     let said = |inner: &str| notes(inner).into_iter().map(|(_, what, _)| what).collect::<Vec<_>>();
     assert_eq!(
-        said("<image href='b1' look='card'/>"),
-        ["a look is for a shape, a text or a g"]
+        said("<use href='#r' look='card'/><rect id='r' width='9' height='9'/>"),
+        ["a look is for a shape, an image, a text or a g"]
     );
     assert_eq!(
         said("<text look='edge'>a</text>"),

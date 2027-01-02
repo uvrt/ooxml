@@ -309,3 +309,114 @@ fn a_look_there_is_none_of_is_refused_by_the_element_and_nothing_made() {
     }
     assert_eq!(d.saved(), before);
 }
+
+/// How the text of the shape stands in it: its side, its anchor and its insets in points, left, top, right, bottom.
+fn stands(xml: &str) -> (String, String, [f64; 4]) {
+    let value = |name: &str| {
+        let after = xml
+            .split_once(&format!(" {name}=\""))
+            .unwrap_or_else(|| panic!("{name}: {xml}"));
+        after.1.split_once('"').unwrap().0.to_owned()
+    };
+    let inset = |name: &str| (value(name).parse::<f64>().unwrap() / 1270.0).round() / 10.0;
+    let insets = ["lIns", "tIns", "rIns", "bIns"].map(inset);
+    (value("algn"), value("anchor"), insets)
+}
+
+#[test]
+fn the_one_text_of_a_card_stands_in_it_where_it_was_drawn() {
+    let open = Open::new();
+    open.look("quiet", "fill accent2; text tx1 14");
+    let long =
+        "Vans that come back after six are washed by the night team and stand in the north yard until morning; the \
+                keys stay with the porter, who writes down who took which van";
+    for look in ["look='quiet'", ""] {
+        let card = |style: &str, text: &str, words: &str| {
+            let background = if look.is_empty() { "background:#DDDDDD;" } else { "" };
+            format!(
+                "<g transform='translate(40 100)' {look} style='display:flex; padding:8px; width:600px; {background}{style}'>\
+                 <text font-size='14' {text}>{words}</text></g>"
+            )
+        };
+        for (style, text, side, anchor) in [
+            ("", "", "l", "ctr"),
+            ("", "text-anchor='start'", "l", "ctr"),
+            ("justify-content:flex-start", "", "l", "ctr"),
+            ("text-align:left", "", "l", "ctr"),
+            ("", "style='flex:1'", "l", "ctr"),
+            ("flex-direction:column", "", "l", "ctr"),
+            ("height:90px", "", "l", "t"),
+            ("height:90px; align-items:flex-end", "", "l", "b"),
+            (
+                "height:90px; align-items:center; justify-content:center",
+                "",
+                "ctr",
+                "ctr",
+            ),
+            ("justify-content:flex-end", "", "r", "ctr"),
+            ("text-align:center", "", "ctr", "ctr"),
+            ("", "text-anchor='end'", "r", "ctr"),
+            ("flex-direction:column; text-align:right", "", "r", "ctr"),
+            ("flex-direction:column; align-items:center", "", "ctr", "ctr"),
+        ] {
+            for words in ["Yard open", long] {
+                let (reply, made) = open.draw(&card(style, text, words));
+                assert_eq!(made.len(), 1, "{style} {text} {words}: {reply}");
+                assert!(reply["data"].get("text_apart").is_none(), "{reply}");
+                let (is, stood, insets) = stands(&open.xml(&made[0]));
+                // (a text as wide as its card has no side but its own)
+                let own = words == long && text.is_empty() && !style.contains("text-align");
+                let side = if own { "l" } else { side };
+                assert_eq!((is.as_str(), stood.as_str()), (side, anchor), "{style} {text} {words}");
+                match side {
+                    "l" => assert_eq!(insets[0], 8.0, "{style} {text}"),
+                    "r" => assert_eq!(insets[2], 8.0, "{style} {text}"),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_looks_corner_does_not_move_the_text_of_its_card() {
+    let open = Open::new();
+    open.look("round", "fill accent2; corner 8; text tx1 14");
+    let card = "<g transform='translate(60 100)' look='round' style='display:flex; padding:10px; width:600px'>\
+                <text font-size='14'>Two quays</text></g>";
+    let (reply, made) = open.draw(card);
+    assert_eq!(made.len(), 1, "{reply}");
+    let (side, _, insets) = stands(&open.xml(&made[0]));
+    // (the text area of a rounded rectangle begins 0.29 of its corner in)
+    assert_eq!((side.as_str(), insets[0]), ("l", 7.7));
+}
+
+#[test]
+fn a_close_card_keeps_its_text_on_one_line_and_a_wrapped_text_its_side() {
+    let open = Open::new();
+    let close =
+        "<g style='display:flex; padding:0 0 0 20px; background:#DDDDDD'><text font-size='14'>Yard open</text></g>";
+    let (reply, made) = open.draw(close);
+    assert_eq!(made.len(), 1, "{reply}");
+    // over a rect with a width of its own
+    let over = |more: &str, x: u32| {
+        format!(
+            "<rect x='40' y='100' width='200' height='56' fill='#DDDDDD'/><text x='{x}' y='124' {more} font-size='14' \
+             inline-size='180'>Yard open until the last van is back</text>"
+        )
+    };
+    for (more, x, side) in [
+        ("", 50, "l"),
+        ("text-anchor='middle'", 140, "ctr"),
+        ("text-anchor='end'", 230, "r"),
+    ] {
+        let (reply, made) = open.draw(&over(more, x));
+        assert_eq!(made.len(), 1, "{reply}");
+        assert_eq!(stands(&open.xml(&made[0])).0, side);
+    }
+    // by hand at the left of a rect: apart, and told
+    let (reply, made) =
+        open.draw("<rect x='40' y='100' width='200' height='40' fill='#DDDDDD'/><text x='48' y='124'>Yard</text>");
+    assert_eq!(made.len(), 2);
+    assert!(reply["data"].get("text_apart").is_some(), "{reply}");
+}
