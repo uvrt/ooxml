@@ -20,7 +20,9 @@
 //! **Writing**: a deck has no character styles, so each value's shape or cell gets its step's
 //! fill and every run its text colour, set directly; a scale of labels writes the step's label
 //! as the text (each surviving character keeping its formatting) and keeps it on the shape (or
-//! the table's frame) with the value it stands for and its reference. A chart's point gets its
+//! the table's frame) with the value it stands for and its reference. Each shape and table
+//! coloured keeps the scale ([`ooxml_slides::kept_scales`]), by which `check` tells its colours from
+//! a fill by hand. A chart's point gets its
 //! step's fill alone; a scale of labels skips it.
 //!
 //! Departure: a cell of a shape that is no table (`256.2/cell0,0`) is skipped as not a table,
@@ -45,11 +47,13 @@ use ooxml_drawingml::read::colour::colour;
 use ooxml_drawingml::shape_props::{set_fill, Fill};
 use ooxml_drawingml::text_format::{cell_body, format_run, paragraph_places, run_places, shape_body, RunFormat};
 use ooxml_provenance::facts::{facts_found, labels_found};
+use ooxml_slides::kept_scales::with_scale;
 use ooxml_slides::provenance::tags::{value, FACTS_TAG};
 use ooxml_slides::provenance::{facts_record, facts_written, listed, Cell};
 use ooxml_slides::Deck;
 use ooxml_tools::scales::{
     column_target, reference_matches, reference_target, series_target, ScaleValue, StyleWrite, Styled,
+    NOTHING_TO_CHANGE,
 };
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_tools_chart::{coloured_series, scale_points, Colour};
@@ -360,6 +364,17 @@ fn facts_still(element: &Element, record: Option<&Map<String, Value>>) -> Vec<Va
     out
 }
 
+/// The values written by reference in the texts of `element`, the shape or table `found` names, that
+/// are still there, each with its text and its cell.
+pub(crate) fn values_written(deck: &Deck, found: &Found, element: &Element) -> Vec<(Option<Cell>, String)> {
+    let facts = facts_still(element, record_of(deck, found).as_ref());
+    let written = facts.iter().filter_map(|fact| {
+        let text = fact.get("text")?.as_str()?;
+        Some((cell_of(fact), text.trim_matches(py_space).to_owned()))
+    });
+    written.collect()
+}
+
 /// The shape's labels, each its shape's or cell's whole text as it reads now (0.1's
 /// `labels_found`).
 fn labels_still(element: &Element, record: Option<&Map<String, Value>>) -> Vec<Value> {
@@ -563,17 +578,65 @@ pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult {
         Ok(styled) => styled,
         Err(error) => return ToolResult::failed(error),
     };
-    if !styled.runs_writer() {
+    let unkept = match unkept(call.deck, styled) {
+        Ok(unkept) => unkept,
+        Err(error) => return ToolResult::failed(error),
+    };
+    if !styled.runs_writer() && unkept.is_empty() {
         return ToolResult::done(styled.reply(Map::new()));
     }
     let editor = match call.editor() {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    if let Err(error) = editor.run(&StyleEdit { writes: &styled.writes }) {
+    if let Err(error) = editor.run(&StyleEdit {
+        writes: &styled.writes,
+        unkept: &unkept,
+        kept: &styled.kept,
+    }) {
         return ToolResult::failed(error);
     }
-    ToolResult::done(told(styled, call.deck, made()))
+    let made = if styled.runs_writer() { made() } else { Map::new() };
+    let mut done = told(styled, call.deck, made);
+    keeps_now(&mut done, styled, &unkept);
+    if styled.writes.is_empty() {
+        done.changed = unkept;
+    }
+    ToolResult::done(done)
+}
+
+/// The shapes and tables with a value in its step already that do not keep the scale as it is (a deck
+/// coloured before shapes kept any), each once, by address.
+fn unkept(deck: &Deck, styled: &Styled) -> Result<Vec<String>, ToolError> {
+    let mut heads: Vec<&str> = Vec::new();
+    for target in &styled.right {
+        let head = target.split_once('/').map_or(target.as_str(), |(head, _)| head);
+        if !heads.contains(&head) {
+            heads.push(head);
+        }
+    }
+    let mut out = Vec::new();
+    for head in heads {
+        let element = resolve(deck, head, "target")?.element(deck);
+        if element.is_some_and(|element| with_scale(&element, &styled.kept).is_some()) {
+            out.push(head.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// What a call that colours nothing says instead of nothing to change, where shapes keep its scale by it.
+fn keeps_now(done: &mut Done, styled: &Styled, unkept: &[String]) {
+    if unkept.is_empty() {
+        return;
+    }
+    for warning in done.warnings.iter_mut().filter(|said| *said == NOTHING_TO_CHANGE) {
+        let keep = if styled.preview { "would keep" } else { "keep" };
+        *warning = format!(
+            "no colour to change: every value is in its step or skipped; {} {keep} the scale now, so check knows its colours",
+            unkept.join(", ")
+        );
+    }
 }
 
 /// `style_by_value` with `preview`: what the writer would do, nothing written.
@@ -582,11 +645,10 @@ pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult {
 /// A call the host chose no steps for.
 pub fn preview(_: &StyleByValue, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let styled = chosen(call)?;
-    Ok(told(
-        styled,
-        call.deck,
-        if styled.runs_writer() { made() } else { Map::new() },
-    ))
+    let made = if styled.runs_writer() { made() } else { Map::new() };
+    let mut done = told(styled, call.deck, made);
+    keeps_now(&mut done, styled, &unkept(call.deck, styled)?);
+    Ok(done)
 }
 
 /// The reply, with what is said of the charts coloured.
@@ -643,13 +705,25 @@ fn made() -> Map<String, Value> {
 /// The writes, in order.
 struct StyleEdit<'a> {
     writes: &'a [StyleWrite],
+    /// The shapes and tables that have its colours already and only keep it from now on.
+    unkept: &'a [String],
+    /// The scale, as each shape and table it colours keeps it.
+    kept: &'a Map<String, Value>,
 }
 
 impl DeckEdit for StyleEdit<'_> {
+    /// Fills and the scale kept are each their shape's own; a label's record and a chart are in other
+    /// parts.
+    fn reads_shapes_only(&self) -> bool {
+        self.writes.iter().all(|w| w.label.is_none() && w.point.is_none())
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for (chart, colours) in charts_of(self.writes) {
             colour_points(working, chart, colours)?;
         }
+        // (the shapes and tables coloured, each once)
+        let mut coloured_in: Vec<(String, String)> = Vec::new();
         for write in self.writes.iter().filter(|w| w.point.is_none()) {
             let (head, rest) = write.target.split_once('/').unwrap_or((&write.target, ""));
             let cell = cell_step(rest);
@@ -686,6 +760,19 @@ impl DeckEdit for StyleEdit<'_> {
                 }
                 Some(())
             })?;
+            if !coloured_in
+                .iter()
+                .any(|(part, local)| *part == found.part && *local == found.local)
+            {
+                coloured_in.push((found.part, found.local));
+            }
+        }
+        for head in self.unkept {
+            let found = resolve(working.deck(), head, "target")?;
+            coloured_in.push((found.part, found.local));
+        }
+        for (part, local) in coloured_in {
+            working.change_shape(&part, &local, |shape| Some((with_scale(shape, self.kept)?, ())))?;
         }
         Ok(Value::Null)
     }

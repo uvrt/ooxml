@@ -88,6 +88,8 @@ pub(crate) struct Has<'a> {
     shadow: State<(String, String)>,
     /// A rectangle's: its adjustment, and its shorter side as shown, points.
     corner: Option<(i64, f64)>,
+    /// Whether its fill is its value's, by a scale: nothing to hold against a look.
+    scaled: bool,
 }
 
 impl<'a> Has<'a> {
@@ -147,12 +149,24 @@ impl<'a> Has<'a> {
             line,
             shadow,
             corner: corner_shown(shape, properties, scale),
+            scaled: false,
         })
     }
 
     /// Whether it is drawn by a path of its own.
     pub(crate) fn is_freeform(&self) -> bool {
         child(self.properties, "custGeom").is_some()
+    }
+
+    /// This with a fill that says its value by a scale: no look is asked for it.
+    pub(crate) fn coloured_by_scale(mut self) -> Has<'a> {
+        self.scaled = true;
+        self
+    }
+
+    /// Whether its fill says its value by a scale.
+    pub(crate) fn is_scaled(&self) -> bool {
+        self.scaled
     }
 
     /// Whether it has the record of a look.
@@ -166,7 +180,7 @@ impl<'a> Has<'a> {
 
     fn own(&self, piece: Piece) -> bool {
         match piece {
-            Piece::Fill => self.fill.own && !self.is_line(),
+            Piece::Fill => self.fill.own && !self.is_line() && !self.scaled,
             Piece::Line => self.line.own,
             Piece::Shadow => self.shadow.own && !self.is_line(),
             _ => false,
@@ -300,7 +314,7 @@ impl Held {
     /// Whether it says what `piece` is, and that is what `has` states.
     fn shares(&self, has: &Has<'_>, piece: Piece) -> bool {
         match piece {
-            Piece::Fill => matches!(self.words.fill, Some(Said::Is(_))) && has.fill.value == self.fill,
+            Piece::Fill => !has.scaled && matches!(self.words.fill, Some(Said::Is(_))) && has.fill.value == self.fill,
             Piece::Shadow => matches!(self.words.shadow, Some(Said::Is(_))) && has.shadow.value == self.shadow,
             Piece::Line => {
                 let (Some(Said::Is(says)), Some(now)) = (&self.words.line, &has.line.value) else {
@@ -331,6 +345,7 @@ impl Held {
             }
         };
         match piece {
+            Piece::Fill if has.scaled => true,
             Piece::Fill if !matches!(self.words.fill, Some(Said::Is(_))) => {
                 nothing(self.words.fill.is_some(), has.fill.value.is_none(), has.fill.styled)
             }
@@ -457,6 +472,7 @@ impl Looks {
             let own: Vec<Piece> = DRAWN.into_iter().filter(|piece| has.own(*piece)).collect();
             let in_none = |piece: &&Piece| !self.0.iter().any(|look| look.shares(has, **piece));
             match own.iter().find(in_none) {
+                _ if has.scaled && own.is_empty() => Stands::In,
                 Some(piece) => Stands::Out(vec![*piece]),
                 None => Stands::Out(own),
             }

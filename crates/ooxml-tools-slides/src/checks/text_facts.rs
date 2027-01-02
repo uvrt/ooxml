@@ -7,6 +7,11 @@
 //! A table is one `small_text` entry (its cells below the table minimum, the smallest size
 //! and where it comes from), as 0.1's `small_text_json` groups it.
 //!
+//! A slide number, date or footer whose size its layout, its master or the presentation states is no
+//! text of the slide's to mend: it is told once for the deck ([`template_small_json`]), by a check and
+//! after a change of the template, whose text boxes with such a field are told then too
+//! ([`template_fields`]).
+//!
 //! Must not: resolve a size (the resolver's `ResolvedParagraph`/`RunSources`).
 
 use super::charts::{chart_text_below, PieceSize};
@@ -39,6 +44,8 @@ pub(super) struct SmallText {
     pub size: f64,
     pub source: String,
     pub holder: Holder,
+    /// A slide number, date or footer whose size its template states: its type.
+    pub of_template: Option<&'static str>,
 }
 
 /// `small_text` as the checks list it (0.1's `small_text_json`): a shape's text one entry per
@@ -308,16 +315,21 @@ pub(super) fn text_below(
         match &element.kind {
             Kind::Shape(look) => {
                 if let (Some(minimum), Some(body)) = (minimums.get("body"), look.text.as_ref()) {
-                    texts.push((None, id.clone(), element.chain, body, *minimum));
+                    let kind = element.placeholder.as_ref().and_then(|(kind, _)| furniture(kind));
+                    texts.push((None, id.clone(), (element.chain, kind), body, *minimum));
                 }
             }
             Kind::Table(look) => {
                 if let Some(minimum) = minimums.get("table") {
-                    texts.extend(
-                        cells(id, look).into_iter().map(|(cell, body)| {
-                            (Some(id.as_str()), cell, placeholder::Chain::default(), body, *minimum)
-                        }),
-                    );
+                    texts.extend(cells(id, look).into_iter().map(|(cell, body)| {
+                        (
+                            Some(id.as_str()),
+                            cell,
+                            (placeholder::Chain::default(), None),
+                            body,
+                            *minimum,
+                        )
+                    }));
                 }
             }
             _ => {
@@ -332,6 +344,7 @@ pub(super) fn text_below(
                                 size: p.size,
                                 source: p.source,
                                 holder: Holder::Chart(p.part),
+                                of_template: None,
                             }),
                     );
                 }
@@ -342,13 +355,24 @@ pub(super) fn text_below(
     out
 }
 
-/// A text to measure: its table (a cell's), its address, its placeholder chain, its body and
-/// its kind's minimum.
-type Text<'s> = (Option<&'s str>, String, placeholder::Chain, &'s ResolvedBody, f64);
+/// The type of a slide number, date or footer, which a slide shows as its template has it.
+fn furniture(kind: &str) -> Option<&'static str> {
+    ["sldNum", "dt", "ftr"].into_iter().find(|own| *own == kind)
+}
+
+/// A text to measure: its table (a cell's), its address, its placeholder chain and, of a slide
+/// number, date or footer, its type, its body and its kind's minimum.
+type Text<'s> = (
+    Option<&'s str>,
+    String,
+    (placeholder::Chain, Option<&'static str>),
+    &'s ResolvedBody,
+    f64,
+);
 
 /// The texts gathered so far, measured into `out` (in their order) and taken out.
 fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>) {
-    for (table, id, chain, body, minimum) in texts.drain(..) {
+    for (table, id, (chain, kind), body, minimum) in texts.drain(..) {
         let scale = body.properties.font_scale;
         let mut found: Vec<SmallText> = Vec::new();
         for paragraph in &body.paragraphs {
@@ -370,12 +394,21 @@ fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>)
                         fixed6_trimmed((scale * 100.0).round_ties_even())
                     );
                 }
+                let inherited = matches!(
+                    run.sources.size,
+                    Some(Source::Layer(
+                        Layer::Layout | Layer::Master | Layer::MasterText(_) | Layer::DefaultTextStyle,
+                        _
+                    ))
+                );
                 if !found.iter().any(|f| f.size == size && f.source == source) {
                     found.push(SmallText {
                         address: id.clone(),
                         size,
                         source,
                         holder: table.map_or(Holder::Shape, |t| Holder::Table(t.to_owned())),
+                        // (one shrunk to fit is its slide's)
+                        of_template: kind.filter(|_| inherited && scale == 1.0),
                     });
                 }
             }
@@ -383,6 +416,77 @@ fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>)
         found.sort_by(|a, b| a.size.total_cmp(&b.size));
         out.extend(found);
     }
+}
+
+/// The slide numbers and dates in text boxes of the slide's layout and master, below the `minimum` of
+/// a shape's text: what its template draws of them beside its placeholders, as a change of the
+/// template tells it.
+pub(super) fn template_fields(slide: &ResolvedSlide, names: &Names<'_>, minimum: f64) -> Vec<SmallText> {
+    use ooxml_slides_layout::resolve::Layer as From;
+    let mut out: Vec<SmallText> = Vec::new();
+    for element in drawn_elements(slide) {
+        let layer = match element.layer {
+            From::Layout => Layer::Layout,
+            From::Master => Layer::Master,
+            _ => continue,
+        };
+        let Kind::Shape(look) = &element.kind else { continue };
+        let Some(body) = look.text.as_ref().filter(|_| !element.info.hidden) else {
+            continue;
+        };
+        for run in body.paragraphs.iter().flat_map(|paragraph| &paragraph.runs) {
+            let kind = match run.field_type.as_deref() {
+                Some("slidenum") => "sldNum",
+                Some(field) if field.starts_with("datetime") => "dt",
+                _ => continue,
+            };
+            let size = drawn_size(run.properties.font_size, body.properties.font_scale);
+            if size >= minimum {
+                continue;
+            }
+            let (sheet, _) = names.sheet(layer, None).unwrap_or_default();
+            out.push(SmallText {
+                address: String::new(),
+                size,
+                source: format!("{sheet} text box"),
+                holder: Holder::Shape,
+                of_template: Some(kind),
+            });
+        }
+    }
+    out
+}
+
+/// The small text of the template on each slide, by its number, as the checks list it: an entry a
+/// type, size and source, for all of the slides that show it.
+pub(super) fn template_small_json(found: &[(usize, SmallText)]) -> Vec<Value> {
+    /// The most slides an entry lists.
+    const SLIDES: usize = 12;
+    let mut out: Vec<(&SmallText, Vec<usize>)> = Vec::new();
+    for (slide, text) in found {
+        let same = |(one, _): &&mut (&SmallText, Vec<usize>)| {
+            one.of_template == text.of_template && one.size == text.size && one.source == text.source
+        };
+        match out.iter_mut().find(same) {
+            Some((_, slides)) if slides.last() == Some(slide) => {}
+            Some((_, slides)) => slides.push(*slide),
+            None => out.push((text, vec![*slide])),
+        }
+    }
+    let entry = |(text, mut slides): (&SmallText, Vec<usize>)| {
+        let mut entry = Map::new();
+        entry.insert("type".into(), Value::from(text.of_template));
+        entry.insert("size".into(), Value::from(text.size));
+        entry.insert("from".into(), Value::from(text.source.as_str()));
+        let more = slides.len().saturating_sub(SLIDES);
+        slides.truncate(SLIDES);
+        entry.insert("slides".into(), Value::from(slides));
+        if more > 0 {
+            entry.insert("more_slides".into(), Value::from(more));
+        }
+        Value::Object(entry)
+    };
+    out.into_iter().map(entry).collect()
 }
 
 /// The slide's placeholders whose text states a size other than the one their layout or

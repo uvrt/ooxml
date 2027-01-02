@@ -611,6 +611,10 @@ id = "saved-size-from-rust-zip-2026-12-05"
 reason = "a save's summary gives the Rust zip writer's file size, not Python zipfile's; parts are compared by hash; main's ruling"
 
 [[decision]]
+id = "scale-kept-on-shape-2027-01-02"
+reason = "each shape and table style_by_value colours keeps the scale's name and steps (no cell, no value), in an extension of our own on its p:cNvPr beside its look's record and an icon's tie (urn:uvrt:pptx-agent:scales:v1): one a name, the newest four, at most 2,000 bytes each, one too long not kept and never a reason to refuse a call. On the shape and not in a tag of the slide, which would hold every scale of the slide in one part: a writer's undo would then be refused wherever another had coloured something on that slide since (a call of fills alone now reads the slide by shape, as ppt_set_shape does, so it no longer is; one of labels or of a chart does not). check include template tells a cell or shape whose fill is the step its value is in now as following its scale, in a line of its own (scales) counted nowhere else, and one in a step's colour that is not its value's as before with the scale's name; the value is the whole text, else one written in it by reference. A scale's colour is no departure from a shape's look, and the look whole is no fix beside one. What was coloured before this has no record and is told as a fill by hand, until style_by_value is called there again: a shape or table whose values are in their step already gets the record where it is missing or another, one change with its own undo and a warning that says so, and none where it is there; the recorded parts of 0.1 are compared without the record; round 91, lane checks, main's ruling"
+
+[[decision]]
 id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
@@ -825,6 +829,10 @@ reason = "a deck's collisions tell what lies over the text of a table's cells: d
 [[decision]]
 id = "template-departures-2027-01-01"
 reason = "check takes template in include (looks is taken for it): what departs from a deck's template, grouped by what departs, most frequent first, at most 12 entries a kind. Tables in another style than the deck's default; cells by a fill or borders of their own that their style does not give them, a whole column or row named as one; shapes that have none of the deck's looks (shape-looks-2026-12-31), by values, so one made before the look was has it too. A shape with a record is held against its own look; another is told by the look it differs from in one piece alone and shares most others with, else by its first piece that is in no look. What a shape does not draw, the template's default and an untouched style are nothing of its own; a line or shadow the look does not say is. A fixed colour that is a theme colour's today departs, and says which. Shapes that depart alone are one number when more than three, freeforms always. A deck without looks is told so, with its three commonest formats. fix is given where one call mends every shape or table named. Layouts and masters are not looked at, and text is not compared. 0.1 had none of it; round 89, lane departs, main's ruling"
+
+[[decision]]
+id = "template-small-text-2027-01-02"
+reason = "a slide number, date or footer below the application's minimum text size whose size its layout, its master or the presentation's default text style states is no small_text of its slide: check tells it once for the deck, an entry a type, size and source with the slides (template_small_text), counted in no number; a render, a save and a change of slides say nothing of it; a change of a layout or master does, with the slide numbers and dates in that template's own text boxes. A size set on the slide, one shrunk to fit and any other text stay small_text; 0.1 listed each on every slide; round 91, lane checks, main's ruling"
 
 [[decision]]
 id = "template-text-covered-2026-12-29"
