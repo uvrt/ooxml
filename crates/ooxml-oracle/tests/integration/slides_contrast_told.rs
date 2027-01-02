@@ -307,6 +307,32 @@ fn a_tables_cells_are_weighed_as_drawn_and_alike_ones_told_as_one() {
     assert_eq!(checked["data"]["contrast"].as_array().unwrap().len(), 1, "{checked:#}");
 }
 
+#[test]
+fn a_fill_taken_off_tells_the_text_the_tables_style_then_hides() {
+    let s = held();
+    let (table, _) = table(&s);
+    let cells = |fill: &str| {
+        let given = json!({"doc": "d1", "target": table, "action": "format_cells", "rows": [1], "fill": fill});
+        ok(&s, "ppt_edit_table", given)
+    };
+    cells("#1B3A2A");
+    let text = |colour: &str| {
+        let items = json!([{"target": format!("{table}/row1"), "color": colour, "size": 12}]);
+        ok(&s, "ppt_format_text", json!({"doc": "d1", "items": items}))
+    };
+    assert_eq!(told(&text("#FFFFFF")), []);
+    // white on the style's light band
+    let back = cells("inherit");
+    assert_eq!(
+        back["checks"]["contrast"][0]["shape"],
+        json!(format!("{table}/cell1,0")),
+        "{back:#}"
+    );
+    assert_eq!(told(&text("inherit")), []);
+    let checked = ok(&s, "check", json!({"doc": "d1", "contrast": 4.5}));
+    assert_eq!(checked["data"]["contrast"], json!([]), "{checked:#}");
+}
+
 /// test_chart_cases' smartart.pptx: a three-node list (256.3) and a two-level list (257.3), each
 /// with its stored drawing.
 pub const SMARTART: &[u8] = include_bytes!(

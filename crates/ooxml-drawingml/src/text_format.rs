@@ -4,7 +4,7 @@
 //!   Latin face, symbol face (`a:sym`), a solid colour (`ooxml_colour::spec`) and a click hyperlink (its relationship
 //!   id the caller's), each an `a:rPr` attribute or child put where the schema wants it
 //!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
-//!   [`clear_body_sizes`]); its characters replaced one for one ([`map_run_text`]: a symbol
+//!   [`clear_body_sizes`]), and its colours ([`clear_paragraph_colours`]); its characters replaced one for one ([`map_run_text`]: a symbol
 //!   font's codes written as their private-use aliases, the mapping the caller's);
 //! - a paragraph's (`a:pPr`): alignment, level, spacing before and after, line spacing, and a
 //!   bullet -- none, a character (hung as PowerPoint hangs one, the amount the caller's), or
@@ -24,7 +24,9 @@ use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
 
+mod colours;
 mod sizes;
+pub use colours::{clear_list_style_colours, clear_paragraph_colours, clear_run_colour};
 pub use sizes::size_paragraph;
 
 /// `a:r`'s children (ooxml-schema's `ORDERS`).

@@ -11,7 +11,8 @@
 //! Must not: change the deck (the scratch edit is dropped), or lay text out
 //! (ooxml-slides-layout's).
 
-use super::add_table::{build, given, on_a_template, Spec};
+use super::add_table::{build, given, on_a_template, Built, Spec};
+use super::default_size::said;
 use crate::args::AddTable;
 use crate::call::DeckCall;
 use crate::checks::table_text_heights;
@@ -61,14 +62,19 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         return Err(on_a_template(&spec.host));
     };
     let Measured {
-        heights, page_height, ..
+        heights,
+        page_height,
+        default_size,
+        ..
     } = measured_heights(&spec, call)?;
-    Ok(measured(
+    let mut done = measured(
         &heights,
         page_height,
         (spec.rows, spec.columns),
         usize::from(spec.header()),
-    ))
+    );
+    done.summary.push_str(&said(default_size));
+    Ok(done)
 }
 
 /// The rows of the table `spec` (on a slide) as tall as their text needs, built on a scratch
@@ -108,7 +114,7 @@ pub(super) fn measured_heights(spec: &Spec, call: &DeckCall<'_>) -> Result<Measu
         Arc::clone(call.office),
     );
     let language = default_language(deck.package(), deck.presentation(), Some(call.language));
-    let found = build(&mut working, &spec, &spec.host, &language)?;
+    let Built { found, default_size } = build(&mut working, &spec, &spec.host, &language)?;
     let address = spec.host.address(&found.local);
     let heights =
         table_text_heights(&working.deck_now()?, &address, call.measuring()).unwrap_or_else(|| vec![0; spec.rows]);
@@ -117,6 +123,7 @@ pub(super) fn measured_heights(spec: &Spec, call: &DeckCall<'_>) -> Result<Measu
         heights,
         page_height,
         pages,
+        default_size,
     })
 }
 
@@ -128,6 +135,8 @@ pub(super) struct Measured {
     pub page_height: i64,
     /// The rows below the header, page by page.
     pub pages: Vec<Range<usize>>,
+    /// Its text's size where the deck's default gives it, hundredths of a point.
+    pub default_size: Option<u32>,
 }
 
 /// The reply of a table `rows` by `columns` whose rows are `heights` EMU tall, split into pages

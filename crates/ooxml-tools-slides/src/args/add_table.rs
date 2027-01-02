@@ -43,7 +43,7 @@ pub struct AddTable {
     pub date_format: Option<String>,
     /// Table style name or id; describe lists the deck's own.
     pub style: Option<String>,
-    /// Text size, points.
+    /// Text size, points. Default the theme's default_text.
     #[arg(minimum = 1, maximum = 400)]
     pub size: Option<f64>,
     /// Column widths, points.

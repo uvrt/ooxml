@@ -181,6 +181,25 @@ impl Lines {
             .collect()
     }
 
+    /// Every place a line of `segment` may be written: those that state it, and the cells of the grid
+    /// beside it, which a merge may cover. None inside a merge.
+    #[must_use]
+    pub fn written_at(&self, segment: Segment) -> Vec<Place> {
+        let mut places = self.stated_by(segment);
+        if places.is_empty() {
+            return places;
+        }
+        let Segment { axis, line, at } = segment;
+        let before = line.checked_sub(1).map(|main| (axis.cell(main, at), axis.far()));
+        let behind = (line < self.count(axis)).then(|| (axis.cell(line, at), axis.near()));
+        for place in before.into_iter().chain(behind) {
+            if !places.contains(&place) {
+                places.push(place);
+            }
+        }
+        places
+    }
+
     /// The place whose line PowerPoint draws on `segment`; none inside a merge.
     #[must_use]
     pub fn decides(&self, segment: Segment) -> Option<Place> {

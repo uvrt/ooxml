@@ -76,7 +76,7 @@ pub enum EditTableSide {
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct EditTableBorders {
     pub side: EditTableSide,
-    /// 0 removes.
+    /// 0 removes; with color inherit the table style's.
     #[arg(minimum = 0, maximum = 100)]
     pub width: f64,
     pub color: Option<String>,
@@ -151,7 +151,7 @@ pub struct EditTable {
     /// would be cut. fit_rows after it.
     #[arg(minimum = 0, maximum = 10000, alias = "fill_column")]
     pub rest: Option<i64>,
-    /// format_cells: colour or none.
+    /// format_cells: colour, none, or inherit (the table style's).
     pub fill: Option<String>,
     /// format_cells: borders.
     pub borders: Option<Vec<EditTableBorders>>,

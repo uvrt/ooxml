@@ -48,7 +48,7 @@ pub struct SetThemeFonts {
     pub minor: Option<String>,
 }
 
-/// New text boxes and shapes get it where a call or a person states none; those there keep theirs.
+/// New text boxes, shapes and tables (size only) get it where a call or a person states none; those there keep theirs.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct SetThemeDefaultText {
     /// theme, a typeface, or none to remove it.
@@ -146,7 +146,7 @@ pub struct SetTheme {
     pub colors: Option<Vec<SetThemeColors>>,
     /// Theme fonts.
     pub fonts: Option<SetThemeFonts>,
-    /// New text boxes and shapes get it where a call or a person states none; those there keep theirs.
+    /// New text boxes, shapes and tables (size only) get it where a call or a person states none; those there keep theirs.
     pub default_text: Option<SetThemeDefaultText>,
     /// Make a table style, or change one: its tables follow, what you leave out stays.
     pub table_style: Option<SetThemeTableStyle>,

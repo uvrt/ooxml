@@ -14,6 +14,9 @@
 //! Must not: write DrawingML itself (`text_format` does), check the deck after the edit (the
 //! format's checks) or commit (its editor does).
 
+mod pass;
+
+use self::pass::{has_look, text_pass, Clear};
 use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
 use super::links::{part_of, related, unused_dropped};
@@ -23,13 +26,12 @@ use super::{notes_made, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
-use crate::shapes::{element_now, nothing_changed, with_kept};
+use crate::shapes::{element_now, is_inherit, nothing_changed, with_kept};
 use crate::targets::{named, ItemOf, Named};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
-    cell_body, clear_list_style_faces, clear_list_style_sizes, clear_paragraph_faces, clear_paragraph_sizes,
-    clear_run_faces, format_cell_frame, format_frame, format_paragraph, format_run, map_run_text, paragraph_places,
+    cell_body, format_cell_frame, format_frame, format_paragraph, format_run, map_run_text, paragraph_places,
     run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat, SymbolFace,
 };
 use ooxml_slides::new_parts::notes::notes_part;
@@ -310,6 +312,7 @@ fn checked<'a>(
     let colour = given
         .color
         .as_deref()
+        .filter(|given| !is_inherit(given))
         .map(deck_colour)
         .transpose()
         .map_err(colour_refusal)?;
@@ -349,6 +352,7 @@ fn notes_item<'a>(
     let colour = given
         .color
         .as_deref()
+        .filter(|given| !is_inherit(given))
         .map(deck_colour)
         .transpose()
         .map_err(colour_refusal)?;
@@ -689,9 +693,12 @@ fn format_item(
         }
         None => {}
     }
+    let colours = given.color.as_deref().is_some_and(is_inherit);
     let clear = Clear {
         sizes: given.size == Some(0.0),
         faces: given.font.as_deref().is_some_and(is_theme),
+        colours,
+        listed_colours: colours && !has_look(working, place)?,
     };
     let mut paragraphs = paragraph_format(given);
     let char_bullet = matches!(paragraphs.bullet, Some(BulletFormat::Char { .. }));
@@ -864,71 +871,6 @@ pub(crate) fn frame_pass(working: &mut Working, place: Place<'_>, frame: &FrameF
 /// `font: "theme"`: the typed faces taken out, so the theme's apply.
 fn is_theme(font: &str) -> bool {
     font.trim().eq_ignore_ascii_case("theme")
-}
-
-/// What a format takes out of its text: the sizes (`size: 0`), the typed faces (`font:
-/// "theme"`).
-#[derive(Debug, Clone, Copy)]
-struct Clear {
-    sizes: bool,
-    faces: bool,
-}
-
-impl Clear {
-    fn any(self) -> bool {
-        self.sizes || self.faces
-    }
-}
-
-/// The runs, the sizes and faces removed and the paragraphs (all but a character bullet) of
-/// `scope`.
-fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: Clear, paragraphs: &ParagraphFormat) {
-    for at in chosen_paragraphs(body, scope) {
-        let Some(paragraph) = body.at(at) else {
-            continue;
-        };
-        let run_places = chosen_runs(paragraph, scope);
-        for r in &run_places {
-            if let Some(run) = paragraph.at(*r) {
-                format_run(run, runs);
-            }
-        }
-        match scope {
-            Scope::Run { .. } => {
-                for r in &run_places {
-                    if let Some(properties) = paragraph.at(*r).and_then(|run| run.child("rPr")) {
-                        if clear.sizes {
-                            properties.remove_attr("sz");
-                        }
-                        if clear.faces {
-                            clear_run_faces(properties);
-                        }
-                    }
-                }
-            }
-            _ => {
-                if clear.sizes {
-                    clear_paragraph_sizes(paragraph);
-                }
-                if clear.faces {
-                    clear_paragraph_faces(paragraph);
-                }
-            }
-        }
-        if !matches!(scope, Scope::Run { .. }) {
-            format_paragraph(paragraph, paragraphs);
-        }
-    }
-    if scope == Scope::Body {
-        // the shape's own list style's sizes go too (0.1's `TextFrame.clear_size`), and so
-        // do its faces
-        if clear.sizes {
-            clear_list_style_sizes(body);
-        }
-        if clear.faces {
-            clear_list_style_faces(body);
-        }
-    }
 }
 
 #[cfg(test)]

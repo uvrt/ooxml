@@ -1,6 +1,6 @@
 //! Owns: a drafted slide's tables and pictures, as pptx-agent 0.1.27's `outline/draft.py`
 //! adds them (`_add_table`, `_add_picture`): a table a row of [`ROW_HEIGHT`] per outline row
-//! at most, its cells' text written plain; a picture fitted inside its frame keeping its
+//! at most, its cells' text written plain, in the deck's default text size where it has one; a picture fitted inside its frame keeping its
 //! shape, or cropped to fill a picture placeholder; either made the content of the
 //! placeholder it went into (`_adopt_placeholder`).
 //!
@@ -12,10 +12,12 @@ use super::write::{fill_body, Writer};
 use crate::place::Host;
 use crate::read::markdown::{Inline, ListKind};
 use crate::shapes::add_picture::{Image, Placing};
+use crate::tables::default_size::default_size;
 use ooxml_drawingml::picture_header::image_pixel_size;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_shapes::{adopt_placeholder, default_name, table, NewShape, DEFAULT_TABLE_STYLE, TABLE_NAME};
 use ooxml_slides::pictures::{crop, cropped};
+use ooxml_slides::table::set_text_size;
 use ooxml_slides::{LedgerKey, Sheet};
 use ooxml_tools::ToolError;
 use ooxml_xml::owned::Owned;
@@ -119,6 +121,9 @@ impl Build<'_> {
                     fill_body(body, vec![paragraph], &self.language);
                 }
             }
+        }
+        if let Some(size) = default_size(self.working, self.sheets.theme.as_deref())? {
+            set_text_size(tbl, size);
         }
         if let Some((kind, idx)) = adopted {
             adopt_placeholder(&mut owned, kind.as_deref(), idx);

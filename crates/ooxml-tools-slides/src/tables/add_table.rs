@@ -14,6 +14,7 @@
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
+use super::default_size::{default_size, said};
 use super::from::{again, block, fits, table_limits, too_few_rows};
 use super::news::added;
 use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS, MAX_COLUMNS, MAX_ROWS};
@@ -24,6 +25,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::describe::slide_content_area;
 use crate::read::sheet::Frame;
+use crate::shapes::new_look::theme_part;
 use crate::shapes::{change_shape, describe_shape, emu};
 use crate::slides::empty_placeholders::emptied_in;
 use crate::text::facts::Spot;
@@ -403,9 +405,10 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
         .map_or_else(String::new, |f| format!(" from {}", f.address));
     let removed = super::removed(&edited.out);
     let mut done = Done::new(format!(
-        "Added a {}x{} table {address}{from}{taken}{}",
+        "Added a {}x{} table {address}{from}{taken}{}{}",
         spec.rows,
         spec.columns,
+        said(size_of(&edited.out)),
         spec.said_place(&removed)
     ));
     done.created = vec![address.clone()];
@@ -427,6 +430,12 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
     done.news = Some(news.into());
     done.removed = removed;
     ToolResult::done(done)
+}
+
+/// The size the deck's default gave, in an edit's `out`.
+pub(super) fn size_of(out: &Value) -> Option<u32> {
+    let size = out.get("default_size").and_then(Value::as_u64);
+    size.and_then(|size| u32::try_from(size).ok())
 }
 
 /// The edit: the table built, its rows fitted, where its cells came from kept.
@@ -452,7 +461,7 @@ impl DeckEdit for AddTableEdit<'_> {
         // the slide found again on the version this prepare runs on, before the frame's id is
         // drawn: one another writer took out is refused with nothing drawn
         let host = spec.host.again(working.deck(), "slide")?;
-        let found = build(working, spec, &host, self.language)?;
+        let Built { found, default_size } = build(working, spec, &host, self.language)?;
         let removed = match host.sheet {
             Sheet::Slide(id) if spec.unplaced => emptied_in(working, id, Some(spec.area()))?.deleted,
             _ => Vec::new(),
@@ -476,6 +485,7 @@ impl DeckEdit for AddTableEdit<'_> {
         Ok(json!({
             "address": address,
             "heights": heights,
+            "default_size": default_size,
             "removed": removed,
             "first_row": model::flags(table).on("first_row"),
             "table": table_json(working.deck(), &address, table)?,
@@ -483,13 +493,21 @@ impl DeckEdit for AddTableEdit<'_> {
     }
 }
 
+/// A table [`build`] built.
+pub(super) struct Built {
+    /// Its frame.
+    pub found: Found,
+    /// Its text's size, hundredths of a point, where the deck's default gave it.
+    pub default_size: Option<u32>,
+}
+
 /// The table `spec` built on `host` (0.1's `build_table`): the frame added last in the
-/// host's shape tree, its cells' text written, its columns' widths and its text size set. The
-/// new frame.
+/// host's shape tree, its cells' text written, its columns' widths and its text size set
+/// (the call's, else the deck's default, else none).
 ///
 /// # Errors
 /// As [`Working::tree`]; a host with no shape tree, as an internal error.
-pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &str) -> Result<Found, ToolError> {
+pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &str) -> Result<Built, ToolError> {
     let id = working
         .new_shape_ids(&host.key, &host.part, 1)?
         .first()
@@ -533,14 +551,22 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
         }
     }
     cells.finish(working)?;
-    if spec.widths.is_some() || spec.size.is_some() {
+    let default_size = match spec.size {
+        Some(_) => None,
+        None => {
+            let theme = theme_part(working, &host.part);
+            default_size(working, theme.as_deref())?
+        }
+    };
+    let size = spec.size.or(default_size);
+    if spec.widths.is_some() || size.is_some() {
         change_shape(working, &found.part, &found.local, |frame, _| {
             let mut grown = 0;
             with_table(frame, |t| {
                 for (column, width) in spec.widths.iter().flatten().enumerate() {
                     grown += model::set_column_width(t, column, *width).unwrap_or(0);
                 }
-                if let Some(size) = spec.size {
+                if let Some(size) = size {
                     model::set_text_size(t, size);
                 }
             });
@@ -548,7 +574,7 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
             Some(())
         })?;
     }
-    Ok(found)
+    Ok(Built { found, default_size })
 }
 
 /// The values `data` wrote by reference (`data[1][0]`) kept on the new table's cells (0.1's

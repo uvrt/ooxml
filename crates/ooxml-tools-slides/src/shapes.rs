@@ -62,6 +62,11 @@ pub(crate) fn emu(points: f64) -> i64 {
     (points * EMU_PER_POINT).round_ties_even() as i64
 }
 
+/// Whether an argument says `inherit` (any case, spaced): nothing of its own, what is beneath shows again.
+pub(crate) fn is_inherit(given: &str) -> bool {
+    given.trim().eq_ignore_ascii_case("inherit")
+}
+
 /// A fill argument (0.1's `fill_element`): `none` (any case, spaced) no fill, else a colour.
 ///
 /// # Errors

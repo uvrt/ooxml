@@ -101,7 +101,7 @@
     "type": "integer"
    },
    "size": {
-    "description": "Text size, points.",
+    "description": "Text size, points. Default the theme's default_text.",
     "type": "number"
    },
    "slide": {
