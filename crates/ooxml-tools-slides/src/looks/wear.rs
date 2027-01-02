@@ -104,6 +104,25 @@ pub(crate) enum Wears {
     Placeholder { placed: bool },
 }
 
+impl Wears {
+    /// What a record says of it.
+    fn recorded(self) -> &'static str {
+        match self {
+            Wears::Shape => "",
+            Wears::Drawn => Worn::DRAWN,
+            Wears::Text => Worn::TEXT,
+            Wears::Tile => Worn::TILE,
+            Wears::Picture => Worn::PICTURE,
+            Wears::Placeholder { .. } => Worn::PLACEHOLDER,
+        }
+    }
+
+    /// Whether it was made with a line of its own, which the look's is not put under.
+    fn lined(self) -> bool {
+        matches!(self, Wears::Drawn | Wears::Tile)
+    }
+}
+
 impl DeckLook {
     /// The deck's look `name`, asked for by the argument `at`; `None` for `none`.
     ///
@@ -294,7 +313,7 @@ impl DeckLook {
         without.iter().for_each(|piece| gives.take_out(*piece));
         for piece in wearer.own {
             // (a line the call says in part has the rest of the look's under it)
-            if *piece != Piece::Line || matches!(wearer.of, Wears::Drawn | Wears::Tile) {
+            if *piece != Piece::Line || wearer.of.lined() {
                 gives.take_out(*piece);
             }
         }
@@ -315,9 +334,7 @@ impl DeckLook {
             if let Some(line) = &gives.line {
                 outlined(shape.child("spPr")?, a, &outline(line));
                 // (the width SVG has where nothing says one is not the look's)
-                if matches!(wearer.of, Wears::Drawn | Wears::Tile)
-                    && matches!(line, Said::Is(line) if line.width.is_none())
-                {
+                if wearer.of.lined() && matches!(line, Said::Is(line) if line.width.is_none()) {
                     shape.child("spPr")?.child("ln")?.remove_attr("w");
                 }
             }
@@ -344,15 +361,7 @@ impl DeckLook {
             own: own.join(" "),
             corner: corner.flatten(),
             round,
-            of: match wearer.of {
-                Wears::Shape => "",
-                Wears::Drawn => Worn::DRAWN,
-                Wears::Text => Worn::TEXT,
-                Wears::Tile => Worn::TILE,
-                Wears::Picture => Worn::PICTURE,
-                Wears::Placeholder { .. } => Worn::PLACEHOLDER,
-            }
-            .to_owned(),
+            of: wearer.of.recorded().to_owned(),
         };
         working.change_shape(part.0, part.1, |shape| Some((with_worn(shape, Some(&record))?, ())))?;
         Ok(())
