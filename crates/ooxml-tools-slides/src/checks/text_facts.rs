@@ -7,6 +7,9 @@
 //! A table is one `small_text` entry (its cells below the table minimum, the smallest size
 //! and where it comes from), as 0.1's `small_text_json` groups it.
 //!
+//! A slide number, date or footer whose size its layout, its master or the presentation states is no
+//! text of the slide's to mend: it is told once for the deck (`template_text`).
+//!
 //! Must not: resolve a size (the resolver's `ResolvedParagraph`/`RunSources`).
 
 use super::charts::{chart_text_below, PieceSize};
@@ -39,6 +42,8 @@ pub(super) struct SmallText {
     pub size: f64,
     pub source: String,
     pub holder: Holder,
+    /// A slide number, date or footer whose size its template states: its type.
+    pub of_template: Option<&'static str>,
 }
 
 /// `small_text` as the checks list it (0.1's `small_text_json`): a shape's text one entry per
@@ -141,7 +146,7 @@ impl<'d> Names<'d> {
 
     /// `layout 'Title and Content'`, or `the layout's` where it has no name; with the type of
     /// its placeholder at `index` among its shapes.
-    fn sheet(&self, layer: Layer, index: Option<usize>) -> Option<(String, Option<String>)> {
+    pub(super) fn sheet(&self, layer: Layer, index: Option<usize>) -> Option<(String, Option<String>)> {
         let (sheet, kind) = match layer {
             Layer::Layout => (
                 self.deck.layout(self.entry.layout.as_deref()?).ok()??.sheet.clone(),
@@ -200,7 +205,7 @@ impl<'d> Names<'d> {
 
 /// A run's size as drawn, points: stated (else 18), the stored autofit scale applied, two
 /// decimals (0.1's `effective.size`).
-fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
+pub(super) fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
     round2(stated.unwrap_or(DEFAULT_SIZE) * scale)
 }
 
@@ -214,7 +219,7 @@ pub(super) fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
 
 /// Every element the slide draws, its layout's and master's included, groups looked into, a
 /// group before its members.
-fn drawn_elements(slide: &ResolvedSlide) -> Vec<&Element> {
+pub(super) fn drawn_elements(slide: &ResolvedSlide) -> Vec<&Element> {
     fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
         for element in elements {
             out.push(element);
@@ -308,16 +313,21 @@ pub(super) fn text_below(
         match &element.kind {
             Kind::Shape(look) => {
                 if let (Some(minimum), Some(body)) = (minimums.get("body"), look.text.as_ref()) {
-                    texts.push((None, id.clone(), element.chain, body, *minimum));
+                    let kind = element.placeholder.as_ref().and_then(|(kind, _)| furniture(kind));
+                    texts.push((None, id.clone(), (element.chain, kind), body, *minimum));
                 }
             }
             Kind::Table(look) => {
                 if let Some(minimum) = minimums.get("table") {
-                    texts.extend(
-                        cells(id, look).into_iter().map(|(cell, body)| {
-                            (Some(id.as_str()), cell, placeholder::Chain::default(), body, *minimum)
-                        }),
-                    );
+                    texts.extend(cells(id, look).into_iter().map(|(cell, body)| {
+                        (
+                            Some(id.as_str()),
+                            cell,
+                            (placeholder::Chain::default(), None),
+                            body,
+                            *minimum,
+                        )
+                    }));
                 }
             }
             _ => {
@@ -332,6 +342,7 @@ pub(super) fn text_below(
                                 size: p.size,
                                 source: p.source,
                                 holder: Holder::Chart(p.part),
+                                of_template: None,
                             }),
                     );
                 }
@@ -342,13 +353,24 @@ pub(super) fn text_below(
     out
 }
 
-/// A text to measure: its table (a cell's), its address, its placeholder chain, its body and
-/// its kind's minimum.
-type Text<'s> = (Option<&'s str>, String, placeholder::Chain, &'s ResolvedBody, f64);
+/// The type of a slide number, date or footer, which a slide shows as its template has it.
+fn furniture(kind: &str) -> Option<&'static str> {
+    ["sldNum", "dt", "ftr"].into_iter().find(|own| *own == kind)
+}
+
+/// A text to measure: its table (a cell's), its address, its placeholder chain and, of a slide
+/// number, date or footer, its type, its body and its kind's minimum.
+type Text<'s> = (
+    Option<&'s str>,
+    String,
+    (placeholder::Chain, Option<&'static str>),
+    &'s ResolvedBody,
+    f64,
+);
 
 /// The texts gathered so far, measured into `out` (in their order) and taken out.
 fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>) {
-    for (table, id, chain, body, minimum) in texts.drain(..) {
+    for (table, id, (chain, kind), body, minimum) in texts.drain(..) {
         let scale = body.properties.font_scale;
         let mut found: Vec<SmallText> = Vec::new();
         for paragraph in &body.paragraphs {
@@ -370,12 +392,21 @@ fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>)
                         fixed6_trimmed((scale * 100.0).round_ties_even())
                     );
                 }
+                let inherited = matches!(
+                    run.sources.size,
+                    Some(Source::Layer(
+                        Layer::Layout | Layer::Master | Layer::MasterText(_) | Layer::DefaultTextStyle,
+                        _
+                    ))
+                );
                 if !found.iter().any(|f| f.size == size && f.source == source) {
                     found.push(SmallText {
                         address: id.clone(),
                         size,
                         source,
                         holder: table.map_or(Holder::Shape, |t| Holder::Table(t.to_owned())),
+                        // (one shrunk to fit is its slide's)
+                        of_template: kind.filter(|_| inherited && scale == 1.0),
                     });
                 }
             }

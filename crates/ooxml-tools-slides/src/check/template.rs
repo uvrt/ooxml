@@ -10,13 +10,19 @@
 //!   `ppt_set_theme` takes.
 //! - `fix` is there where one call does it.
 //!
+//! - A cell's or a shape's fill that a scale it keeps gives its value ([`scaled`]) departs from nothing:
+//!   how many follow each scale is told apart (`scales`) and counted nowhere else. One of another
+//!   step than its value's is told as any fill, with the scale's name.
+//!
 //! One pass over the slides' parts: nothing is resolved, laid out or measured.
 //!
 //! Must not: change the deck.
 
 use crate::looks::follow::scale;
 use crate::looks::held::{Defaults, Has, Looks, Stands};
+use crate::looks::words::Piece;
 use crate::slides::table_style::slot_of;
+use crate::text::Found as Place;
 use ooxml_drawingml::look_words::{edge, fill, line};
 use ooxml_drawingml::read::tree::{node, Compatibility};
 use ooxml_drawingml::source::{Fill, Outline};
@@ -28,13 +34,18 @@ use ooxml_slides::stamp::properties_of;
 use ooxml_slides::table::format::Side;
 use ooxml_slides::table::{own_format_cells, style_id, table_of};
 use ooxml_slides::table_styles::TableStyleEntry;
-use ooxml_slides::{Deck, ShapeIndex, SlidesError};
+use ooxml_slides::{Deck, ShapeIndex, Sheet, SlidesError};
 use ooxml_slides_layout::{each_styled_cell, own_line, StyleGives};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
+use scaled::{Followed, Kept, OfScale};
 use serde_json::{json, Map, Value};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+mod scaled;
+
+pub(super) use scaled::Scales;
 
 /// The member of a check's data.
 pub(super) const NAME: &str = "template";
@@ -62,6 +73,8 @@ struct Group {
     at: Vec<String>,
     /// The call that mends it, its targets left out.
     mend: Option<(&'static str, Value)>,
+    /// The scale that has its fill, for another value.
+    scale: Option<String>,
 }
 
 impl Group {
@@ -138,11 +151,11 @@ fn one(name: &str, value: impl Into<Value>) -> Map<String, Value> {
     Map::from_iter([(name.to_owned(), value.into())])
 }
 
-/// What of slides `ids` departs from `deck`'s template.
+/// What of slides `ids` departs from `deck`'s template, the scales it keeps read by `scales`.
 ///
 /// # Errors
 /// A part that cannot be read.
-pub(super) fn template_json(deck: &Deck, ids: &[u32]) -> Result<Value, SlidesError> {
+pub(super) fn template_json(deck: &Deck, ids: &[u32], scales: Scales<'_>) -> Result<Value, SlidesError> {
     let mut found = Found::new(deck)?;
     let home = home(deck)?
         .map(|home| deck.package().tree(&home))
@@ -175,15 +188,21 @@ pub(super) fn template_json(deck: &Deck, ids: &[u32]) -> Result<Value, SlidesErr
                 continue;
             }
             let address = || format!("{}.{}", entry.id, one.local);
+            let place = Place {
+                part: entry.part.clone(),
+                sheet: Sheet::Slide(entry.id),
+                local: one.local.clone(),
+            };
+            let kept = Kept::of(shape, scales);
             match local(shape) {
                 "sp" | "cxnSp" => {
                     if let Some(has) = Has::of(shape, defaults, scale(root, &one.path)) {
-                        found.shape(&has, at + 1, address);
+                        found.shape(has, (&kept, &place), at + 1, address);
                     }
                 }
                 "graphicFrame" => {
                     if let Some(table) = table_of(shape) {
-                        found.table(shape, table, at + 1, &address());
+                        found.table((shape, table), (&kept, &place), at + 1, &address());
                     }
                 }
                 _ => {}
@@ -205,6 +224,7 @@ struct Found<'d> {
     cells: Groups,
     shapes: Groups,
     freeforms: Group,
+    followed: Followed,
     /// How much departs on each slide.
     slides: BTreeMap<usize, usize>,
 }
@@ -223,6 +243,7 @@ impl<'d> Found<'d> {
             cells: Groups::default(),
             shapes: Groups::default(),
             freeforms: Group::default(),
+            followed: Followed::default(),
             slides: BTreeMap::new(),
         })
     }
@@ -240,10 +261,26 @@ impl<'d> Found<'d> {
         *self.slides.entry(slide).or_default() += 1;
     }
 
-    fn shape(&mut self, has: &Has<'_>, slide: usize, address: impl FnOnce() -> String) {
+    fn shape(
+        &mut self,
+        mut has: Has<'_>,
+        (kept, place): (&Kept<'_>, &Place),
+        slide: usize,
+        address: impl FnOnce() -> String,
+    ) {
+        let mut other = None;
+        match kept.stands(&has.words(Piece::Fill), None, (self.deck, place)) {
+            OfScale::None => {}
+            OfScale::Step(scale) => {
+                self.followed.add(scale, slide, false);
+                has = has.coloured_by_scale();
+            }
+            OfScale::Other(scale) => other = Some(scale),
+        }
+        let has = &has;
         if self.looks.is_empty() {
             if let Some(look) = Some(has)
-                .filter(|has| !has.is_line() && !has.is_freeform())
+                .filter(|has| !has.is_line() && !has.is_freeform() && !has.is_scaled())
                 .and_then(Has::as_look)
             {
                 let group = self.shapes.of(look.clone(), || one("look", look));
@@ -267,7 +304,9 @@ impl<'d> Found<'d> {
         };
         let words = pieces.iter().map(|piece| has.words(*piece)).collect::<Vec<_>>();
         let words = ooxml_drawingml::look_words::joined(&words);
-        let key = format!("{look:?} {} {words}", has.is_line());
+        // (a fill a look would give it says nothing of its value)
+        let other = other.filter(|_| pieces.contains(&Piece::Fill));
+        let key = format!("{look:?} {} {} {other:?} {words}", has.is_line(), has.is_scaled());
         let looks = &self.looks;
         let fixed = match pieces.as_slice() {
             [piece] => has.fixed(*piece).and_then(|hex| slot_of(&self.colours, hex)),
@@ -285,9 +324,13 @@ impl<'d> Found<'d> {
             if let Some(slot) = fixed {
                 says.insert("fixed".into(), json!(slot));
             }
+            if let Some(scale) = &other {
+                says.insert("scale".into(), json!(scale));
+            }
             says
         });
-        if let Some(look) = look {
+        group.scale.clone_from(&other);
+        if let Some(look) = look.filter(|_| other.is_none()) {
             let piece = match pieces.as_slice() {
                 [piece] => looks.mend(look, *piece),
                 _ => None,
@@ -295,6 +338,8 @@ impl<'d> Found<'d> {
             // (one piece of a shape that has the look; else the look, which one without a record gets by it)
             let whole = || looks.gives(look, &pieces).then(|| ("look", json!(looks.name(look))));
             let mend = match has.has_record() {
+                // (the whole look would paint over the scale's colour)
+                _ if has.is_scaled() => piece,
                 true => piece.or_else(whole),
                 false => whole().or(piece),
             };
@@ -305,7 +350,13 @@ impl<'d> Found<'d> {
         group.add(slide, 1, address());
     }
 
-    fn table(&mut self, frame: &Element, table: &Element, slide: usize, address: &str) {
+    fn table(
+        &mut self,
+        (frame, table): (&Element, &Element),
+        (kept, place): (&Kept<'_>, &Place),
+        slide: usize,
+        address: &str,
+    ) {
         let id = style_id(table);
         if !id.as_deref().is_some_and(|id| id.eq_ignore_ascii_case(&self.default)) {
             let name = id
@@ -323,14 +374,23 @@ impl<'d> Found<'d> {
             return;
         };
         let style = self.deck.table_style_drawn(read.style_id.as_deref());
-        let mut own: Vec<(String, Vec<(usize, usize)>)> = Vec::new();
+        let mut own: Vec<(Stated, Vec<(usize, usize)>)> = Vec::new();
+        let (deck, followed) = (self.deck, &mut self.followed);
         each_styled_cell(&read, &style, |at, cell, gives| {
             let stated = cell.fill.as_ref().and_then(|own| own_fill(own, gives));
+            let stated = stated.and_then(|words| match kept.stands(&words, Some(at), (deck, place)) {
+                OfScale::None => Some((words, None)),
+                OfScale::Other(scale) => Some((words, Some(scale))),
+                OfScale::Step(scale) => {
+                    followed.add(scale, slide, true);
+                    None
+                }
+            });
             let lines = SIDES
                 .iter()
                 .filter_map(|side| own_border(own_line(cell, *side)?, *side, gives));
             let lines: BTreeSet<String> = lines.collect();
-            for words in stated.into_iter().chain(lines) {
+            for words in stated.into_iter().chain(lines.into_iter().map(|line| (line, None))) {
                 match own.iter_mut().find(|(known, _)| *known == words) {
                     Some((_, cells)) => cells.push(at),
                     None => own.push((words, vec![at])),
@@ -341,10 +401,15 @@ impl<'d> Found<'d> {
         if !own.is_empty() {
             self.departs(slide);
         }
-        for (words, cells) in own {
-            let group = self.cells.of(words.clone(), || one("own", words));
+        for ((words, scale), cells) in own {
+            let group = self.cells.of(format!("{words} {scale:?}"), || {
+                let mut says = one("own", words);
+                says.extend(scale.as_ref().map(|scale| ("scale".to_owned(), json!(scale))));
+                says
+            });
+            group.scale = scale;
             *group.tables.get_or_insert(0) += 1;
-            group.add(slide, cells.len(), format!("{address}{}", place(&cells, size)));
+            group.add(slide, cells.len(), format!("{address}{}", where_of(&cells, size)));
         }
     }
 
@@ -370,8 +435,15 @@ impl<'d> Found<'d> {
             group.told("count", Some(fix))
         });
         put_entries(&mut out, "tables", tables.collect(), &[]);
-        let cells = self.cells.sorted().into_iter().map(|group| group.told("cells", None));
+        let cells = self.cells.sorted().into_iter().map(|group| {
+            let fix = group.scale.as_deref().map(of_its_value);
+            group.told("cells", fix)
+        });
         put_entries(&mut out, "cells", cells.collect(), &[]);
+        let followed = self.followed.told();
+        if !followed.is_empty() {
+            put_entries(&mut out, "scales", followed, &[]);
+        }
 
         let groups = self.shapes.sorted();
         if self.looks.is_empty() {
@@ -391,7 +463,8 @@ impl<'d> Found<'d> {
             out.insert("shapes".into(), Value::Object(shapes));
             return Value::Object(out);
         }
-        let (alone, mut many): (Vec<Group>, Vec<Group>) = groups.into_iter().partition(|group| group.count == 1);
+        let (alone, mut many): (Vec<Group>, Vec<Group>) =
+            (groups.into_iter()).partition(|group| group.count == 1 && group.scale.is_none());
         let mut last = Vec::new();
         if alone.len() > ALONE {
             let mut single = one("single", alone.len());
@@ -409,12 +482,13 @@ impl<'d> Found<'d> {
         let shapes = many.into_iter().map(|mut group| {
             // (every shape it means is named)
             let mend = group.mend.take().filter(|_| group.count == group.at.len());
+            let other = group.scale.as_deref().map(of_its_value);
             let fix = mend.map(|(piece, value)| {
                 let mut item = one("targets", group.at.clone());
                 item.insert(piece.to_owned(), value);
                 json!({"tool": "ppt_set_shape", "items": [item]})
             });
-            group.told("count", fix)
+            group.told("count", other.or(fix))
         });
         put_entries(&mut out, "shapes", shapes.collect(), &last);
         Value::Object(out)
@@ -430,6 +504,16 @@ fn put_entries(out: &mut Map<String, Value>, name: &str, mut entries: Vec<Value>
     if more > 0 {
         out.insert(format!("{name}_left_out"), json!(more));
     }
+}
+
+/// What a cell states, in words, and the scale that has its fill for another value.
+type Stated = (String, Option<String>);
+
+/// What mends a fill that `scale` has for another value than the one there.
+fn of_its_value(scale: &str) -> Value {
+    json!(format!(
+        "not its value's colour: style_by_value with {scale} again, or mend the value"
+    ))
 }
 
 /// A cell's own fill in words, where its style gives it another.
@@ -453,7 +537,7 @@ fn own_border(own: &Outline, side: Side, gives: &StyleGives<'_>) -> Option<Strin
 
 /// Where `cells` of a table of so many rows and columns are, after its address: the one cell, the
 /// column or the row they fill (but for a header); nothing where they are spread.
-fn place(cells: &[(usize, usize)], (rows, columns): (usize, usize)) -> String {
+fn where_of(cells: &[(usize, usize)], (rows, columns): (usize, usize)) -> String {
     let Some((row, column)) = cells.first().copied() else {
         return String::new();
     };
