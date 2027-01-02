@@ -44,7 +44,7 @@ mod words;
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, HangingMarks};
-use crate::setting::{letters, whole_eighths, Setting};
+use crate::setting::{letters, Advances, Setting};
 pub use at_breaks::at_breaks;
 use no_break::{join_spaces, NO_BREAK_SPACE};
 use ooxml_base::Style;
@@ -71,26 +71,24 @@ pub struct Faces<'a> {
 pub trait DrawingMeasure: Send + Sync {
     /// The width of `text` at `size_pt` in `style`, px.
     fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
-    /// The width of `text` set as a slide's, px: each cluster's advance a whole number of
-    /// eighths of a point ([`crate::setting::whole_eighths`]), and, where `kerned`, the kerning
-    /// between them as it is.
-    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+    /// The width of `text` set as `set` says, px: each cluster's advance by its step
+    /// ([`Advances::step`]), and, where it kerns, the kerning between them as it is.
+    fn width_set(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, set: Advances) -> f64 {
         let mut previous: Option<&str> = None;
         clusters(text)
             .map(|cluster| {
                 let join = previous
-                    .filter(|_| kerned)
+                    .filter(|_| set.kerned())
                     .map_or(0.0, |p| self.kern_between(p, cluster, size_pt, style, faces));
                 previous = Some(cluster);
-                join + whole_eighths(self.width(cluster, size_pt, style, faces))
+                join + set.step(self.width(cluster, size_pt, style, faces))
             })
             .sum()
     }
 
-    /// Where each cluster of `text`, set as a slide's, starts: laid out, and flowing in a viewer;
-    /// `kerned`: the layout counts the kerning between them.
-    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> Places {
-        places::by_cluster(text, kerned, &|left, right| match left {
+    /// Where each cluster of `text`, set as `set` says, starts: laid out, and flowing in a viewer.
+    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, set: Advances) -> Places {
+        places::by_cluster(text, set, &|left, right| match left {
             Some(left) => self.kern_between(left, right, size_pt, style, faces),
             None => self.width(right, size_pt, style, faces),
         })

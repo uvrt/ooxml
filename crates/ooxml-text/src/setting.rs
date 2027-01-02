@@ -8,8 +8,9 @@
 //!   a slide, the kerning of the two letters at the edge where both runs are of one face, style and
 //!   stated size ([`Setting::kern_over`], decision text-kerning-run-edges-2027-01-01);
 //! - a negative spacing takes a letter's advance to 0 at the least;
-//! - a slide's letters advance by whole eighths of a point, and are kerned only from the size
-//!   the run states ([`Advances::Eighths`], decision text-eighths-2026-12-29).
+//! - a slide's letters advance by whole eighths of a point ([`Advances::Eighths`], decision
+//!   text-eighths-2026-12-29), its charts' by what their face says ([`Advances::Exact`], decision
+//!   chart-letter-pairs-2027-01-02), and both are kerned only from the size the run states.
 //!
 //! Must not: find a face or a glyph (it reads widths through [`DrawingMeasure`]), or know what
 //! a run's properties are (the caller resolves the spacing).
@@ -34,7 +35,7 @@ pub fn whole_eighths(advance: f64) -> f64 {
 /// How the advances of a run's letters add up.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Advances {
-    /// Each as wide as its face has it at the size, always kerned: Word's text, a chart's, and
+    /// Each as wide as its face has it at the size, always kerned: Word's text, its charts', and
     /// a diagram's we size.
     #[default]
     Fluid,
@@ -48,6 +49,34 @@ pub enum Advances {
         /// capital's too, which are set smaller.
         stated: f64,
     },
+    /// A slide's chart's: each as wide as its face has it at the size, kerned or not as
+    /// [`Advances::Eighths`] says.
+    Exact {
+        /// Whether its letters are kerned at all.
+        kerned: bool,
+        /// The size its run states, points.
+        stated: f64,
+    },
+}
+
+impl Advances {
+    /// Whether the letters are kerned.
+    #[must_use]
+    pub fn kerned(self) -> bool {
+        match self {
+            Advances::Fluid => true,
+            Advances::Eighths { kerned, .. } | Advances::Exact { kerned, .. } => kerned,
+        }
+    }
+
+    /// What a letter `advance` px wide in its face takes of a line.
+    #[must_use]
+    pub fn step(self, advance: f64) -> f64 {
+        match self {
+            Advances::Eighths { .. } => whole_eighths(advance),
+            Advances::Fluid | Advances::Exact { .. } => advance,
+        }
+    }
 }
 
 /// How a run's text is set.
@@ -80,17 +109,14 @@ impl Setting<'_> {
     pub fn unspaced(&self, text: &str, m: &dyn DrawingMeasure) -> f64 {
         match self.advances {
             Advances::Fluid => m.width(text, self.size, self.style, self.faces),
-            Advances::Eighths { .. } => m.width_in_eighths(text, self.size, self.style, self.faces, self.kerned()),
+            set => m.width_set(text, self.size, self.style, self.faces, set),
         }
     }
 
     /// Whether its letters are kerned.
     #[must_use]
     pub fn kerned(&self) -> bool {
-        match self.advances {
-            Advances::Fluid => true,
-            Advances::Eighths { kerned, .. } => kerned,
-        }
+        self.advances.kerned()
     }
 
     /// What kerning takes off the join of `left` and `right`, both of this run, px.

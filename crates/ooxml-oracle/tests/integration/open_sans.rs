@@ -163,7 +163,11 @@ fn open_sans_weights_break_where_powerpoint_breaks_them() {
         for line in seen["lines"].as_array().expect("lines") {
             // the line's last blank included
             let text = line["text"].as_str().expect("line text");
-            let ours = measure.width_in_eighths(text, size, Style::new(bold, false), faces, true) * 0.75;
+            let set = ooxml_text::Advances::Eighths {
+                kerned: true,
+                stated: size,
+            };
+            let ours = measure.width_set(text, size, Style::new(bold, false), faces, set) * 0.75;
             let theirs = line["width"].as_f64().expect("line width");
             let miss = if bold || !text.ends_with(' ') { 1.0 } else { 0.02 };
             assert!((ours - theirs).abs() < miss, "{case} {text}: {ours:.2} {theirs:.2}");

@@ -5,6 +5,12 @@
 //!
 //! Must not: hold a rule that was not measured, or decide anything itself.
 
+use ooxml_drawingml::text::Kern;
+
+/// The size PowerPoint kerns a chart's title and data labels from where nothing states `kern`, points
+/// (`windows/chart-pairs.json`).
+const UNSTATED_KERN_PT: f64 = 12.0;
+
 /// How a title takes its band and baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TitleRule {
@@ -74,6 +80,17 @@ pub enum LineWidthRule {
     Word,
 }
 
+/// How a chart's letters are kerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KerningRule {
+    /// PowerPoint's (chart-letter-pairs-2027-01-02): titles and data labels by the pairs of a slide's
+    /// text, from the size `kern` states, else from 12 pt; an axis' labels and a legend's entries never.
+    /// Laid out and drawn so.
+    TitlesAndDataLabels,
+    /// Word's: laid out without kerning, and left to the viewer to kern (Word is not measured).
+    Viewer,
+}
+
 /// Where the plot area's own line is painted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlotLineRule {
@@ -134,6 +151,26 @@ pub struct ChartRules {
     pub rich_title_fonts: bool,
     /// Whether category dates take the region's own separator and short date.
     pub region_dates: bool,
+    /// How its letters are kerned.
+    pub kerning: KerningRule,
+}
+
+impl ChartRules {
+    /// How a title or a data label is kerned that states `kern`, points.
+    pub(crate) fn kern(&self, stated: Option<f64>) -> Kern {
+        match self.kerning {
+            KerningRule::TitlesAndDataLabels => Kern::ExactFrom(stated.or(Some(UNSTATED_KERN_PT))),
+            KerningRule::Viewer => Kern::Always,
+        }
+    }
+
+    /// How an axis' labels and a legend's entries are kerned.
+    pub(crate) fn names_kern(&self) -> Kern {
+        match self.kerning {
+            KerningRule::TitlesAndDataLabels => Kern::ExactFrom(None),
+            KerningRule::Viewer => Kern::Always,
+        }
+    }
 }
 
 /// PowerPoint, as pptx2svg reproduces it, with what PowerPoint was measured to draw otherwise
@@ -167,6 +204,7 @@ pub const POWERPOINT: ChartRules = ChartRules {
     rich_title_fonts: true,
     // powerpoint/observations/chart-locale-powerpoint.json (chart-region-dates-2026-12-25)
     region_dates: true,
+    kerning: KerningRule::TitlesAndDataLabels,
 };
 
 /// Word, as docx2svg measured it.
@@ -194,4 +232,5 @@ pub const WORD: ChartRules = ChartRules {
     rich_title_fonts: false,
     // unmeasured: as the code writes them
     region_dates: false,
+    kerning: KerningRule::Viewer,
 };

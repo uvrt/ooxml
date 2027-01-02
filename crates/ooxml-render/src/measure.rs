@@ -18,7 +18,7 @@ use ooxml_fonts::{
     NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use, last_cluster};
-use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Places, Style};
+use ooxml_text::{Advances, DrawingMeasure, Faces, Places, Style};
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -440,18 +440,18 @@ impl DrawingMeasure for TableMeasurer {
         total
     }
 
-    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+    fn width_set(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, set: Advances) -> f64 {
         let (mut total, base) = (0.0, size_pt * PX_PER_PT);
         self.walk(text, size_pt, style, faces, |step| {
-            if let Some((left, right, face)) = step.join.filter(|_| kerned) {
+            if let Some((left, right, face)) = step.join.filter(|_| set.kerned()) {
                 total += kern_px(self.kerning, (left, right), base, face, style);
             }
-            total += whole_eighths(step.laid);
+            total += set.step(step.laid);
         });
         total
     }
 
-    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> Places {
+    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, set: Advances) -> Places {
         let base = size_pt * PX_PER_PT;
         let with_room = || Vec::with_capacity(text.len() + 1);
         let mut out = Places {
@@ -460,10 +460,10 @@ impl DrawingMeasure for TableMeasurer {
             kerned: false,
         };
         // (as a viewer has it with its own kerning, wanted only where the layout kerns)
-        let mut own_kerning = if kerned { with_room() } else { Vec::new() };
+        let mut own_kerning = if set.kerned() { with_room() } else { Vec::new() };
         let (mut laid, mut flowing, mut viewer) = (0.0, 0.0, 0.0);
         self.walk(text, size_pt, style, faces, |step| {
-            if let Some((left, right, face)) = step.join.filter(|_| kerned) {
+            if let Some((left, right, face)) = step.join.filter(|_| set.kerned()) {
                 let kern = kern_px(self.kerning, (left, right), base, face, style);
                 out.kerned |= kern != 0.0;
                 laid += kern;
@@ -472,11 +472,11 @@ impl DrawingMeasure for TableMeasurer {
             if step.starts {
                 out.laid.push(laid);
                 out.flowing.push(flowing);
-                if kerned {
+                if set.kerned() {
                     own_kerning.push(viewer);
                 }
             }
-            laid += whole_eighths(step.laid);
+            laid += set.step(step.laid);
             flowing += step.own;
             viewer += step.own;
         });
@@ -612,9 +612,9 @@ mod tests {
         );
     }
 
-    /// The tables' sum in eighths is the one the port defines, letter by letter.
+    /// The tables' sum of a slide's or a chart's text is the one the port defines, letter by letter.
     #[test]
-    fn eighths_are_added_as_the_port_says() {
+    fn set_text_is_added_as_the_port_says() {
         struct Port<'m>(&'m TableMeasurer);
         impl DrawingMeasure for Port<'_> {
             fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
@@ -639,12 +639,15 @@ mod tests {
             for text in ["AVATo Wavy, 14.7%", "жук 漢字 😀 ✓ ก"] {
                 for style in [Style::REGULAR, Style::BOLD, Style::ITALIC] {
                     for (size, kerned) in [(9.0, false), (10.5, true), (18.0, true), (20.0 / 3.0, false)] {
-                        let own = powerpoint.width_in_eighths(text, size, style, faces, kerned);
-                        let port = Port(&powerpoint).width_in_eighths(text, size, style, faces, kerned);
-                        assert!(
-                            (own - port).abs() < 1e-9,
-                            "{family} {text} {size} {kerned}: {own} {port}"
-                        );
+                        let stated = size;
+                        for set in [Advances::Eighths { kerned, stated }, Advances::Exact { kerned, stated }] {
+                            let own = powerpoint.width_set(text, size, style, faces, set);
+                            let port = Port(&powerpoint).width_set(text, size, style, faces, set);
+                            assert!(
+                                (own - port).abs() < 1e-9,
+                                "{family} {text} {size} {set:?}: {own} {port}"
+                            );
+                        }
                     }
                 }
             }

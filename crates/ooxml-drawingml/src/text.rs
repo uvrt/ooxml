@@ -57,14 +57,17 @@ pub enum Capitals {
     Small,
 }
 
-/// From which size a run's letters are kerned.
+/// From which size a run's letters are kerned, and with it how their advances add up.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum Kern {
-    /// At every size: Word's text, a chart's, a diagram's we size.
+    /// At every size: Word's text, its charts', a diagram's we size.
     #[default]
     Always,
     /// A slide's (`kern`, inherited as the size is): from this size on, points; `None` and 0: never.
     From(Option<f64>),
+    /// A slide's chart's: as [`Kern::From`], its advances not rounded (decision
+    /// chart-letter-pairs-2027-01-02).
+    ExactFrom(Option<f64>),
 }
 
 impl Kern {
@@ -73,11 +76,17 @@ impl Kern {
     /// a small capital's, which are set smaller (decision text-eighths-2026-12-29).
     #[must_use]
     pub fn advances(self, size: f64) -> Advances {
+        let kerned = |from: Option<f64>| from.is_some_and(|from| from > 0.0 && size >= from);
+        let stated = size;
         match self {
             Kern::Always => Advances::Fluid,
             Kern::From(from) => Advances::Eighths {
-                kerned: from.is_some_and(|from| from > 0.0 && size >= from),
-                stated: size,
+                kerned: kerned(from),
+                stated,
+            },
+            Kern::ExactFrom(from) => Advances::Exact {
+                kerned: kerned(from),
+                stated,
             },
         }
     }

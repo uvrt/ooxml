@@ -1,6 +1,6 @@
-//! Owns: a slide's text drawn where it is laid out (decision text-eighths-2026-12-29): the
-//! layout's letters advance by whole eighths of a point and are kerned only where the file says
-//! so ([`Advances::Eighths`]), which no viewer does by itself. A run on a line starts and ends
+//! Owns: a slide's text, and its charts', drawn where it is laid out (decision text-eighths-2026-12-29):
+//! the layout's letters advance by whole eighths of a point (a chart's as their face says) and are kerned
+//! only where the file says so, by PowerPoint's pairs ([`Advances`]), which no viewer does by itself. A run on a line starts and ends
 //! where the layout has it and flows between, one spacing shared out over its letters, unkerned
 //! where the layout does not kern it; where a letter would then stand further than [`FAR`] from
 //! its place, the run is cut there and its rest starts where it was laid out ([`flow`]). (A place
@@ -8,7 +8,7 @@
 //! starts, kerned over their edge, and a line under it with it.
 //!
 //! Must not: measure (the port, [`DrawingMeasure::places`], does), or place text whose advances
-//! add up otherwise: Word's and a chart's.
+//! add up otherwise: Word's ([`Advances::Fluid`]).
 //!
 //! [`DrawingMeasure::places`]: ooxml_text::DrawingMeasure::places
 
@@ -94,7 +94,7 @@ pub(super) fn flow(
         return vec![span];
     }
     let measure = painter.measurer;
-    let mut places = measure.places(&span.text, set.size, set.style, set.faces, set.kerned());
+    let mut places = measure.places(&span.text, set.size, set.style, set.faces, set.advances);
     // a face the layout has no kerning of is not kerned by a viewer either
     if !places.kerned {
         unkerned(&mut span.styles);

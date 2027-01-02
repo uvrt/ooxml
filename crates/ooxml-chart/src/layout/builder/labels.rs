@@ -12,7 +12,7 @@ use crate::layout::consts::{
 };
 use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, merged_run};
-use crate::layout::text::{font_box, text_width, ChartFont, FontBox};
+use crate::layout::text::{font_box, runs_width, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_base::pynum::py_max;
@@ -589,6 +589,7 @@ impl<'a> Builder<'a> {
             .or_else(|| font.colour.clone())
             .unwrap_or_else(|| self.style.colour.clone());
         let (mut bold, mut italic, mut underline) = (false, false, false);
+        let mut kern = font.kern;
         if let Some(p) = properties {
             size = p.size.filter(|s| *s != 0.0).unwrap_or(size);
             if let Some(face) = p.latin.as_deref().filter(|f| !f.is_empty()) {
@@ -602,6 +603,9 @@ impl<'a> Builder<'a> {
             bold = p.bold == Some(true);
             italic = p.italic == Some(true);
             underline = p.underline == Some(true);
+            if p.kern.is_some() {
+                kern = self.rules.kern(p.kern);
+            }
         }
         let run = RunProperties {
             font_size: Some(size),
@@ -611,18 +615,19 @@ impl<'a> Builder<'a> {
             bold,
             italic,
             underline,
+            kern,
             ..RunProperties::default()
         };
         (family, size, run)
     }
 
     fn rich_width(&self, line: &RichLine, font: &ChartFont) -> f64 {
-        let mut total = 0.0;
-        for (text, properties) in line {
-            let (family, size, _) = self.rich_run(properties.as_ref(), font, None);
-            total += text_width(&self.office, text, family.as_deref(), size, font.family_ea.as_deref());
-        }
-        total
+        let run = |(text, properties): &(String, Option<SourceRun>)| TextRun {
+            text: text.clone(),
+            properties: self.rich_run(properties.as_ref(), font, None).2,
+        };
+        let runs: Vec<TextRun> = line.iter().map(run).collect();
+        runs_width(&self.office, &runs)
     }
 
     fn rich_box(&self, lines: &[RichLine], font: &ChartFont) -> FontBox {

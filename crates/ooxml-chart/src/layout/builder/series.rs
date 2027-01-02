@@ -12,7 +12,7 @@ use crate::layout::consts::{
 };
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale, Stated};
-use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
+use crate::layout::sources::{default_run, text_kern, text_size, text_typeface, text_typeface_ea};
 use crate::layout::text::{east_asian_family, font_box, ChartFont};
 use crate::model::{Axis, DataLabels, Plot};
 use crate::pymath;
@@ -125,7 +125,7 @@ impl<'a> Builder<'a> {
         if labels.anything() {
             labels.fill = self.box_fill(present.iter().find_map(|s| s.fill.as_ref()));
             let bodies: Vec<Option<&TextBody>> = present.iter().map(|s| s.text_properties.as_ref()).collect();
-            let font = self.font(&bodies);
+            let font = self.data_label_font(&bodies);
             labels.colour = Some(font.colour.clone().unwrap_or_else(|| self.style.colour.clone()));
             labels.font = Some(font);
         }
@@ -425,8 +425,18 @@ impl<'a> Builder<'a> {
         own
     }
 
-    /// The face, size and colour text is drawn in, from its bodies and then the chart's.
-    pub fn font(&self, sources: &[Option<&TextBody>]) -> ChartFont {
+    /// The font of data labels whose text properties are `sources`.
+    fn data_label_font(&self, sources: &[Option<&TextBody>]) -> ChartFont {
+        let chart = self.chart.text_properties.as_ref();
+        let stated = sources.iter().copied().chain([chart]).find_map(text_kern);
+        ChartFont {
+            kern: self.rules.kern(stated),
+            ..self.font(sources)
+        }
+    }
+
+    /// The face, size and colour names are drawn in, from their bodies and then the chart's.
+    fn font(&self, sources: &[Option<&TextBody>]) -> ChartFont {
         let (mut size, mut typeface, mut typeface_ea) = (None, None, None);
         let chart = self.chart.text_properties.as_ref();
         for source in sources.iter().copied().chain(std::iter::once(chart)) {
@@ -450,6 +460,7 @@ impl<'a> Builder<'a> {
             family,
             family_ea,
             colour: self.text_colour(sources),
+            kern: self.rules.names_kern(),
             office: Arc::clone(&self.office),
         }
     }

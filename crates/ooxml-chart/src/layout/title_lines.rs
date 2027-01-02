@@ -7,9 +7,8 @@
 
 use super::consts::{LABEL_ELLIPSIS, SPACED_TITLE_LINE_ABOVE};
 use super::lines::{pieces, MOST_LINES};
-use super::text::{font_box, FontBox, Ruler};
+use super::text::{font_box, FontBox, Pen, Ruler};
 use ooxml_base::pynum::py_max;
-use ooxml_base::Style;
 use ooxml_drawingml::drawable::{Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun};
 use ooxml_drawingml::text::Spacing;
 use ooxml_fonts::OfficeTables;
@@ -66,12 +65,21 @@ struct Stretch<'b> {
     box_: FontBox,
 }
 
+/// A character's start in its paragraph's text, the width before it, and how much of that is the kerning
+/// between it and the character before it, which a line that ends or starts there does not have.
+#[derive(Debug, Clone, Copy)]
+struct Before {
+    at: usize,
+    width: f64,
+    kern: f64,
+}
+
 /// A paragraph's text measured: each character's start and the width before it.
 struct Measured<'b> {
     paragraph: &'b Paragraph,
     text: String,
     runs: Vec<Stretch<'b>>,
-    before: Vec<(usize, f64)>,
+    before: Vec<Before>,
     /// The box of a line without letters.
     empty: FontBox,
 }
@@ -108,23 +116,33 @@ fn look_box(office: &OfficeTables, look: &RunProperties, usual: FontBox) -> Font
 impl<'b> Measured<'b> {
     fn of(paragraph: &'b Paragraph, office: &OfficeTables, usual: FontBox) -> Measured<'b> {
         let (mut text, mut runs, mut before, mut width) = (String::new(), Vec::new(), Vec::new(), 0.0);
+        let mut pen = Pen::default();
         for run in &paragraph.runs {
             let look = &run.properties;
             let box_ = look_box(office, look, usual);
-            let (family, ea) = (look.font_family.as_deref(), look.font_family_ea.as_deref());
-            let ruler = Ruler::styled(office, family, box_.size, ea, Style::new(look.bold, look.italic));
+            let ruler = Ruler::of_run(office, look, box_.size);
             let from = text.len();
             for (at, c) in run.text.char_indices() {
-                before.push((from + at, width));
-                if !is_break(c) {
-                    width = ruler.widened(width, c.encode_utf8(&mut [0; 4])) + look.spacing;
+                let at = from + at;
+                if is_break(c) {
+                    pen.lift();
+                    before.push(Before { at, width, kern: 0.0 });
+                    continue;
                 }
+                let (kern, advance) = pen.step(&ruler, c);
+                width += kern;
+                before.push(Before { at, width, kern });
+                width += advance + look.spacing;
             }
             text.push_str(&run.text);
             let at = from..text.len();
             runs.push(Stretch { at, run, box_ });
         }
-        before.push((text.len(), width));
+        before.push(Before {
+            at: text.len(),
+            width,
+            kern: 0.0,
+        });
         let end = paragraph.end_properties.as_ref();
         let empty = end.map_or(usual, |look| look_box(office, look, usual));
         Measured {
@@ -137,11 +155,8 @@ impl<'b> Measured<'b> {
     }
 
     fn width(&self, from: usize, to: usize) -> f64 {
-        let until = |at: usize| {
-            let place = self.before.partition_point(|(start, _)| *start < at);
-            self.before.get(place).map_or(0.0, |(_, width)| *width)
-        };
-        until(to) - until(from)
+        let before = |at: usize| self.before.get(self.before.partition_point(|b| b.at < at));
+        before(to).map_or(0.0, |b| b.width - b.kern) - before(from).map_or(0.0, |b| b.width)
     }
 
     fn slice(&self, from: usize, to: usize) -> &str {
@@ -327,11 +342,9 @@ pub(crate) fn fill_title(office: &OfficeTables, body: &TextBody, usual: FontBox,
         if cut && index + 1 == count {
             more = LABEL_ELLIPSIS;
             let run = paragraph.runs.iter().rev().find(|s| s.at.start <= span.start);
-            let look = run.map(|s| &s.run.properties);
-            let (family, style) = look.map_or((None, Style::REGULAR), |l| {
-                (l.font_family.as_deref(), Style::new(l.bold, l.italic))
-            });
-            dots = Ruler::styled(office, family, box_.size, None, style).width(more);
+            let unsaid = RunProperties::default();
+            let look = run.map_or(&unsaid, |s| &s.run.properties);
+            dots = Ruler::of_run(office, look, box_.size).width(more);
             span.end = paragraph.fitting(span.start, span.whole, room.width - dots).0;
         }
         filled.width = py_max(filled.width, paragraph.width(span.start, span.end) + dots);

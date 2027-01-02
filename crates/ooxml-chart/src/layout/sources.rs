@@ -32,6 +32,25 @@ pub fn text_typeface_ea(body: Option<&TextBody>) -> Option<&str> {
     default_run(body).and_then(|r| r.east_asian.as_deref())
 }
 
+/// From which size the body's default run is kerned, points.
+pub fn text_kern(body: Option<&TextBody>) -> Option<f64> {
+    default_run(body).and_then(|r| r.kern)
+}
+
+/// `rich`, a title's text, each paragraph that does not say from which size it is kerned saying what its
+/// list style says, else `beside`.
+pub fn with_kern(rich: &TextBody, beside: Option<f64>) -> TextBody {
+    let listed = list_layers(Some(rich)).into_iter().flatten().find_map(|r| r.kern);
+    let kern = listed.or(beside);
+    let mut body = rich.clone();
+    for paragraph in &mut body.paragraphs {
+        let properties = paragraph.properties.get_or_insert_with(ParagraphProperties::default);
+        let run = properties.default_run.get_or_insert_with(RunProperties::default);
+        run.kern = run.kern.or(kern);
+    }
+    body
+}
+
 /// The layers a body's list style states.
 fn list_layers(body: Option<&TextBody>) -> Vec<Option<&RunProperties>> {
     let Some(style) = body.and_then(|b| b.list_style.as_ref()) else {
@@ -96,6 +115,7 @@ pub fn merged_run(run: Option<&RunProperties>, default: Option<&RunProperties>) 
         underline_style,
         strike,
         baseline,
+        kern,
         size,
         latin,
         east_asian,

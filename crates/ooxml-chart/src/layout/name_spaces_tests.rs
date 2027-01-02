@@ -143,6 +143,7 @@ fn a_legend_breaks_where_office_does() {
         family_ea: None,
         box_ea: None,
         colour: None,
+        kern: ooxml_drawingml::text::Kern::ExactFrom(None),
         office,
     };
     let (mut legends, mut wrong) = (0, Vec::new());

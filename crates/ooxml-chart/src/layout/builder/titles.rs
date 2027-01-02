@@ -11,8 +11,8 @@ use crate::layout::consts::{
 };
 use crate::layout::parts::ChartPart;
 use crate::layout::sources::{
-    powerpoint_auto_title, states_colour, title_size, title_states, title_states_defaults, title_states_no_font,
-    TitleProperty,
+    powerpoint_auto_title, states_colour, text_kern, title_size, title_states, title_states_defaults,
+    title_states_no_font, with_kern, TitleProperty,
 };
 use crate::layout::text::font_box;
 use crate::layout::three_d::Rect;
@@ -21,7 +21,7 @@ use crate::model::Placed;
 use crate::rules::{AutoTitleRule, TitleRule};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Element, Geometry, Shape, TextBody, Transform};
-use ooxml_drawingml::text::TextBody as SourceBody;
+use ooxml_drawingml::text::{Kern, TextBody as SourceBody};
 use std::sync::Arc;
 
 impl<'a> Builder<'a> {
@@ -51,6 +51,7 @@ impl<'a> Builder<'a> {
             text = Some(String::new());
         }
         let text = text?;
+        let own = self.chart.title_text_properties.as_ref();
         if self.chart.title.is_none() && self.rules.auto_title == AutoTitleRule::PowerPoint {
             let auto = powerpoint_auto_title(self.chart, &text);
             let size = crate::layout::sources::powerpoint_auto_title_size(self.chart);
@@ -61,7 +62,7 @@ impl<'a> Builder<'a> {
                 .and_then(|r| r.properties.as_ref())
                 .and_then(|p| p.size)
                 .unwrap_or(size);
-            return Some(self.resolved_text(Some(&auto), &text, size, None, None));
+            return Some(self.resolved_text((Some(&auto), own), &text, size, None, None));
         }
         let size = title_size(self.chart.title.as_ref());
         let rich = self.chart.title.as_ref().and_then(|t| t.rich.as_ref());
@@ -79,29 +80,39 @@ impl<'a> Builder<'a> {
                 bold = None;
             }
         }
-        let (mut body, box_) = self.resolved_text(rich, &text, size, face, bold);
+        let (mut body, box_) = self.resolved_text((rich, own), &text, size, face, bold);
         if self.rules.title == TitleRule::Box {
             align(&mut body, rich);
         }
         Some((body, box_))
     }
 
-    /// A title's body through the consumer, its face, weight, size and colour settled.
+    /// A title's body through the consumer, its face, weight, size, colour and kerning settled; `own`: its
+    /// text properties beside its rich text.
     pub fn resolved_text(
         &self,
-        rich: Option<&SourceBody>,
+        (rich, own): (Option<&SourceBody>, Option<&SourceBody>),
         text: &str,
         size: f64,
         face: Option<String>,
         bold: Option<bool>,
     ) -> Title {
-        let mut body = self.resolve.text(rich, text, size, "ctr");
+        let beside = [own, self.chart.text_properties.as_ref()];
+        let kern = self.rules.kern(beside.into_iter().find_map(text_kern));
+        let saying = match (rich, kern) {
+            (Some(rich), Kern::ExactFrom(kern)) => Some(with_kern(rich, kern)),
+            _ => None,
+        };
+        let mut body = self.resolve.text(saying.as_ref().or(rich), text, size, "ctr");
         for run in body.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
             if let Some(face) = &face {
                 run.properties.font_family = Some(face.clone());
             }
             if let Some(bold) = bold {
                 run.properties.bold = bold;
+            }
+            if rich.is_none() {
+                run.properties.kern = kern;
             }
         }
         let first = body.paragraphs.iter().flat_map(|p| p.runs.first()).next();
@@ -274,13 +285,14 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let plain = title.plain().unwrap_or_default();
+            let own = axis.title_text_properties.as_ref();
             let (long, high) = if side == "l" {
                 (self.frame.height(), self.frame.width())
             } else {
                 (self.frame.width(), self.frame.height())
             };
             let room = title_room(long, AXIS_TITLE_BOX_HEIGHT * high);
-            let title = self.resolved_text(title.rich.as_ref(), &plain, title_size(Some(title)), None, None);
+            let title = self.resolved_text((title.rich.as_ref(), own), &plain, title_size(Some(title)), None, None);
             found.push((side.to_owned(), (axis, Arc::new(self.in_lines(title, room)))));
         }
         found

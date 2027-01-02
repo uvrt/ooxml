@@ -253,6 +253,7 @@ impl<'a> Builder<'a> {
                         font_family: font.family.clone(),
                         font_family_ea: font.family_ea.clone(),
                         colour: Some(colour),
+                        kern: font.kern,
                         ..RunProperties::default()
                     },
                 }],

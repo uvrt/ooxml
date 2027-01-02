@@ -4,7 +4,7 @@
 //!
 //! Must not: name a part as a tool does, or place a text (the builder does).
 
-use super::text::{font_box, text_width};
+use super::text::{font_box, runs_width};
 use crate::rules::{ChartRules, FirstBaseline};
 use ooxml_drawingml::drawable::{Fill, Shape};
 use ooxml_fonts::OfficeTables;
@@ -62,12 +62,11 @@ pub struct TextPart {
 pub fn text_ink(office: &OfficeTables, rules: &ChartRules, shape: &Shape) -> Option<(f64, f64, f64, f64)> {
     let body = shape.text.as_ref()?;
     let paragraph = body.paragraphs.first()?;
-    let (mut width, mut size, mut family) = (0.0, 0.0, None);
+    let mut width = runs_width(office, &paragraph.runs);
+    let (mut size, mut family) = (0.0, None);
     for run in paragraph.runs.iter() {
         let look = &run.properties;
         let own = look.font_size.unwrap_or(0.0);
-        let ea = look.font_family_ea.as_deref();
-        width += text_width(office, &run.text, look.font_family.as_deref(), own, ea);
         if own > size {
             (size, family) = (own, look.font_family.as_deref());
         }

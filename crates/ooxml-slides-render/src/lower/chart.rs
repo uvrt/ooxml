@@ -91,10 +91,13 @@ impl Resolve for SlideChart<'_> {
         let mut body = self.lowering.fitting.drawable(&self.scope.text(rich), self.layer);
         for paragraph in &mut body.paragraphs {
             paragraph.properties.alignment = Some(align.to_owned());
-            // the chart's layout measured the letters typed, at their face's own advances
+            // the chart's layout measures the letters typed, at their face's own advances, kerned from
+            // the size `rich` says
             for run in &mut paragraph.runs {
                 run.properties.capitals = Capitals::None;
-                run.properties.kern = Kern::Always;
+                if let Kern::From(kern) = run.properties.kern {
+                    run.properties.kern = Kern::ExactFrom(kern);
+                }
             }
         }
         body.properties = chart_text_body();
