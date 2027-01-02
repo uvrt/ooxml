@@ -197,3 +197,54 @@ fn show_label_needs_a_label_per_step_none_twice() {
         refused(scale_with(json!({"show": "name"}))).contains("value (the text is the value, the default) or label")
     );
 }
+
+/// What a document keeps of a scale, read again.
+fn kept(given: Value) -> (Map<String, Value>, Box<dyn ooxml_tools::scales::KeptScale>) {
+    let record = super::kept::record(&parse(&given, &way_out()).unwrap());
+    let read = read_kept(&record).unwrap();
+    (record, read)
+}
+
+#[test]
+fn a_scale_kept_reads_its_values_as_the_scale_given_does() {
+    let (record, scale) = kept(scale_with(json!({})));
+    let steps = json!([{"fill": "C62828", "min": 1}, {"fill": "F9A825", "min": 2.5}, {"fill": "2E7D32", "min": 4}]);
+    assert_eq!(Value::Object(record), json!({"name": "Score", "steps": steps}));
+    assert_eq!(scale.name(), "Score");
+    assert!(scale.gives("F9A825") && !scale.gives("123456"));
+    for (text, fill, fits) in [
+        ("2.5", "F9A825", true),
+        ("2.49", "F9A825", false),
+        ("3 / 5", "F9A825", true),
+        ("0.5", "C62828", false),
+        ("n/a", "C62828", false),
+    ] {
+        assert_eq!(scale.fits(text, fill, &en()), fits, "{text} {fill}");
+    }
+    assert!(scale.fits("3,9", "F9A825", &nl_be()));
+}
+
+#[test]
+fn a_scale_of_labels_or_texts_is_kept_with_what_tells_its_steps() {
+    let (_, scale) = kept(scale_with(json!({"show": "label", "steps": [
+        {"min": 1, "fill": "C62828", "label": "Low"}, {"min": 3, "fill": "2E7D32", "label": "High"}]})));
+    assert!(scale.fits("High", "2E7D32", &en()) && !scale.fits("High", "C62828", &en()));
+    assert!(scale.fits("1", "C62828", &en()));
+    let texts = json!([{"value": "open", "fill": "C62828"}, {"value": "done", "fill": "2E7D32"}]);
+    let (record, scale) = kept(scale_with(json!({"name": null, "steps": texts})));
+    assert_eq!((record.get("name"), scale.name()), (None, DEFAULT_NAME));
+    assert!(scale.fits("Done", "2E7D32", &en()) && !scale.fits("late", "2E7D32", &en()));
+}
+
+#[test]
+fn a_record_that_is_no_scale_reads_as_none() {
+    for record in [
+        json!({}),
+        json!({"steps": []}),
+        json!({"steps": [{"fill": "red", "min": 1}]}),
+        json!({"steps": [{"fill": "C62828", "min": 1, "later": 2}]}),
+        json!({"steps": "C62828"}),
+    ] {
+        assert!(read_kept(record.as_object().unwrap()).is_none(), "{record}");
+    }
+}

@@ -3,7 +3,8 @@
 //! [`reference_matches`], a chart's series [`series_target`]); one value a format reads at a target ([`ScaleValue`]); and what a
 //! host hands a format's `style_by_value` ([`Styled`]: each value's step, chosen by the
 //! session's scales before the call, as [`StyleWrite`]s), with the reply around what the
-//! format made of them ([`Styled::reply`]: `apply`'s).
+//! format made of them ([`Styled::reply`]: `apply`'s); and a scale a document keeps with what it
+//! coloured, read again by what the session hands over ([`KeptScale`], [`ReadsScale`]).
 //!
 //! Must not: read a scale, choose a value's step (the session does), or read or write a
 //! document (each format does).
@@ -13,6 +14,7 @@ mod targets;
 pub use targets::{column_target, reference_matches, reference_target, series_target};
 
 use crate::Done;
+use ooxml_numfmt::Locale;
 use serde_json::{Map, Value};
 
 /// One value a format reads at a target (`ScaleValue`): where it is, as written; the target
@@ -92,6 +94,9 @@ pub struct StyleWrite {
     pub point: Option<(usize, usize)>,
 }
 
+/// The warning of a call that has no value to style, though its targets hold some.
+pub const NOTHING_TO_CHANGE: &str = "nothing to change: every value is in its step or skipped";
+
 /// What a host hands a format's `style_by_value`: the values to style and whether only to
 /// preview them, and the reply's parts the session made (its steps, each target's entry,
 /// what was left out of the list, the warnings, the summary).
@@ -99,6 +104,11 @@ pub struct StyleWrite {
 pub struct Styled {
     /// The values to style, in the targets' order.
     pub writes: Vec<StyleWrite>,
+    /// The targets, none of them a chart, whose value is in its step already.
+    pub right: Vec<String>,
+    /// What the document keeps of the scale with what it colours, where its format keeps any
+    /// ([`KeptScale`]).
+    pub kept: Map<String, Value>,
     /// Whether nothing is written.
     pub preview: bool,
     /// The scale's steps, as a reply lists them.
@@ -112,6 +122,20 @@ pub struct Styled {
     /// The summary.
     pub summary: String,
 }
+
+/// A scale a document keeps with what it coloured, read again.
+pub trait KeptScale {
+    /// Its name, or the one a scale given none goes by.
+    fn name(&self) -> &str;
+    /// Whether `fill` (`RRGGBB`) is one of its steps'.
+    fn gives(&self, fill: &str) -> bool;
+    /// Whether `fill` is the one of the step `text`, a value or a step's label, is in.
+    fn fits(&self, text: &str, fill: &str, locale: &Locale) -> bool;
+}
+
+/// Reads the scale a document keeps ([`Styled::kept`]) by the session's reading of a scale given;
+/// `None` where it is none.
+pub type ReadsScale = fn(&Map<String, Value>) -> Option<Box<dyn KeptScale>>;
 
 impl Styled {
     /// The reply of a format that wrote [`Styled::writes`] (`made`: what it says it made,

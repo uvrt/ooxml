@@ -8,7 +8,7 @@
 
 use super::report::{label_right, read, Held, Reading, ScaleEnv};
 use super::{Scale, Step};
-use ooxml_tools::scales::{ScaleValue, StyleWrite, Styled};
+use ooxml_tools::scales::{ScaleValue, StyleWrite, Styled, NOTHING_TO_CHANGE};
 use serde_json::{Map, Value};
 
 /// Entries a reply lists.
@@ -119,7 +119,7 @@ fn closing(
         warnings.push(if no_values {
             "the targets hold no values".to_owned()
         } else {
-            "nothing to change: every value is in its step or skipped".to_owned()
+            NOTHING_TO_CHANGE.to_owned()
         });
     }
     let verb = match (scale.labels, preview) {
@@ -148,6 +148,7 @@ fn recorded(reading: &Reading<'_>) -> Value {
 #[must_use]
 pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview: bool) -> Styled {
     let mut writes = Vec::new();
+    let mut right = Vec::new();
     let mut entries: Vec<Value> = Vec::new();
     let mut uncoloured = Uncoloured::default();
     let (mut unchanged, mut skipped) = (0, 0);
@@ -182,6 +183,7 @@ pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview:
         if value.now == Some(step.index) && value.exact && text_right {
             entries.push(with(entry, "unchanged", Value::Bool(true)));
             unchanged += 1;
+            right.extend(value.point.is_none().then(|| value.target.clone()));
             continue;
         }
         match (value.now, &value.differs) {
@@ -215,6 +217,8 @@ pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview:
     entries.truncate(LISTED);
     Styled {
         writes,
+        right,
+        kept: super::kept::record(scale),
         preview,
         steps: scale.steps.iter().map(brief).collect(),
         targets: entries,

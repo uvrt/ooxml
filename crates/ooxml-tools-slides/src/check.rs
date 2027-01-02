@@ -24,7 +24,7 @@ pub(crate) mod spacing;
 mod template;
 
 use crate::call::DeckCall;
-use crate::checks::{facts, lacked, Wanted};
+use crate::checks::{facts, lacked, Wanted, TEMPLATE_SMALL_TEXT};
 use crate::minimum::MinContrast;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
@@ -115,7 +115,11 @@ fn remembered(
     asked: &Asked<'_>,
     cancel: &dyn Cancel,
 ) -> Result<Arc<Map<String, Value>>, ToolError> {
-    let key = memo_key(ids, asked, call.date);
+    let mut key = memo_key(ids, asked, call.date);
+    if asked.wanted.contains(&CheckInclude::Template) {
+        // (the values its scales are read by)
+        key.push_str(&format!("|{:?}", call.sources.locale));
+    }
     let memo = call.checking.memo.filter(|_| !call.batch);
     if let Some(found) = memo.and_then(|m| m.get(&key)) {
         return Ok(found);
@@ -158,6 +162,8 @@ pub(crate) fn image_facts(
         let (name, value) = match name.as_str() {
             // (what the fonts lack is no fault: a check tells it)
             "slides" | lacked::NAME | lacked::NOTE_NAME | lacked::LEFT_OUT => continue,
+            // (nor is what the template gives every slide)
+            name if name.starts_with(TEMPLATE_SMALL_TEXT) => continue,
             // the problems this session's edits brought, not the deck's own
             "validate" => match value.get("new") {
                 Some(new) => ("new_problems", new),
@@ -274,7 +280,8 @@ fn measure(
     }
     if has(CheckInclude::Template) {
         stopped(cancel, "check")?;
-        let found = template::template_json(deck, ids).map_err(|e| ToolError::internal(e.to_string(), "check"))?;
+        let found = template::template_json(deck, ids, template::Scales::of(call))
+            .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
         data.insert(template::NAME.into(), found);
     }
     if has(CheckInclude::Validate) {

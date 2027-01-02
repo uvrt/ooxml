@@ -559,7 +559,11 @@ fn both_forms_run_in_a_batch() {
     let xml = part(&s, "slides/slide3.xml");
     assert_eq!(xml.matches("<a:t>Area ").count(), 6, "{reply:#}");
     assert!(!xml.contains("<a:t>old</a:t>"));
-    assert_eq!(xml.matches("F8696B").count(), 2, "a filled and a new shape at 1: {xml}");
+    assert_eq!(
+        xml.matches("val=\"F8696B\"").count(),
+        2,
+        "a filled and a new shape at 1: {xml}"
+    );
     ok(&s, "undo", json!({"doc": "d1"}));
     assert_eq!(part(&s, ""), before);
     // one refused is said with its way out, the other done

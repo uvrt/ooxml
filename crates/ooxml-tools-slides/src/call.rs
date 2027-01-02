@@ -209,6 +209,9 @@ pub struct DeckChecking<'a> {
     /// contrast of text over them; `None`: each decoded once a call (a call made outside a
     /// session).
     pub pictures: Option<&'a dyn SmallPictures>,
+    /// Reads a scale the deck keeps with what it coloured; `None`: none is read (a call made
+    /// outside a session).
+    pub scales: Option<ooxml_tools::scales::ReadsScale>,
 }
 
 /// Pictures decoded small ([`ooxml_raster::small`]), kept by their content.
@@ -229,6 +232,7 @@ impl DeckChecking<'_> {
         faces: None,
         layouts: None,
         pictures: None,
+        scales: None,
     };
 }
 
