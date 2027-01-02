@@ -522,7 +522,20 @@ fn one_text_in_a_row_stands_where_it_says() {
             .map(|item| item.place.alone)
             .collect::<Vec<_>>()
     };
-    assert_eq!(alone(&row("background:tx1", "")), [false, true]);
-    assert_eq!(alone(&row("", "")), [false]);
-    assert_eq!(alone(&two("background:tx1")), [false; 3]);
+    assert_eq!(alone(&row("background:tx1", "")), [None, Some(-1)]);
+    assert_eq!(alone(&row("", "")), [None]);
+    for (more, text, side) in [
+        ("", "text-anchor='end'", 1),
+        ("justify-content:center", "text-anchor='end'", 0),
+        ("justify-content:flex-end", "", 1),
+        ("", "style='margin-left:auto'", 1),
+        ("flex-direction:column", "", -1),
+        ("flex-direction:column; text-align:center", "", 0),
+        ("flex-direction:column; align-items:flex-end", "", 1),
+        ("display:grid; justify-items:center", "", 0),
+    ] {
+        let made = alone(&row(&format!("background:tx1; {more}"), text));
+        assert_eq!(made, [None, Some(side)], "{more} {text}");
+    }
+    assert_eq!(alone(&two("background:tx1")), [None; 3]);
 }

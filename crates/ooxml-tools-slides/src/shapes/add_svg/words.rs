@@ -230,9 +230,10 @@ impl Words {
     }
 
     /// Where it stands in `shape`, whose box is `b`: its side and its height there as it was drawn, in the
-    /// middle where it is `centred` across, and down. In the middle the insets are PowerPoint's own, less
+    /// middle where it is `centred` across, and down. A line elsewhere is at the side its group `put` it, or
+    /// at the nearer one where nothing did or no room is left to spare on the other. In the middle the insets are PowerPoint's own, less
     /// where the text needs the room -- or what leaves it the width it has of its own.
-    fn stand(&self, shape: &Shape, b: &Box4, centred: [bool; 2]) -> Stand {
+    fn stand(&self, shape: &Shape, b: &Box4, (centred, put): ([bool; 2], Option<i8>)) -> Stand {
         let (across, down) = room(shape);
         let (w, h) = (self.block.width.unwrap_or(self.laid.width), self.laid.height);
         let [left, top, ..] = match self.block.width {
@@ -246,12 +247,18 @@ impl Words {
         // (on the side it does not stand at it has room to spare)
         let free = |near: f64, far: f64| near.min(far - SPARE);
         let side = self.block.side;
+        let one = self.block.lines.len() == 1 && self.block.width.is_none();
+        let at_left = match put {
+            _ if !one => side < 0,
+            Some(-1) if right >= SPARE => true,
+            Some(1) if left >= SPARE => false,
+            _ => left <= right,
+        };
         let drawn = match side {
             0 => "ctr",
             1 => "r",
             _ => "l",
         };
-        let one = self.block.lines.len() == 1 && self.block.width.is_none();
         let (align, [left, right]) = if self.block.width.is_some() {
             let even = ((across - w) / 2.0).max(0.0);
             (
@@ -266,7 +273,7 @@ impl Words {
             ("ctr", [middle(across, w, INSETS.0); 2])
         } else if !one && side == 0 {
             ("ctr", [left - SPARE / 2.0, right - SPARE / 2.0])
-        } else if if one { left <= right } else { side < 0 } {
+        } else if at_left {
             ("l", [left, free(left, right)])
         } else {
             ("r", [free(right, left), right])
@@ -492,7 +499,7 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (Moves, Vec<&'static str>, HashMa
         let (across, down) = room(&shown);
         let wide = words.block.width.unwrap_or(words.laid.width);
         // (one with a group's box to itself stands where it was put there)
-        let alone = node.place.alone;
+        let alone = node.place.alone.is_some();
         let far = |off: f64, room: f64, text: f64| alone && off.abs() > (room - text) / 2.0 + PAST.max(leeway);
         let held = wide <= across
             && words.laid.height <= down
@@ -510,7 +517,7 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (Moves, Vec<&'static str>, HashMa
         } else if !held {
             "it does not fit in the shape's text area"
         } else {
-            moves.insert(node.id, (shape, words.stand(&shown, b, centred)));
+            moves.insert(node.id, (shape, words.stand(&shown, b, (centred, node.place.alone))));
             continue;
         };
         why.push(reason);

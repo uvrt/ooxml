@@ -37,6 +37,39 @@ impl Reader<'_, '_> {
         };
     }
 
+    /// The side the group `at` puts its one text at, whose own side is `side`.
+    pub(super) fn side_of_one(&self, at: usize, own: &Around, side: i8) -> i8 {
+        let Some(node) = self.document.node(at) else {
+            return side;
+        };
+        let placing = Look { node, own }.placing();
+        let text = node.children.iter().filter_map(|child| self.document.node(*child));
+        let mut text = text
+            .filter(|child| child.tag() == "text")
+            .map(|node| Look { node, own }.child());
+        // (one deeper, in an `a`, says nothing of its place here)
+        let Some(child) = text.next() else { return side };
+        // (a margin that takes the room that is left)
+        match (child.margins[3], child.margins[1]) {
+            (None, None) => return 0,
+            (None, Some(_)) => return 1,
+            (Some(_), None) => return -1,
+            _ => {}
+        }
+        let put = match placing.way {
+            Way::Row if !self.justifies(at) => return side,
+            Way::Row => placing.justify,
+            Way::Column => child.align.unwrap_or(placing.align),
+            Way::Grid { .. } => placing.items,
+        };
+        match put {
+            Align::Start | Align::Baseline | Align::Between => -1,
+            Align::Center | Align::Around | Align::Evenly => 0,
+            Align::End => 1,
+            Align::Stretch => side,
+        }
+    }
+
     /// Tells of the texts in the group `at`, a row `size` large with room left, that say another side than
     /// they stand at.
     pub(super) fn unmoved_texts(

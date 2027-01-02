@@ -80,8 +80,9 @@ pub struct Place {
     pub short: Option<usize>,
     /// Whether it is that group's own background.
     pub panel: bool,
-    /// Whether it is the one thing in the box of its group, which has a background or a border.
-    pub alone: bool,
+    /// The side its group puts it at (-1 left, 0 middle, 1 right), where it is a text and the one thing in
+    /// that group's box, which has a background or a border.
+    pub alone: Option<i8>,
     /// The outermost group that places it: one of its cells that grows moves the others.
     pub root: Option<usize>,
     /// Whether a cell beside it may grow, across or down, and not move it: it has a place of its own,
@@ -601,7 +602,9 @@ impl Reader<'_, '_> {
             items.append(&mut made);
         }
         if let [panel, text] = items.as_mut_slice() {
-            text.place.alone = matches!((&panel.made, &text.made), (Made::Shape(_), Made::Text(_)));
+            if let (Made::Shape(_), Made::Text(block)) = (&panel.made, &text.made) {
+                text.place.alone = Some(self.side_of_one(at, own, block.side));
+            }
         }
         Ok(self.with_tile(at, size, label, items))
     }

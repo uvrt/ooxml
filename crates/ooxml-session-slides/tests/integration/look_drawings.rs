@@ -398,6 +398,16 @@ fn a_close_card_keeps_its_text_on_one_line_and_a_wrapped_text_its_side() {
         "<g style='display:flex; padding:0 0 0 20px; background:#DDDDDD'><text font-size='14'>Yard open</text></g>";
     let (reply, made) = open.draw(close);
     assert_eq!(made.len(), 1, "{reply}");
+    // nearer the right, where no one put it; at the right once its group does
+    let far = |more: &str| {
+        format!("<g style='display:flex; width:300px; padding:8px 8px 8px 200px; background:#DDDDDD; {more}'><text font-size='14'>Yard</text></g>")
+    };
+    let (_, made) = open.draw(&far(""));
+    let (side, _, insets) = stands(&open.xml(&made[0]));
+    assert_eq!((side.as_str(), insets[0]), ("l", 200.0));
+    let (_, made) = open.draw(&far("justify-content:flex-end"));
+    let (side, _, insets) = stands(&open.xml(&made[0]));
+    assert_eq!((side.as_str(), insets[2]), ("r", 8.0));
     // over a rect with a width of its own
     let over = |more: &str, x: u32| {
         format!(
