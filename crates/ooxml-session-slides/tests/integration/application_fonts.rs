@@ -236,12 +236,15 @@ fn light_italic(office: Arc<OfficeTables>, between: f64) -> (f64, f64, f64, usiz
     let fitted = ok("ppt_edit_table", json!({"target": wide, "action": "fit_columns"}));
     ok("ppt_edit_table", json!({"target": high, "action": "fit_rows"}));
     let read = ok("ppt_read_slides", json!({"slides": [on], "detail": "geometry"}));
-    let tables = read["data"]
+    let mut tables = read["data"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|shape| shape.get("table"));
-    let edges = tables.last().map(|table| table["row_y"].clone()).unwrap_or_default();
+    let edges = tables
+        .next_back()
+        .map(|table| table["row_y"].clone())
+        .unwrap_or_default();
     let row = edges[1].as_f64().zip(edges[0].as_f64()).map(|(foot, top)| foot - top);
     let svg = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='720' height='540'><text id='t' x='20' y='300' \
