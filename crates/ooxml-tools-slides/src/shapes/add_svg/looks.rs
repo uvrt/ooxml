@@ -1,7 +1,8 @@
 //! Owns: the deck's looks in a drawing (`look="card"`): found as the SVG is read ([`Known::dress`]), an unknown
 //! one refused with the element that asks for it; given to a text that says nothing itself and stands
 //! on a shape with one ([`over`]); and put on what was made, each with the record a changed look finds
-//! it by ([`Known::put`]): a shape's whole, a text box's its text alone, an icon's its colour and size.
+//! it by ([`Known::put`]): a shape's whole, a text box's its text alone, an icon's its colour and size, the
+//! tile's behind one all but the text, a bitmap's the line, corner and shadow.
 //!
 //! Must not: say where a look goes in an SVG (`svg_design`), or write one (`crate::looks::wear`).
 
@@ -10,12 +11,13 @@ use super::words::{each_text, Words};
 use super::{bounds, every, Box4, Host, Kind, Node};
 use crate::edit::Working;
 use crate::looks::icons;
-use crate::looks::wear::{DeckLook, Wearer, Wears};
+use crate::looks::wear::{adjustment, DeckLook, Wearer, Wears, ROUNDED, SQUARE};
 use crate::looks::words::{IconWords, Piece};
 use crate::text::Found;
-use ooxml_drawingml::svg_design::{Colour, Dress, DressText, Form, RunLook, Shape};
+use ooxml_drawingml::svg_design::{Backing, Colour, Dress, DressText, Form, Own, RunLook, Shape};
 use ooxml_drawingml::svg_picture::SvgError;
 use ooxml_tools::ToolError;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -99,7 +101,9 @@ impl Known {
                     let name = (look.dress.name.as_str(), gave, look.filled);
                     icons::given(working, (&host.part, &node.id.to_string()), name)?;
                 }
-                continue;
+                if picture.worn.is_none() {
+                    continue;
+                }
             }
             let Some((dress, own, of)) = worn(node) else { continue };
             let Some(look) = looks.get(dress.name.as_str()) else {
@@ -107,6 +111,7 @@ impl Known {
             };
             let (size, line) = match &node.kind {
                 Kind::Shape(shape, _) => drawn(shape),
+                Kind::Picture(picture, _) => ((emu(picture.frame[2]), emu(picture.frame[3])), false),
                 _ => ((0, 0), false),
             };
             let found = Found {
@@ -126,6 +131,9 @@ impl Known {
             }
             let mut warnings = Vec::new();
             look.worn(working, &wearer, ("", &mut warnings))?;
+            if let Some(sides) = tile_of(node).and_then(|tile| tile.sides) {
+                icons::reckoned(working, (&host.part, &found.local), sides)?;
+            }
             for what in warnings {
                 let address = host.address(&found.local);
                 match said.iter_mut().find(|(known, _)| *known == what) {
@@ -146,23 +154,63 @@ fn worn(node: &Node) -> Option<(&Arc<Dress>, Vec<Piece>, Wears)> {
     let words = match &node.kind {
         Kind::Shape(shape, words) => match &shape.worn {
             Some(worn) => {
-                let own = [
-                    (Piece::Fill, worn.own.fill),
-                    (Piece::Line, worn.own.line),
-                    (Piece::Corner, worn.own.corner),
-                    (Piece::Shadow, worn.own.shadow),
-                ];
-                let own = own.into_iter().filter_map(|(piece, on)| on.then_some(piece));
-                return Some((&worn.dress, own.collect(), Wears::Drawn));
+                let of = if worn.tile.is_some() { Wears::Tile } else { Wears::Drawn };
+                return Some((&worn.dress, said_of(&worn.own), of));
             }
             None => words.as_ref()?,
         },
         Kind::Text(words) => words,
-        Kind::Picture(..) | Kind::Group(_) => return None,
+        Kind::Picture(picture, _) => {
+            let worn = picture.worn.as_ref()?;
+            return Some((&worn.dress, said_of(&worn.own), Wears::Picture));
+        }
+        Kind::Group(_) => return None,
     };
     let look = words.look()?;
     let own = look.filled.then_some(Piece::Fill);
     Some((&look.dress, own.into_iter().collect(), Wears::Text))
+}
+
+/// `shape` with the corner it gets from its look as it is put on ([`Known::put`]), which its text area
+/// depends on.
+pub(super) fn cornered(shape: &Shape) -> Cow<'_, Shape> {
+    let points = shape.worn.as_ref().filter(|worn| !worn.own.corner);
+    let points = points.and_then(|worn| worn.dress.corner);
+    let (Some(points), Form::Preset { name, frame, .. }) = (points, &shape.form) else {
+        return Cow::Borrowed(shape);
+    };
+    if *name != SQUARE && *name != ROUNDED {
+        return Cow::Borrowed(shape);
+    }
+    let round = adjustment(points, (emu(frame[2]), emu(frame[3])));
+    let mut shown = shape.clone();
+    if let Form::Preset { name, corner, .. } = &mut shown.form {
+        (*name, *corner) = if round == 0 {
+            (SQUARE, None)
+        } else {
+            (ROUNDED, Some(round))
+        };
+    }
+    Cow::Owned(shown)
+}
+
+/// The pieces of a look among `own`.
+fn said_of(own: &Own) -> Vec<Piece> {
+    let own = [
+        (Piece::Fill, own.fill),
+        (Piece::Line, own.line),
+        (Piece::Corner, own.corner),
+        (Piece::Shadow, own.shadow),
+    ];
+    own.into_iter().filter_map(|(piece, on)| on.then_some(piece)).collect()
+}
+
+/// What `node` is as the tile behind an icon.
+fn tile_of(node: &Node) -> Option<Backing> {
+    match &node.kind {
+        Kind::Shape(shape, _) => shape.worn.as_ref()?.tile,
+        _ => None,
+    }
 }
 
 /// The look whose text the text of `node` is under, once it is on the slide.

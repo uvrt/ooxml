@@ -488,3 +488,54 @@ fn a_grid_fills_its_columns_row_by_row() {
     let centred = grid("grid-template-columns:1fr 1fr; height:50px; place-items:center", BAR);
     assert_eq!(centred[0], [50.0, 40.0, 20.0, 10.0]);
 }
+
+/// Where the one text of a row stands, and that it has the group's box to itself.
+#[test]
+fn one_text_in_a_row_stands_where_it_says() {
+    let row = |more: &str, text: &str| {
+        format!("<g style='display:flex; width:200px; {more}'><text font-size='10' {text}>abcd</text></g>")
+    };
+    let left = |inner: &str| placed(inner).pop().unwrap().1[0];
+    for (more, text, at) in [
+        ("", "", 0.0),
+        ("", "text-anchor='start'", 0.0),
+        ("", "text-anchor='middle'", 90.0),
+        ("text-align:right", "", 180.0),
+        ("text-align:center", "", 90.0),
+        // (said by the group, that goes first)
+        ("justify-content:flex-end", "text-anchor='middle'", 180.0),
+        ("flex-direction:column; align-items:flex-end", "", 180.0),
+    ] {
+        assert_eq!(left(&row(more, text)), at, "{more} {text}");
+        assert_eq!(said(&row(more, text)), [""; 0], "{more} {text}");
+    }
+    let told = |inner: &str| said(inner).iter().any(|what| what.contains("justify-content on the g"));
+    let two = |more: &str| {
+        format!("<g style='display:flex; {more}'><text font-size='10' text-anchor='middle'>ab</text><text font-size='10'>cd</text></g>")
+    };
+    assert!(told(&two("width:200px")) && !told(&two("")) && !told(&two("width:200px; justify-content:center")));
+    assert!(told(&row("justify-content:flex-start", "text-anchor='middle'")));
+    let alone = |inner: &str| {
+        reading(inner)
+            .items
+            .iter()
+            .map(|item| item.place.alone)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(alone(&row("background:tx1", "")), [None, Some(-1)]);
+    assert_eq!(alone(&row("", "")), [None]);
+    for (more, text, side) in [
+        ("", "text-anchor='end'", 1),
+        ("justify-content:center", "text-anchor='end'", 0),
+        ("justify-content:flex-end", "", 1),
+        ("", "style='margin-left:auto'", 1),
+        ("flex-direction:column", "", -1),
+        ("flex-direction:column; text-align:center", "", 0),
+        ("flex-direction:column; align-items:flex-end", "", 1),
+        ("display:grid; justify-items:center", "", 0),
+    ] {
+        let made = alone(&row(&format!("background:tx1; {more}"), text));
+        assert_eq!(made, [None, Some(side)], "{more} {text}");
+    }
+    assert_eq!(alone(&two("background:tx1")), [None; 3]);
+}

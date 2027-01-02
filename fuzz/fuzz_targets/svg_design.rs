@@ -111,8 +111,9 @@ fuzz_target!(|text: &str| {
             line: on(4).then(|| "none".to_owned()),
             width: on(8).then_some(3.0),
             dash: on(8).then_some("dashDot"),
+            corner: on(8).then_some(4.0),
             text: on(1).then_some(text),
-            icon: on(16).then(|| DressIcon { colour: on(1).then(|| "bg1".to_owned()), size: on(2).then_some(name.len() as f64) }),
+            icon: on(16).then(|| DressIcon { colour: on(1).then(|| "bg1".to_owned()), size: on(2).then_some(name.len() as f64), tile: on(8).then_some(30.0) }),
         };
         if name.len() == 7 { Err(SvgError("no such look".to_owned())) } else { Ok((name != "none").then(|| Arc::new(dress))) }
     };

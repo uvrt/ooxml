@@ -12,9 +12,10 @@
 
 use super::affine::{fitted, Affine};
 use super::geometry::{turned_box, FAR, FLAT};
-use super::looks::{paint, IconLook};
+use super::looks::{paint, IconLook, Worn};
 use super::paint::share;
 use super::style::Node;
+use super::tile::Of;
 use super::unread::Said;
 use super::{Alt, Around, Colour, Item, Made, Place, Reader, SvgError, MAX_SHAPES};
 use crate::freeform::MAX_COORDINATE;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 use svgtypes::ViewBox;
 
 /// Why an image without a size is not made.
-const SIZELESS: &str = "it states no size of its own: give it a width and a height";
+pub(super) const SIZELESS: &str = "it states no size of its own: give it a width and a height";
 
 /// What is known of an image.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -66,6 +67,8 @@ pub struct Picture {
     pub alpha: f64,
     /// The look it has as an icon.
     pub look: Option<IconLook>,
+    /// The look of its own a bitmap has.
+    pub worn: Option<Worn>,
 }
 
 impl Picture {
@@ -82,7 +85,7 @@ pub(super) fn is_image(tag: &str) -> bool {
 }
 
 /// The address the `image` `element` names: its `href`, else the `xlink:href` or the `src` that says it.
-fn address(element: &Element) -> &str {
+pub(super) fn address(element: &Element) -> &str {
     let linked = || element.attributes().iter().find(|a| a.name.local() == "href");
     let href = element.attribute(None, "href").or_else(|| linked().map(|a| &*a.value));
     href.or_else(|| element.attribute(None, "src"))
@@ -125,8 +128,7 @@ impl Reader<'_, '_> {
     /// The address the `image` `at` names, and what is known of what is there, which is as large as its look
     /// says an icon is where it says no size, drawn `scale` times as large; or why it is not made.
     fn known(&self, at: usize, scale: f64) -> Result<(String, Known), Said> {
-        let address = self.document.node(at).map_or("", |n| address(n.element));
-        let mut known = (self.images)(address)?;
+        let (address, mut known) = self.found(at)?;
         let says = |side: &str| self.says_side(at, side);
         if let Some(longer) = self.icon_size(at, known.vector) {
             let (w, h) = known.size.filter(|(w, h)| *w > 0.0 && *h > 0.0).unwrap_or((1.0, 1.0));
@@ -136,10 +138,16 @@ impl Reader<'_, '_> {
         if known.size.is_none() && !(says("width") && says("height")) {
             return Err(SIZELESS.into());
         }
-        Ok((address.to_owned(), known))
+        Ok((address, known))
     }
 
-    fn says_side(&self, at: usize, side: &str) -> bool {
+    /// The address the `image` `at` names, and what is known of what is there.
+    pub(super) fn found(&self, at: usize) -> Result<(String, Known), Said> {
+        let address = self.document.node(at).map_or("", |n| address(n.element));
+        Ok((address.to_owned(), (self.images)(address)?))
+    }
+
+    pub(super) fn says_side(&self, at: usize, side: &str) -> bool {
         self.said(at, side).is_some_and(|v| v != "auto")
     }
 
@@ -149,18 +157,28 @@ impl Reader<'_, '_> {
         if !vector || self.says_side(at, "width") || self.says_side(at, "height") {
             return None;
         }
-        self.dressings.icon(&self.document, at)?.icon.as_ref()?.size
+        let icon = self.dressings.icon(&self.document, at)?.icon.as_ref()?;
+        let on_tile = self.dressings.tile(at);
+        icon.size.or_else(|| on_tile.and_then(|tile| tile.icon()))
     }
 
-    /// How large the image of the `image` `at` is by itself, in the element's units, each `scale` points
+    /// How large the image of the `image` `at` is by itself, in the element's units, drawn with `own`
     /// (nothing where it does not say, but the element does); `None` where it is not made.
-    pub(super) fn own_size(&self, at: usize, scale: f64) -> Option<(f64, f64)> {
-        Some(self.known(at, scale).ok()?.1.size.unwrap_or_default())
+    pub(super) fn own_size(&self, at: usize, own: &Around) -> Option<(f64, f64)> {
+        if let Some(tile) = self.dressings.tile(at).filter(|tile| tile.of == Of::Image) {
+            return self.tile_size(at, tile, own);
+        }
+        Some(self.known(at, own.matrix.scale()).ok()?.1.size.unwrap_or_default())
     }
 
     /// What the `image` `at` makes: a picture, or nothing where there is no such image, which is told.
     pub(super) fn picture(&mut self, at: usize, own: &Around, label: &str) -> Vec<Item> {
-        match self.pictured(at, own, label) {
+        let plain = self.dressings.tile(at).filter(|tile| !matches!(tile.of, Of::Group(_)));
+        if let Some(tile) = plain.cloned() {
+            return self.on_tile(at, own, label, &tile);
+        }
+        let known = self.known(at, own.matrix.scale());
+        match known.and_then(|known| self.pictured(at, own, label, (known, None))) {
             Ok(picture) => vec![Item {
                 ids: Vec::new(),
                 label: label.to_owned(),
@@ -175,9 +193,18 @@ impl Reader<'_, '_> {
         }
     }
 
-    fn pictured(&mut self, at: usize, own: &Around, label: &str) -> Result<Picture, Said> {
-        let (image, Known { size, vector }) = self.known(at, own.matrix.scale())?;
-        let ([x, y, w, h], cut) = self.framed(at, own, size);
+    /// The picture of the `image` `at`, which is `known`: where it says, or in the frame `inside`, in its units.
+    pub(super) fn pictured(
+        &mut self,
+        at: usize,
+        own: &Around,
+        label: &str,
+        ((image, Known { size, vector }), inside): ((String, Known), Option<[f64; 4]>),
+    ) -> Result<Picture, Said> {
+        let ([x, y, w, h], cut) = match inside {
+            Some(frame) => (frame, [0.0; 4]),
+            None => self.framed(at, own, size),
+        };
         let Affine([a, b, c, d, ..]) = own.matrix;
         let (wide, tall) = (w * a.hypot(b), h * c.hypot(d));
         if ![w, wide, h, tall].iter().all(|side| *side > 0.0) {
@@ -202,7 +229,11 @@ impl Reader<'_, '_> {
         if self.shadow(at, own, label).is_some() {
             self.note(label, "a picture is made without a shadow", true);
         }
-        let (outline, corner) = self.cut_out(at, own, (w, h));
+        // (on a tile the corner is the tile's)
+        let (outline, corner) = match inside {
+            Some(_) => ("rect", None),
+            None => self.cut_out(at, own, (w, h)),
+        };
         let (fill, look) = (self.coloured(at, own, vector, label), self.icon_look(at, vector));
         Ok(Picture {
             image,
@@ -216,12 +247,13 @@ impl Reader<'_, '_> {
             fill,
             alpha: own.opacity,
             look,
+            worn: self.dressings.photo(at).cloned(),
         })
     }
 
     /// Where an image `size` large by itself lies in the `image` `at` (left, top, width, height), in the
     /// element's units, and which shares of it lie outside.
-    fn framed(&self, at: usize, own: &Around, size: Option<(f64, f64)>) -> ([f64; 4], [f64; 4]) {
+    pub(super) fn framed(&self, at: usize, own: &Around, size: Option<(f64, f64)>) -> ([f64; 4], [f64; 4]) {
         let number = |name: &str, whole: f64| self.said(at, name).and_then(|v| own.length(v, whole));
         let (across, down) = own.view;
         let stated = || {
@@ -283,7 +315,7 @@ impl Reader<'_, '_> {
         let filled = self.said(at, "fill").is_some_and(|fill| fill != "inherit");
         Some(IconLook {
             dress: Arc::clone(dress),
-            colour: !filled && dress.icon.as_ref()?.colour.is_some(),
+            colour: !filled && dress.icon.as_ref().is_some_and(|icon| icon.colour.is_some()),
             size: self.icon_size(at, vector).is_some(),
             filled,
         })
