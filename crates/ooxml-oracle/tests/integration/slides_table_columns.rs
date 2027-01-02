@@ -5,10 +5,12 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::slides_cell_icons::{self, run, said};
-use crate::slides_host::{call, session};
+use crate::slides_host::{call, session, session_with};
 use crate::slides_table_places::grid;
 use crate::slides_tiles::{ok, part, DECK};
+use ooxml_fonts::testing::office_with_own_open_sans;
 use ooxml_host::HostSession;
+use ooxml_session_slides::SlidesFormat;
 use serde_json::{json, Value};
 
 /// On the blank slide `$s` the table `$t`, WIDTH pt wide: a header and four rows of 12 pt from 100 down.
@@ -235,8 +237,25 @@ fn a_call_that_cannot_be_is_refused_with_one_that_can() {
     }
 }
 
+/// How wide `fit_columns` makes the column of `case`, a table of that one term, on `s`.
+fn column_for(s: &HostSession, case: &Value) -> f64 {
+    run(s, r#"ppt_add_slide {"layout": "Blank", "ref": "s"}"#);
+    let table = json!({"doc": "d1", "slide": "$s", "box": {"x": 40, "y": 100, "w": 280, "h": 0}, "ref": "t",
+        "size": case["size"], "data": [[case["text"]]]});
+    ok(s, "ppt_add_table", table);
+    run(
+        s,
+        r#"ppt_edit_table {"target": "$t", "action": "set_flags", "flags": {"first_row": false}}"#,
+    );
+    let format = json!({"target": "$t", "font": case["face"], "bold": case["bold"]});
+    ok(s, "ppt_format_text", json!({"doc": "d1", "items": [format]}));
+    numbers(&fitted(s, "{}")["widths"])[0]
+}
+
 /// PowerPoint keeps each measured term on one line in the column `fit_columns` makes for it, and breaks it in
-/// one a fifth of a point narrower than our layout needs.
+/// one a fifth of a point narrower than our layout needs. In Open Sans the widths tried were those the Mac's 3.003
+/// needs, as an application supplies it here; the package's own go by Windows' version, and Windows breaks no term in
+/// one as wide as they make or wider.
 #[test]
 fn powerpoint_breaks_no_term_in_a_column_made_for_it() {
     let observed = include_str!("../../powerpoint/observations/table-columns.json");
@@ -254,18 +273,16 @@ fn powerpoint_breaks_no_term_in_a_column_made_for_it() {
         if name.ends_with("-over") {
             continue;
         }
-        let s = session(DECK);
-        run(&s, r#"ppt_add_slide {"layout": "Blank", "ref": "s"}"#);
-        let table = json!({"doc": "d1", "slide": "$s", "box": {"x": 40, "y": 100, "w": 280, "h": 0}, "ref": "t",
-            "size": case["size"], "data": [[case["text"]]]});
-        ok(&s, "ppt_add_table", table);
-        run(
-            &s,
-            r#"ppt_edit_table {"target": "$t", "action": "set_flags", "flags": {"first_row": false}}"#,
-        );
-        let format = json!({"target": "$t", "font": case["face"], "bold": case["bold"]});
-        ok(&s, "ppt_format_text", json!({"doc": "d1", "items": [format]}));
-        let width = numbers(&fitted(&s, "{}")["widths"])[0];
+        let width = if case["face"] == "Open Sans" {
+            let ours = column_for(&session(DECK), case);
+            for (tried, lines) in numbers(&case["widths"]).iter().zip(&lines) {
+                assert!(*tried < ours || *lines == 1.0, "{name}: {ours}, broken at {tried}");
+            }
+            let supplied = SlidesFormat::new(office_with_own_open_sans());
+            column_for(&session_with(DECK, supplied), case)
+        } else {
+            column_for(&session(DECK), case)
+        };
         assert!((width - numbers(&case["widths"])[4]).abs() < 0.01, "{name}: {width}");
     }
     assert_eq!(cases.len(), 12);
