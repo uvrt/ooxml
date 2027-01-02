@@ -39,6 +39,8 @@ use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, OnlyCells, Reso
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+pub(crate) use template_text::TEMPLATE_SMALL_TEXT;
+use template_text::{OfTemplate, TemplateText};
 pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
 use text_facts::{
@@ -55,11 +57,6 @@ const CHART_TITLE_FONT_NOTE: &str = "chart_title_font: chart title states no fon
 const SMALL_TABLE_NOTE: &str = "A table is one entry: how many cells are below its min, the smallest size and where it comes from; format the cells (<table>/cell1,1).";
 const SMALL_CHART_NOTE: &str =
     "A chart is one entry, each part's smallest size: edit_chart set_text_style with that part and style.size.";
-
-/// The small text a template gives its slides, told once for the deck and counted as no fault of
-/// theirs.
-pub(crate) const TEMPLATE_SMALL_TEXT: &str = "template_small_text";
-const TEMPLATE_SMALL_TEXT_NOTE: &str = "template_small_text: below the minimum as the template has it, for all of these slides: nothing to mend on a slide. Where the template may change, set the size where from says.";
 
 /// At most this many layout facts in one result.
 const LAYOUT_LIMIT: usize = 5;
@@ -194,34 +191,6 @@ impl Measured {
     /// The id of the shape at `path`.
     fn id(&self, path: &[usize]) -> Value {
         self.ids.get(path).map_or(Value::Null, |id| Value::from(id.as_str()))
-    }
-}
-
-/// What is told of the small text a slide's template gives it: its slide number, date and footer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OfTemplate {
-    /// Nothing: the call changed slides, which cannot mend it.
-    Nothing,
-    /// That of the slide's placeholders (a check).
-    Placeholders,
-    /// That of the template's own text boxes too: the call changed a template.
-    All,
-}
-
-impl OfTemplate {
-    /// What is told of `slide`, whose placeholders have `found`.
-    fn told(
-        self,
-        mut found: Vec<SmallText>,
-        (slide, names): (&ResolvedSlide, &Names<'_>),
-        minimums: &TextMinimums,
-    ) -> Vec<SmallText> {
-        match (self, minimums.get("body")) {
-            (OfTemplate::Nothing, _) => found.clear(),
-            (OfTemplate::All, Some(minimum)) => found.extend(text_facts::template_fields(slide, names, *minimum)),
-            _ => {}
-        }
-        found
     }
 }
 
@@ -654,7 +623,7 @@ pub fn deck_checks_of(
         if let Some(mut measured) = measure(deck, entry, &asked, told.as_mut()) {
             measured.leave_out(said);
             facts.add(&measured);
-            facts.add_template(deck, entry, measured.of_template.clone());
+            facts.of_template.add(deck, entry, measured.of_template);
             facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
             layout.push((entry.id, measured.layout));
         }
@@ -747,7 +716,7 @@ pub fn facts(
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
         if let Some(measured) = measure(deck, entry, &asked, None) {
             facts.add(&measured);
-            facts.add_template(deck, entry, measured.of_template.clone());
+            facts.of_template.add(deck, entry, measured.of_template);
             facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
         }
     }
@@ -776,8 +745,8 @@ struct Facts {
     empty: Vec<Value>,
     rows: bool,
     small: Vec<SmallText>,
-    /// The small text of the slides' templates, each with its slide's number.
-    of_template: Vec<(usize, SmallText)>,
+    /// The small text of the slides' templates.
+    of_template: TemplateText,
     titles: Vec<Value>,
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
@@ -797,13 +766,6 @@ struct Facts {
 }
 
 impl Facts {
-    /// The small text the template gives the slide `entry`.
-    fn add_template(&mut self, deck: &Deck, entry: &SlideEntry, found: Vec<SmallText>) {
-        let number = deck.slides().iter().position(|slide| slide.id == entry.id);
-        let number = number.map_or(0, |at| at + 1);
-        self.of_template.extend(found.into_iter().map(|text| (number, text)));
-    }
-
     fn add(&mut self, measured: &Measured) {
         self.small.extend(measured.small.iter().cloned());
         self.titles.extend(measured.titles.iter().cloned());
@@ -947,16 +909,7 @@ impl Facts {
                 Value::from(small_text_note(&self.minimums, &self.small)),
             );
         }
-        if !self.of_template.is_empty() {
-            out.insert(
-                TEMPLATE_SMALL_TEXT.into(),
-                Value::from(text_facts::template_small_json(&self.of_template)),
-            );
-            out.insert(
-                format!("{TEMPLATE_SMALL_TEXT}_note"),
-                Value::from(TEMPLATE_SMALL_TEXT_NOTE),
-            );
-        }
+        self.of_template.put(out);
         if !self.titles.is_empty() {
             out.insert("chart_title_font".into(), Value::Array(self.titles));
             out.insert("chart_title_font_note".into(), Value::from(CHART_TITLE_FONT_NOTE));
@@ -1017,6 +970,7 @@ mod over_cells;
 pub(crate) mod room;
 mod row_slack;
 mod rows_past;
+mod template_text;
 mod text_facts;
 mod told;
 pub(crate) mod typefaces;

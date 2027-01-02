@@ -8,9 +8,7 @@
 //! and where it comes from), as 0.1's `small_text_json` groups it.
 //!
 //! A slide number, date or footer whose size its layout, its master or the presentation states is no
-//! text of the slide's to mend: it is told once for the deck ([`template_small_json`]), by a check and
-//! after a change of the template, whose text boxes with such a field are told then too
-//! ([`template_fields`]).
+//! text of the slide's to mend: it is told once for the deck (`template_text`).
 //!
 //! Must not: resolve a size (the resolver's `ResolvedParagraph`/`RunSources`).
 
@@ -148,7 +146,7 @@ impl<'d> Names<'d> {
 
     /// `layout 'Title and Content'`, or `the layout's` where it has no name; with the type of
     /// its placeholder at `index` among its shapes.
-    fn sheet(&self, layer: Layer, index: Option<usize>) -> Option<(String, Option<String>)> {
+    pub(super) fn sheet(&self, layer: Layer, index: Option<usize>) -> Option<(String, Option<String>)> {
         let (sheet, kind) = match layer {
             Layer::Layout => (
                 self.deck.layout(self.entry.layout.as_deref()?).ok()??.sheet.clone(),
@@ -207,7 +205,7 @@ impl<'d> Names<'d> {
 
 /// A run's size as drawn, points: stated (else 18), the stored autofit scale applied, two
 /// decimals (0.1's `effective.size`).
-fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
+pub(super) fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
     round2(stated.unwrap_or(DEFAULT_SIZE) * scale)
 }
 
@@ -221,7 +219,7 @@ pub(super) fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
 
 /// Every element the slide draws, its layout's and master's included, groups looked into, a
 /// group before its members.
-fn drawn_elements(slide: &ResolvedSlide) -> Vec<&Element> {
+pub(super) fn drawn_elements(slide: &ResolvedSlide) -> Vec<&Element> {
     fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
         for element in elements {
             out.push(element);
@@ -416,77 +414,6 @@ fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>)
         found.sort_by(|a, b| a.size.total_cmp(&b.size));
         out.extend(found);
     }
-}
-
-/// The slide numbers and dates in text boxes of the slide's layout and master, below the `minimum` of
-/// a shape's text: what its template draws of them beside its placeholders, as a change of the
-/// template tells it.
-pub(super) fn template_fields(slide: &ResolvedSlide, names: &Names<'_>, minimum: f64) -> Vec<SmallText> {
-    use ooxml_slides_layout::resolve::Layer as From;
-    let mut out: Vec<SmallText> = Vec::new();
-    for element in drawn_elements(slide) {
-        let layer = match element.layer {
-            From::Layout => Layer::Layout,
-            From::Master => Layer::Master,
-            _ => continue,
-        };
-        let Kind::Shape(look) = &element.kind else { continue };
-        let Some(body) = look.text.as_ref().filter(|_| !element.info.hidden) else {
-            continue;
-        };
-        for run in body.paragraphs.iter().flat_map(|paragraph| &paragraph.runs) {
-            let kind = match run.field_type.as_deref() {
-                Some("slidenum") => "sldNum",
-                Some(field) if field.starts_with("datetime") => "dt",
-                _ => continue,
-            };
-            let size = drawn_size(run.properties.font_size, body.properties.font_scale);
-            if size >= minimum {
-                continue;
-            }
-            let (sheet, _) = names.sheet(layer, None).unwrap_or_default();
-            out.push(SmallText {
-                address: String::new(),
-                size,
-                source: format!("{sheet} text box"),
-                holder: Holder::Shape,
-                of_template: Some(kind),
-            });
-        }
-    }
-    out
-}
-
-/// The small text of the template on each slide, by its number, as the checks list it: an entry a
-/// type, size and source, for all of the slides that show it.
-pub(super) fn template_small_json(found: &[(usize, SmallText)]) -> Vec<Value> {
-    /// The most slides an entry lists.
-    const SLIDES: usize = 12;
-    let mut out: Vec<(&SmallText, Vec<usize>)> = Vec::new();
-    for (slide, text) in found {
-        let same = |(one, _): &&mut (&SmallText, Vec<usize>)| {
-            one.of_template == text.of_template && one.size == text.size && one.source == text.source
-        };
-        match out.iter_mut().find(same) {
-            Some((_, slides)) if slides.last() == Some(slide) => {}
-            Some((_, slides)) => slides.push(*slide),
-            None => out.push((text, vec![*slide])),
-        }
-    }
-    let entry = |(text, mut slides): (&SmallText, Vec<usize>)| {
-        let mut entry = Map::new();
-        entry.insert("type".into(), Value::from(text.of_template));
-        entry.insert("size".into(), Value::from(text.size));
-        entry.insert("from".into(), Value::from(text.source.as_str()));
-        let more = slides.len().saturating_sub(SLIDES);
-        slides.truncate(SLIDES);
-        entry.insert("slides".into(), Value::from(slides));
-        if more > 0 {
-            entry.insert("more_slides".into(), Value::from(more));
-        }
-        Value::Object(entry)
-    };
-    out.into_iter().map(entry).collect()
 }
 
 /// The slide's placeholders whose text states a size other than the one their layout or
