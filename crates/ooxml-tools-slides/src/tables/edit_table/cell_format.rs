@@ -111,7 +111,7 @@ fn only(args: &EditTable) -> bool {
 /// own: the row, the column or the cells it is in, as `ppt_format_text` takes them.
 fn coloured_text(table: &Element, address: &str, named: &[(usize, usize)]) -> Option<String> {
     let all: Vec<Vec<bool>> = rows(table)
-        .map(|row| cells(row).map(|cell| has_coloured_text(cell)).collect())
+        .map(|row| cells(row).map(has_coloured_text).collect())
         .collect();
     let coloured = |(row, column): (usize, usize)| all.get(row).and_then(|row| row.get(column)) == Some(&true);
     let mut left: Vec<(usize, usize)> = named.iter().copied().filter(|cell| coloured(*cell)).collect();

@@ -14,7 +14,7 @@
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
-use super::default_size::{default_size, said};
+use super::default_size::{said, size_without};
 use super::from::{again, block, fits, table_limits, too_few_rows};
 use super::news::added;
 use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS, MAX_COLUMNS, MAX_ROWS};
@@ -25,7 +25,6 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::describe::slide_content_area;
 use crate::read::sheet::Frame;
-use crate::shapes::new_look::theme_part;
 use crate::shapes::{change_shape, describe_shape, emu};
 use crate::slides::empty_placeholders::emptied_in;
 use crate::text::facts::Spot;
@@ -551,13 +550,7 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
         }
     }
     cells.finish(working)?;
-    let default_size = match spec.size {
-        Some(_) => None,
-        None => {
-            let theme = theme_part(working, &host.part);
-            default_size(working, theme.as_deref())?
-        }
-    };
+    let default_size = size_without(spec.size, working, &host.part)?;
     let size = spec.size.or(default_size);
     if spec.widths.is_some() || size.is_some() {
         change_shape(working, &found.part, &found.local, |frame, _| {

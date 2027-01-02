@@ -6,6 +6,7 @@
 //! Must not: take the presentation's default text style, which PowerPoint gives no cell either.
 
 use crate::edit::Working;
+use crate::shapes::new_look::theme_part;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_slides::default_text::{DefaultText, Made};
 use ooxml_tools::ToolError;
@@ -23,6 +24,19 @@ pub(crate) fn default_size(working: &mut Working, theme: Option<&str>) -> Result
     Ok(stated
         .and_then(|size| u32::try_from(size).ok())
         .filter(|size| *size >= 100))
+}
+
+/// The size a new table on the slide, layout or master `part` gets by the deck's default; `None` too where
+/// its call gives one (`given`).
+///
+/// # Errors
+/// The theme's part cannot be read.
+pub(super) fn size_without(given: Option<u32>, working: &mut Working, part: &str) -> Result<Option<u32>, ToolError> {
+    if given.is_some() {
+        return Ok(None);
+    }
+    let theme = theme_part(working, part);
+    default_size(working, theme.as_deref())
 }
 
 /// The clause of a summary that says a table got `size` so; empty where it got none.

@@ -10,7 +10,7 @@
 //! empty one but as `delete_empty_placeholders` does.
 
 use super::add_table::{build, data_cell, size_of, Built, Spec};
-use super::default_size::{default_size, said};
+use super::default_size::{said, size_without};
 use super::from::{page_from, PageFrom};
 use super::measure::{measured_heights, too_tall, Measured};
 use super::{table_in, table_json, with_table};
@@ -20,7 +20,6 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::Host;
 use crate::read::sheet::pt;
 use crate::shapes::change_shape;
-use crate::shapes::new_look::theme_part;
 use crate::slides::empty_placeholders::{emptied, emptied_in};
 use crate::slides::{new_slide_in, slide_title, top_placeholders};
 use crate::text::facts::Spot;
@@ -182,13 +181,7 @@ impl DeckEdit for Continued<'_> {
         // one another writer took out is refused with nothing drawn
         let mut host = spec.host.again(working.deck(), "slide")?;
         let (mut pages, mut created, mut first_table) = (Vec::new(), Vec::new(), None);
-        let default_size = match spec.size {
-            Some(_) => None,
-            None => {
-                let theme = theme_part(working, &host.part);
-                default_size(working, theme.as_deref())?
-            }
-        };
+        let default_size = size_without(spec.size, working, &host.part)?;
         let removed = match spec.unplaced {
             true => emptied_in(working, host_id, Some(spec.area()))?.deleted,
             false => Vec::new(),

@@ -67,9 +67,9 @@ crates/ooxml-tools-slides/src/checks.rs 960
 crates/ooxml-tools-slides/src/read/geometry.rs 932
 crates/ooxml-tools-slides/src/read/outline.rs 1086
 crates/ooxml-tools-slides/src/shapes/set_shape.rs 842
-crates/ooxml-tools-slides/src/tables/edit_table.rs 1043
+crates/ooxml-tools-slides/src/tables/edit_table.rs 991
 crates/ooxml-tools-slides/src/text.rs 939
-crates/ooxml-tools-slides/src/text/format_text.rs 933
+crates/ooxml-tools-slides/src/text/format_text.rs 877
 crates/ooxml-tools-word/src/values/scale_values.rs 870
 crates/ooxml-tools-word/src/word_inspect/blocks.rs 881
 crates/ooxml-tools/src/datasets.rs 866
