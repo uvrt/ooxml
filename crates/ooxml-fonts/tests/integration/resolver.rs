@@ -215,7 +215,7 @@ fn a_weight_nothing_holds_is_the_familys_upright_and_an_unknown_face_calibri() {
         assert_eq!((face.standing, face.apart), (Standing::Upright, false), "{name}");
         assert!(std::ptr::eq(
             face.table().unwrap(),
-            repo_office().bundle_faces()["open sans"].as_ref()
+            repo_office().bundle_faces()["open sans"].on_slides()
         ));
         assert_eq!(
             (face.cut(false, false).weight, face.cut(true, false).weight),

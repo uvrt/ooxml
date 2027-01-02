@@ -79,9 +79,10 @@ enum Table {
 }
 
 impl Table {
+    /// As a slide's text is set by it.
     fn face(&self) -> &OfficeFace {
         match self {
-            Table::Held(t) => t.as_ref(),
+            Table::Held(t) => t.on_slides(),
             Table::Office(t) => t,
         }
     }

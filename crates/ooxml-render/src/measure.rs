@@ -66,9 +66,14 @@ impl TableMeasurer {
     }
 
     /// The measure an application's `rules` give: their kern pairs and how they answer a face
-    /// name, from the Office tables `office` alone.
+    /// name, from the Office tables `office` alone: a slide's as slides are set by them
+    /// ([`OfficeTables::for_slides`]).
     #[must_use]
     pub fn for_rules(rules: &DrawingRules, office: Arc<OfficeTables>) -> Self {
+        let office = match rules.face_names {
+            FaceNames::Resolved => office.for_slides(),
+            FaceNames::Rows => office,
+        };
         TableMeasurer {
             kerning: rules.kerning,
             faces: (rules.face_names == FaceNames::Resolved)
@@ -334,6 +339,13 @@ fn advance(ch: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
     f64::from(width) / f64::from(face.units_per_em) * base
 }
 
+/// The advance of the letter `ch` is drawn with, px, where it is set by `laid`: another only in a face a
+/// slide sets by Windows' version of it ([`OfficeFace::on_slides`]).
+fn drawn_advance(ch: char, base: f64, face: &OfficeFace, style: Style, laid: f64) -> f64 {
+    let units = face.drawn_advance(ch, style);
+    units.map_or(laid, |units| f64::from(units) / f64::from(face.units_per_em) * base)
+}
+
 fn heuristic(ch: char) -> f64 {
     if is_cjk(ch) {
         1.0
@@ -350,7 +362,7 @@ struct Step<'t> {
     starts: bool,
     /// The character before it and it, and the face both are measured in.
     join: Option<(char, char, &'t OfficeFace)>,
-    /// Its advance in its face, px.
+    /// Its advance in the face it is drawn in, px.
     own: f64,
     /// Its advance as it is laid out, not rounded: with what bold adds in a face with no bold cut.
     laid: f64,
@@ -405,16 +417,18 @@ impl TableMeasurer {
                     Some(f) if bold && f.has_bold_widths() => {
                         let w = advance(ch, base, f, style);
                         let widened = cjk && f.bold_is_indistinguishable();
-                        (w, if widened { w + synthetic } else { w })
+                        let own = drawn_advance(ch, base, f, style, w);
+                        (own, if widened { w + synthetic } else { w })
                     }
                     Some(f) => {
-                        let w = advance(ch, base, f, Style::new(false, style.italic));
+                        let upright = Style::new(false, style.italic);
+                        let w = advance(ch, base, f, upright);
                         let laid = match (bold, cjk) {
                             (true, false) => w * bold_factor,
                             (true, true) => w + synthetic,
                             (false, _) => w,
                         };
-                        (w, laid)
+                        (drawn_advance(ch, base, f, upright, w), laid)
                     }
                 };
                 step(&Step {

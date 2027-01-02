@@ -4,12 +4,14 @@
 //! And of a family the application supplies in part, the picture is as wide as the layout in
 //! every cut, its own and the font package's.
 
-use crate::common::{call, DECK};
+use crate::common::{call, session_of, DECK};
 use crate::named_weights::{deck, drawn, laid_out, opened_with, Box};
-use ooxml_fonts::testing::{font_folder, MadeCut};
-use ooxml_fonts::FaceResolver;
+use ooxml_base::Style;
+use ooxml_fonts::testing::{font_folder, office_with_own_open_sans, repo_office_tables, MadeCut};
+use ooxml_fonts::{FaceResolver, OfficeTables};
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind, Session};
+use ooxml_session_slides::SlidesFormat;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -200,4 +202,110 @@ fn a_family_supplied_in_part_is_drawn_as_wide_as_it_is_laid_out() {
         // the advances alone: kerning takes up to 1 %
         assert!((laid - ink).abs() < laid / 80.0, "{face} {bold}: {laid:.2} {ink:.2}");
     }
+}
+
+/// A line of 14 pt Open Sans Light italic, which Windows' version sets 2 % narrower than the package's files
+/// say: how wide the columns made for it are, how high a row and a drawn text in the width `between` the
+/// two, whether the check finds it does not fit there, and a chart's texts.
+fn light_italic(office: Arc<OfficeTables>, between: f64) -> (f64, f64, f64, usize, String) {
+    const LINE: &str = "The harbour committee reviews the new ferry timetable before the season opens";
+    let s = session_of(SlidesFormat::new(office));
+    let doc = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let ok = |tool: &str, mut arguments: Value| {
+        arguments["doc"] = json!(doc);
+        let reply = call(&s, tool, arguments);
+        assert_eq!(reply["ok"], json!(true), "{tool}: {reply:#}");
+        reply
+    };
+    let created = |reply: &Value| reply["created"][0].as_str().unwrap().to_owned();
+    let on = "s:256";
+    let format = |target: &str| json!({"target": target, "font": "Open Sans Light", "italic": true});
+    let table = |y: u32| {
+        let at = json!({"x": 20, "y": y, "w": between + 14.4, "h": 0});
+        let made = ok(
+            "ppt_add_table",
+            json!({"slide": on, "box": at, "size": 14, "data": [[LINE]]}),
+        );
+        let target = created(&made);
+        let flags = json!({"target": target, "action": "set_flags", "flags": {"first_row": false}});
+        ok("ppt_edit_table", flags);
+        ok("ppt_format_text", json!({"items": [format(&target)]}));
+        target
+    };
+    let (wide, high) = (table(20), table(120));
+    let fitted = ok("ppt_edit_table", json!({"target": wide, "action": "fit_columns"}));
+    ok("ppt_edit_table", json!({"target": high, "action": "fit_rows"}));
+    let read = ok("ppt_read_slides", json!({"slides": [on], "detail": "geometry"}));
+    let mut tables = read["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|shape| shape.get("table"));
+    let edges = tables
+        .next_back()
+        .map(|table| table["row_y"].clone())
+        .unwrap_or_default();
+    let row = edges[1].as_f64().zip(edges[0].as_f64()).map(|(foot, top)| foot - top);
+    let svg = format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='720' height='540'><text id='t' x='20' y='300' \
+         font-family='Open Sans Light' font-style='italic' font-size='14' inline-size='{between}'>{LINE}</text></svg>"
+    );
+    let drawn = ok("ppt_add_svg", json!({"slide": on, "svg": svg}));
+    let rows = drawn["data"]["made"].as_array().unwrap();
+    let text = rows.first().unwrap_or(&Value::Null)[3][3].as_f64();
+
+    let boxes = deck(&[("Open Sans Light", false, [20, 20, between as i64, 20])], "square");
+    let package = Package::open(boxes, &Limits::default()).unwrap();
+    let slide = "ppt/slides/slide1.xml";
+    let xml = String::from_utf8(package.read(slide).unwrap().unwrap().to_vec()).unwrap();
+    let xml = xml.replace("sz=\"1400\"", "sz=\"1400\" i=\"1\"");
+    let boxes = package.with_bytes(slide, Arc::from(xml.into_bytes())).save().unwrap();
+    let id = s
+        .open(Arc::from(boxes), DocKind::Pptx, "boxes.pptx")
+        .unwrap()
+        .to_string();
+    let checked = call(&s, "check", json!({"doc": id}));
+    let overflows = checked["data"]["overflows"].as_array().map_or(0, Vec::len);
+
+    // (the two regulars' digits, which the plot makes room for, are as wide)
+    let id = s
+        .open(chart_deck("Open Sans SemiBold"), DocKind::Pptx, "chart.pptx")
+        .unwrap();
+    let fed = s.feed(&id, None, true, &CallContext::default()).unwrap().changes;
+    (
+        fitted["data"]["widths"][0].as_f64().unwrap(),
+        row.unwrap_or_else(|| panic!("{read:#}")),
+        text.unwrap_or_else(|| panic!("{drawn:#}")),
+        overflows,
+        texts(&Value::Object(fed).to_string()),
+    )
+}
+
+/// The package's Open Sans is set by Windows' numbers in every tool alike, an application's 3.003 by its
+/// own (decision open-sans-windows-2027-01-02).
+#[test]
+fn every_tool_measures_the_packages_open_sans_as_windows_does() {
+    let own = FaceResolver::new([].into(), office_with_own_open_sans()).face("Open Sans Light");
+    let table = own.table().unwrap();
+    let text = "The harbour committee reviews the new ferry timetable before the season opens";
+    let units: u32 = text.chars().map(|c| table.advance(c, Style::ITALIC).unwrap()).sum();
+    let between = (f64::from(units) / f64::from(table.units_per_em) * 14.0 - 4.0).floor();
+
+    let windows = light_italic(repo_office_tables(), between);
+    let supplied = light_italic(office_with_own_open_sans(), between);
+    assert!(
+        windows.0 < supplied.0 - 8.0,
+        "fit_columns: {} {}",
+        windows.0,
+        supplied.0
+    );
+    assert!(supplied.1 > windows.1 * 1.5, "fit_rows: {} {}", windows.1, supplied.1);
+    assert!(
+        supplied.2 > windows.2 * 1.5,
+        "ppt_add_svg: {} {}",
+        windows.2,
+        supplied.2
+    );
+    assert_eq!((windows.3, supplied.3), (0, 1), "check");
+    assert!(windows.4 != supplied.4, "a chart's texts");
 }

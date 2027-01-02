@@ -145,11 +145,12 @@ impl SlidesFormat {
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
         let faces = Arc::new(FaceMemo::default());
+        let office = self.office.for_slides();
         let feed = DeckFeed::new(
             Arc::clone(&env.context.budget),
             Arc::clone(&decks),
             Arc::clone(&faces),
-            Arc::clone(&self.office),
+            Arc::clone(&office),
         );
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
@@ -177,7 +178,7 @@ impl SlidesFormat {
             min_text_size: self.min_text_size.clone(),
             min_contrast: self.min_contrast,
             raster: self.raster.clone(),
-            office: Arc::clone(&self.office),
+            office,
             checks,
             faces,
             drawn: DeckRaster::new(Arc::clone(&env.context.budget)),

@@ -20,17 +20,21 @@ use std::sync::{Arc, OnceLock};
 /// Kern values by character pair.
 pub type CharPairs = HashMap<(char, char), i32>;
 
-/// One face's kern pairs, in one of three forms.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One face's kern pairs, in one of their forms.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum KernClasses {
     /// A class matrix, as the face packs hold it.
     Classes(ClassMatrix),
+    /// A class matrix several cuts share, each value times the number ([`crate::on_slides`]).
+    Shared(Arc<ClassMatrix>, f64),
     /// Pairs by character, for a table built from a face read at run time (ooxml-common's
     /// `KernPairs`).
     Pairs(CharPairs),
     /// A face's `GPOS` pair adjustments read per glyph, for a face laid out from its file.
     Glyphs(GlyphKerning),
 }
+
+impl Eq for KernClasses {}
 
 /// Kern classes and the cells between them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -71,13 +75,29 @@ impl GlyphKerning {
             return 0;
         }
         // a kern value fits far inside i32
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let scaled = if self.scale == 1.0 {
-            units as i32
-        } else {
-            (units as f64 * self.scale).round_ties_even() as i32
+        #[allow(clippy::cast_possible_truncation)]
+        let units = units as i32;
+        scaled(units, self.scale)
+    }
+}
+
+/// `units` times `scale`, to the nearest.
+fn scaled(units: i32, scale: f64) -> i32 {
+    if scale == 1.0 {
+        return units;
+    }
+    // a kern value fits far inside i32
+    #[allow(clippy::cast_possible_truncation)]
+    let scaled = (f64::from(units) * scale).round_ties_even() as i32;
+    scaled
+}
+
+impl ClassMatrix {
+    fn adjustment(&self, left: char, right: char) -> i32 {
+        let (Some(l), Some(r)) = (self.left.get(&left), self.right.get(&right)) else {
+            return 0;
         };
-        scaled
+        self.cells.get(&(*l, *r)).copied().unwrap_or(0)
     }
 }
 
@@ -85,12 +105,8 @@ impl KernClasses {
     fn adjustment(&self, left: char, right: char) -> i32 {
         match self {
             KernClasses::Pairs(pairs) => pairs.get(&(left, right)).copied().unwrap_or(0),
-            KernClasses::Classes(m) => {
-                let (Some(l), Some(r)) = (m.left.get(&left), m.right.get(&right)) else {
-                    return 0;
-                };
-                m.cells.get(&(*l, *r)).copied().unwrap_or(0)
-            }
+            KernClasses::Classes(m) => m.adjustment(left, right),
+            KernClasses::Shared(m, scale) => scaled(m.adjustment(left, right), *scale),
             KernClasses::Glyphs(g) => g.adjustment(left, right),
         }
     }
@@ -101,6 +117,9 @@ impl KernClasses {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct CutRows {
     pub(crate) widths: HashMap<char, u32>,
+    /// The advances of the letters it is drawn with, where they are not those it is set by
+    /// ([`crate::on_slides`]).
+    pub(crate) drawn: HashMap<char, u32>,
     pub(crate) default_width: u32,
     pub(crate) cjk_width: u32,
     /// The OpenType `kern` feature's pairs.
@@ -140,6 +159,8 @@ pub struct OfficeFace {
     pub variable: bool,
     /// Each cut's rows, in [`Cut`]'s order; a cut with no advances has none of its own.
     pub(crate) cuts: [CutRows; 4],
+    /// The table a slide's text is set by, where that is another ([`crate::on_slides`]).
+    pub(crate) slides: Option<Arc<OfficeFace>>,
 }
 
 /// One of a face's kern tables (ooxml-common's `kerning.KERNING_TABLES`).
@@ -281,6 +302,21 @@ impl OfficeFace {
         self.widths(style).get(&ch).copied()
     }
 
+    /// The advance of the letter `ch` is drawn with in `style`, where the table has one: another than
+    /// [`OfficeFace::advance`] where a slide sets a face by Windows' version of it.
+    #[must_use]
+    pub fn drawn_advance(&self, ch: char, style: Style) -> Option<u32> {
+        let rows = self.measured(style);
+        rows.drawn.get(&ch).or_else(|| rows.widths.get(&ch)).copied()
+    }
+
+    /// The table a slide's text in this face is set by: Windows' version's numbers where the face is
+    /// read from the font package's own file and Windows has another version, else this one.
+    #[must_use]
+    pub fn on_slides(&self) -> &OfficeFace {
+        self.slides.as_deref().unwrap_or(self)
+    }
+
     /// Every character's advance in `style` (its nearest cut's, [`Cut::order`]).
     pub fn widths(&self, style: Style) -> &HashMap<char, u32> {
         &self.measured(style).widths
@@ -303,7 +339,7 @@ impl OfficeFace {
     pub fn legacy_pairs(&self) -> Option<(&CharPairs, Option<&CharPairs>)> {
         let pairs = |cut: Cut| match self.rows(cut).legacy_kerning.as_ref()? {
             KernClasses::Pairs(pairs) => Some(pairs),
-            KernClasses::Classes(_) | KernClasses::Glyphs(_) => None,
+            KernClasses::Classes(_) | KernClasses::Shared(..) | KernClasses::Glyphs(_) => None,
         };
         Some((pairs(Cut::Upright)?, pairs(Cut::Bold)))
     }
@@ -481,7 +517,7 @@ fn code(hex: &str) -> Option<char> {
     u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
 }
 
-fn advances(field: &str) -> HashMap<char, u32> {
+pub(crate) fn advances(field: &str) -> HashMap<char, u32> {
     field
         .split(' ')
         .filter_map(|pair| {
@@ -524,6 +560,11 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
     let KernClasses::Classes(table) = table.get_or_insert_with(|| KernClasses::Classes(ClassMatrix::default())) else {
         return;
     };
+    read_matrix(table, what, fields);
+}
+
+/// Reads one row of a class matrix, of the kind `what`, into `table`.
+pub(crate) fn read_matrix(table: &mut ClassMatrix, what: &str, fields: &[&str]) {
     match what {
         "kern-left" => table.left = classes(fields),
         "kern-right" => table.right = classes(fields),

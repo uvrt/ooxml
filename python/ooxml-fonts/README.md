@@ -27,6 +27,10 @@ no system font, so the same deck gives the same pixels on every machine.
 
 An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
 
+Windows and Office have Open Sans 1.10, not the 3.003 shipped here. A slide's text in the files here is measured by 1.10's
+advances and letter pairs, so its lines break where PowerPoint breaks them, and is drawn with 3.003's letters. To draw with 1.10
+as well, or to measure by another version, put its files in a folder of `font_dirs`: a file found there goes by its own numbers.
+
 ## Licences
 
 The Python module is MIT. **The font files are not.** Each family is licensed under the

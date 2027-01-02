@@ -21,6 +21,7 @@ use crate::catalogue::{Folder, FontScan, Location};
 use crate::drawing::{css_match, css_stretch, reaching_weight, CssFace};
 use crate::measured::{metrics_from_sources, metrics_supplied, read_from, Source};
 use crate::office::OfficeFace;
+use crate::on_slides::set_on_slides;
 use crate::store::FontStore;
 use crate::substitutes::{family_key, substitution_for};
 use ooxml_base::Style;
@@ -118,6 +119,8 @@ pub struct FolderTables {
     scan: Arc<FontScan>,
     /// The font package's, of an application's folders merged with it.
     package: Option<Package>,
+    /// Whether the folders are the font package's own.
+    is_package: bool,
     /// The faces used, in the folders' order.
     faces: OnceLock<Vec<Arc<Entry>>>,
     /// Family key -> what it finds.
@@ -155,8 +158,17 @@ impl FolderTables {
             folders: folders.to_vec(),
             scan,
             package: None,
+            is_package: false,
             faces: OnceLock::new(),
             index: OnceLock::new(),
+        }
+    }
+
+    /// These, whose folder is the font package's own.
+    pub(crate) fn of_package(self) -> FolderTables {
+        FolderTables {
+            is_package: true,
+            ..self
         }
     }
 
@@ -487,7 +499,16 @@ impl FolderTables {
         } else {
             metrics_from_sources
         };
-        let table = Arc::new(metrics(family, &sources).ok()?);
+        let mut table = metrics(family, &sources).ok()?;
+        let files: Vec<((bool, bool), Option<&str>)> = faces
+            .iter()
+            .map(|(slot, Located { face, .. }, _)| {
+                let name = face.path.rsplit(['/', '\\']).next();
+                (*slot, name.filter(|_| self.is_package || face.package))
+            })
+            .collect();
+        set_on_slides(&mut table, &files);
+        let table = Arc::new(table);
         let upright = &nearest(faces, false, false)?.1.face;
         let own = [Style::REGULAR, Style::ITALIC, Style::BOLD, Style::BOLD_ITALIC].map(|style| {
             let mut slots = read_from(style).iter();

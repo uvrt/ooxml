@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use ooxml_fonts::testing::repo_office_tables;
+use ooxml_fonts::testing::{office_with_own_open_sans, repo_office_tables};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_text::{Advances, Faces, Setting, Style};
 use serde_json::Value;
@@ -44,11 +44,11 @@ fn measure() -> TableMeasurer {
 }
 
 /// The object model's width of every line that ends in a blank (it counts more for a
-/// paragraph's last): five families in four styles at 18 pt.
+/// paragraph's last): five families in four styles at 18 pt, Open Sans the 3.003 that Mac had.
 #[test]
 fn lines_are_as_wide_as_powerpoints() {
     let (measure, seen) = (
-        measure(),
+        TableMeasurer::for_rules(&POWERPOINT, office_with_own_open_sans()),
         observed(include_str!("../../powerpoint/observations/italic-cuts.json")),
     );
     let mut checked = 0;
