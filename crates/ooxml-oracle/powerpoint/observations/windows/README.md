@@ -37,3 +37,5 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 `kerning.json`: how far PowerPoint for Windows 2612 (16.0.20625) kerns pairs of letters, which of the characters that share a glyph it kerns, and the hyphen it draws at a soft hyphen; read from the PDFs it saved of `kerning.pptx`, `kerning-shared.pptx` and `kerning-cuts.pptx` (1 January 2027). Its `_about` says how. The PDFs are not committed.
 
 `kerning-edges.json`: where PowerPoint for Windows 2612 (16.0.20625) sets the letters on either side of a run's edge, by what the two runs differ in, and where a line under a run, or its highlight, ends; read from the PDF it saved of `kerning-edges.pptx` (1 January 2027). Its `_about` says how. The PDF is not committed.
+
+`chart-pairs.json`: which texts of a chart PowerPoint for Windows 2612 (16.0.20625) kerns, from which size and by how much, and where the lines of its titles end; read from the PDF it saved of the made-up deck `chart-pairs.pptx` (2 January 2027). Its `_about` says how. The PDF is not committed.

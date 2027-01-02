@@ -33,6 +33,7 @@ cfg_select! {
         mod slides_centred;
         mod slides_chart_labels;
         mod slides_chart_lines;
+        mod slides_chart_pairs;
         mod slides_chart_scale;
         mod slides_chart_titles;
         mod slides_checked;

@@ -1,8 +1,8 @@
-//! A slide's text drawn by our raster where the layout put it (decision text-eighths-2026-12-29):
+//! A slide's text, and its charts', drawn by our raster where the layout put it (decision text-eighths-2026-12-29):
 //! each run on a line starts and ends where it was laid out and no letter between stands further
 //! than 0.4 px from its place, kerned only where the layout kerned it; a line under text is as long
 //! as the text was laid out. Text that states no such rule
-//! (Word's, a chart's) is drawn as before.
+//! (Word's) is drawn as before.
 
 use ooxml_drawingml::drawable::{
     BodyProperties, Colour, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
@@ -32,6 +32,9 @@ const PROSE: &str = "Every depot keeps its own list of open orders, and each eve
 
 const UNKERNED: Kern = Kern::From(None);
 const KERNED: Kern = Kern::From(Some(12.0));
+/// A chart's title, and its axis' labels.
+const CHART_KERNED: Kern = Kern::ExactFrom(Some(12.0));
+const CHART_UNKERNED: Kern = Kern::ExactFrom(None);
 
 fn body(text: &str, alignment: &str, size: f64, kern: Kern, underline: bool) -> TextBody {
     TextBody {
@@ -200,7 +203,7 @@ fn letters_stand_where_they_were_laid_out() {
         for half_points in (16..=80).step_by(3) {
             let size = f64::from(half_points) / 2.0;
             for (alignment, underline) in [("l", false), ("just", false), ("l", true), ("ctr", false), ("r", true)] {
-                for kern in [KERNED, UNKERNED] {
+                for kern in [KERNED, UNKERNED, CHART_KERNED, CHART_UNKERNED] {
                     let mut text = body(PROSE, alignment, size, kern, underline);
                     text.paragraphs[0].runs[0].properties.font_family = Some(face.into());
                     let case = format!("{face} {size} {alignment} {underline} {kern:?}");
@@ -265,6 +268,13 @@ fn unkerned_text_says_so_once() {
     let words = |kern| svg(&body(PROSE, "l", 18.0, kern, false));
     assert_eq!(words(UNKERNED).matches("font-kerning:none").count(), 1);
     assert_eq!(words(KERNED).matches("font-kerning:none").count(), 0);
+    assert_eq!(words(CHART_KERNED).matches("font-kerning:none").count(), 0);
+    let label = words(CHART_UNKERNED);
+    assert_eq!(label.matches("font-kerning:none").count(), 1);
+    assert!(
+        !label.contains("letter-spacing"),
+        "its letters stand where they flow: {label}"
+    );
     let mut both = body("AVATo ", "l", 18.0, KERNED, false);
     let mut plain = both.paragraphs[0].runs[0].clone();
     plain.properties.kern = UNKERNED;
