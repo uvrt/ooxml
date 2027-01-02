@@ -10,6 +10,8 @@
 //! And the table of a family the font bundle lays out from its own files
 //! ([`metrics_from_files`]: its `GPOS` pairs per glyph and its line gap, no legacy pairs).
 //!
+//! What a slide sets a file of the font package by instead is [`crate::on_slides`]'.
+//!
 //! Must not: decode a container (`crate::eot`), find a face, or measure a line.
 
 use crate::cmap::read_cmap_ranked;

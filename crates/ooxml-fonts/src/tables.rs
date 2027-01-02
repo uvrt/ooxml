@@ -19,6 +19,7 @@ use crate::catalogue::{Folder, Location};
 use crate::folders::{style_slot, FileCuts, FolderTables};
 use crate::measured::metrics_from_files;
 use crate::office::{self, OfficeFace};
+use crate::on_slides::set_on_slides;
 use crate::store::FontStore;
 use crate::substitutes::{family_key, peeled};
 use ooxml_base::Style;
@@ -61,6 +62,8 @@ pub(crate) const FROM_FILE: [FileFamily; 2] = [
 pub struct OfficeTables {
     package: Arc<Package>,
     application: Option<Arc<FolderTables>>,
+    /// Whether they measure slides ([`OfficeTables::for_slides`]).
+    slides: bool,
 }
 
 /// The font bundle's side, shared by the tables of every application's folders.
@@ -78,6 +81,7 @@ impl std::fmt::Debug for OfficeTables {
         f.debug_struct("OfficeTables")
             .field("bundle", &self.package.bundle)
             .field("application", &self.application)
+            .field("slides", &self.slides)
             .finish_non_exhaustive()
     }
 }
@@ -91,7 +95,7 @@ impl PartialEq for OfficeTables {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (a, b) => a.is_none() && b.is_none(),
         };
-        same && self.package.bundle == other.package.bundle
+        same && self.slides == other.slides && self.package.bundle == other.package.bundle
     }
 }
 
@@ -119,6 +123,31 @@ impl OfficeTables {
                 files: OnceLock::new(),
             }),
             application: None,
+            slides: false,
+        }
+    }
+
+    /// These tables as a slide's text is measured with them, its charts and metafiles too: a face of
+    /// the font package's own file by the numbers of Windows' version of it ([`OfficeFace::on_slides`]).
+    /// A Word page's and a sheet's are as the files say.
+    #[must_use]
+    pub fn for_slides(self: &Arc<Self>) -> Arc<OfficeTables> {
+        if self.slides {
+            return Arc::clone(self);
+        }
+        Arc::new(OfficeTables {
+            package: Arc::clone(&self.package),
+            application: self.application.clone(),
+            slides: true,
+        })
+    }
+
+    /// `face` as these tables measure it.
+    fn set<'f>(&self, face: &'f OfficeFace) -> &'f OfficeFace {
+        if self.slides {
+            face.on_slides()
+        } else {
+            face
         }
     }
 
@@ -135,6 +164,7 @@ impl OfficeTables {
         OfficeTables {
             package: Arc::clone(&self.package),
             application: Some(folders),
+            slides: self.slides,
         }
     }
 
@@ -151,7 +181,7 @@ impl OfficeTables {
     }
 
     fn supplied_table(&self, family: &str) -> Option<&OfficeFace> {
-        self.supplied(family).map(|cuts| cuts.table.as_ref())
+        self.supplied(family).map(|cuts| self.set(&cuts.table))
     }
 
     /// The weights of the upright faces a rasteriser finds under `family`.
@@ -167,7 +197,7 @@ impl OfficeTables {
                 location: Location::Folder,
                 path: self.package.bundle.folder().to_owned(),
             };
-            FolderTables::new(Arc::clone(&self.package.store), &[folder])
+            FolderTables::new(Arc::clone(&self.package.store), &[folder]).of_package()
         })
     }
 
@@ -205,9 +235,9 @@ impl OfficeTables {
             return faces
                 .iter()
                 .find(|(key, _)| key.eq_ignore_ascii_case(trimmed))
-                .map(|(_, face)| face.as_ref());
+                .map(|(_, face)| self.set(face));
         }
-        faces.get(&family_key(family)).map(AsRef::as_ref)
+        faces.get(&family_key(family)).map(|face| self.set(face))
     }
 
     /// The table `family` is measured with: the application's face of that family, else the
@@ -306,7 +336,9 @@ fn read_faces(
             continue;
         };
         let slots: Vec<(Slot, &[u8])> = read.iter().map(|(slot, data)| (*slot, &data[..])).collect();
-        if let Ok(face) = metrics_from_files(family, &slots) {
+        if let Ok(mut face) = metrics_from_files(family, &slots) {
+            let names: Vec<(Slot, Option<&str>)> = files.iter().map(|(slot, name)| (*slot, Some(*name))).collect();
+            set_on_slides(&mut face, &names);
             out.insert(family_key(family), Arc::new(face));
         }
     }

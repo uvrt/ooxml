@@ -10,7 +10,7 @@
 
 use ooxml_drawingml::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, TextRun, Transform};
 use ooxml_drawingml::layout::{lay_out, LineContent};
-use ooxml_fonts::testing::repo_office_tables;
+use ooxml_fonts::testing::{office_with_own_open_sans, repo_office_tables};
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -45,9 +45,10 @@ fn body(family: &str, text: &str, size: f64, bold: bool, italic: bool) -> TextBo
     }
 }
 
-/// Each line's text as PowerPoint's rules lay it out, its trailing blanks left out.
+/// Each line's text as PowerPoint's rules lay it out, its trailing blanks left out, with the Open Sans
+/// the observing Mac had: 3.003.
 fn lines(text: &TextBody, width_pt: f64) -> Vec<String> {
-    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let measure = TableMeasurer::for_rules(&POWERPOINT, office_with_own_open_sans());
     let frame = Transform {
         extent_width: width_pt * PT,
         extent_height: 400.0 * PT,
@@ -120,7 +121,7 @@ fn every_observed_box_breaks_where_powerpoint_breaks_it() {
 
 /// The italic is measured with the italic cut's advances, PowerPoint's and Word's chart text
 /// alike: other than the upright's and the bold's; for the families
-/// that kern under neither (Lato, Open Sans), exactly the sum of the italic cut's advances.
+/// that kern under neither (Lato, in Word Open Sans), exactly the sum of the italic cut's advances.
 #[test]
 fn italic_text_is_measured_with_the_italic_cut() {
     let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
@@ -135,7 +136,8 @@ fn italic_text_is_measured_with_the_italic_cut() {
             let width = |style| measure.width(text, 20.0, style, faces(family));
             assert!((width(Style::ITALIC) - width(Style::REGULAR)).abs() > 0.1, "{family}");
             assert!((width(Style::BOLD_ITALIC) - width(Style::BOLD)).abs() > 0.1, "{family}");
-            if matches!(family, "Lato" | "Open Sans") {
+            // (Windows' Open Sans, which a slide is set by, is kerned and has other advances)
+            if family == "Lato" || (family == "Open Sans" && rules.kerning == WORD.kerning) {
                 let em: f64 = text
                     .chars()
                     .map(|c| f64::from(table.advance(c, Style::ITALIC).expect("an italic advance")))

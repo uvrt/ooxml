@@ -1,0 +1,1 @@
+- The README says by which numbers a slide's Open Sans is measured, and how an application uses its own version (`font_dirs`).

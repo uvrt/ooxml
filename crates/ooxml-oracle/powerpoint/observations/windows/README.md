@@ -37,3 +37,5 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 `kerning.json`: how far PowerPoint for Windows 2612 (16.0.20625) kerns pairs of letters, which of the characters that share a glyph it kerns, and the hyphen it draws at a soft hyphen; read from the PDFs it saved of `kerning.pptx`, `kerning-shared.pptx` and `kerning-cuts.pptx` (1 January 2027). Its `_about` says how. The PDFs are not committed.
 
 `kerning-edges.json`: where PowerPoint for Windows 2612 (16.0.20625) sets the letters on either side of a run's edge, by what the two runs differ in, and where a line under a run, or its highlight, ends; read from the PDF it saved of `kerning-edges.pptx` (1 January 2027). Its `_about` says how. The PDF is not committed.
+
+`open-sans.json`: where PowerPoint for Windows 2612 (16.0.20625), which has Open Sans 1.10, breaks made-up paragraphs in its eight cuts, how long lines are kerned and not, and the narrowest box a line stands in; read from the PDFs it saved (2 January 2027). `open-sans-paras.pptx` and `open-sans-pairs.pptx` hold the paragraphs and the lines. Its `_about` says how. The PDFs and the font files are not committed.

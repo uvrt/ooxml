@@ -75,7 +75,7 @@ impl<'a> Measuring<'a> {
     where
         'a: 'f,
     {
-        let mut fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
+        let mut fitting = Fitting::new(deck, entry, self.clock, &measure.measure, &measure.measure.office);
         fitting.numbers = self.numbers;
         fitting.pictures = Some(&self.pictures);
         match (self.faces, self.layouts) {

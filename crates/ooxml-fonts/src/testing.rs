@@ -99,6 +99,32 @@ pub fn repo_office_with(roots: &[String]) -> Arc<OfficeTables> {
     Arc::new(office.with_application(office.application(own)))
 }
 
+/// [`repo_office_tables`] of an application whose own folder holds the bundle's Open Sans files: 3.003 by
+/// its own numbers on a slide too, as the Mac that the older observations are from had it installed.
+#[must_use]
+#[allow(clippy::unwrap_used)] // a test's files, or no test
+pub fn office_with_own_open_sans() -> Arc<OfficeTables> {
+    static OPENED: OnceLock<Arc<OfficeTables>> = OnceLock::new();
+    let opened = OPENED.get_or_init(|| {
+        let names = ["Light", "Regular", "SemiBold", "Bold"].into_iter().flat_map(|cut| {
+            [
+                cut.to_owned(),
+                format!("{cut}Italic").replace("RegularItalic", "Italic"),
+            ]
+        });
+        let files: Vec<(String, Vec<u8>)> = names
+            .map(|cut| {
+                let name = format!("OpenSans-{cut}.ttf");
+                let data = std::fs::read(std::path::Path::new(REPO_BUNDLE).join(&name)).unwrap();
+                (name, data)
+            })
+            .collect();
+        let files: Vec<(&str, Vec<u8>)> = files.iter().map(|(n, f)| (n.as_str(), f.clone())).collect();
+        repo_office_with(&[font_folder("own-open-sans", &files)])
+    });
+    Arc::clone(opened)
+}
+
 /// A made-up cut: one of the bundle's files under other names, at another weight class, its
 /// advances scaled (so that a test can tell which file measured or drew a text).
 #[derive(Debug, Clone, Copy)]

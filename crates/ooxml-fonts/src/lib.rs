@@ -48,6 +48,7 @@ pub mod measured;
 pub mod mtx;
 pub mod names;
 pub mod office;
+mod on_slides;
 pub mod outlines;
 mod pack;
 pub mod plan;
