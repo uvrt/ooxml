@@ -12,7 +12,7 @@ use ooxml_drawingml::drawable::{
 };
 use ooxml_drawingml::layout::{lay_out, Anchor, LineContent};
 use ooxml_drawingml::text::TabStop;
-use ooxml_fonts::testing::repo_office_tables;
+use ooxml_fonts::testing::{office_with_own_open_sans, repo_office_tables};
 use ooxml_fonts::FaceResolver;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{DrawingRules, GlyphPositions, Painter, TableMeasurer, POWERPOINT, WORD};
@@ -90,8 +90,8 @@ fn frame(width_pt: f64) -> Transform {
 
 /// The body's markup under `rules`, the deck embedding `held` (family keys).
 fn svg(text: &TextBody, frame: &Transform, rules: DrawingRules, held: &[&str]) -> String {
-    let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
-    let mut painter = Painter::new(rules, &measure, repo_office_tables());
+    let measure = TableMeasurer::for_rules(&rules, office_with_own_open_sans());
+    let mut painter = Painter::new(rules, &measure, office_with_own_open_sans());
     if !held.is_empty() {
         let office = repo_office_tables();
         let table = &office.bundle_faces()["lato"];
@@ -150,7 +150,7 @@ fn run_faces(p: &RunProperties) -> Faces<'_> {
 /// width of the text before it in its run (measured whole, the kerning into it included) and what
 /// the line's spread adds; after a tab, its chunk's left edge by the stop's alignment.
 fn expected(text: &TextBody, frame: &Transform) -> Vec<(f64, char)> {
-    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let measure = TableMeasurer::for_rules(&POWERPOINT, office_with_own_open_sans());
     let layout = lay_out(text, frame, POWERPOINT.layout(), &measure);
     let paragraph = &text.paragraphs[0];
     let width = |s: &str, p: &RunProperties| measure.width(s, SIZE, p.style(), run_faces(p));
@@ -353,9 +353,9 @@ fn decorated_runs_and_stand_in_faces_flow_as_before() {
     }
 }
 
-/// Open Sans, which the bundle ships (decision open-sans-bundled-2026-12-16), is drawn as
-/// itself, unpositioned, its glyphs landing where the layout put them: its table is the bundled
-/// face's advances.
+/// Open Sans in the 3.003 the bundle ships, here an application's own, is drawn as itself,
+/// unpositioned, its glyphs landing where the layout put them: its table is the file's advances. (The
+/// bundle's is set by those of Windows' version; `eighths.rs` has where its letters stand.)
 #[test]
 fn a_bundled_face_flows_where_laid_out() {
     for alignment in ["l", "ctr", "r", "just"] {

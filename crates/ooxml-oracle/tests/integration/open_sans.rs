@@ -270,30 +270,48 @@ fn a_slide_breaks_where_powerpoint_for_windows_breaks_it() {
     );
 }
 
-/// Its lines are as long there, kerned and not: from the first letter to where the last begins.
+/// Its pairs take as much off a line as there: each line kerned, beside the same one with `kern="0"`, from the
+/// first letter to where the last begins. (The PDF sets letters on steps of its own, which add up to a point
+/// over 40 of them, kerned or not.)
 #[test]
 fn a_slide_is_kerned_as_powerpoint_for_windows_kerns_it() {
     let seen = on_windows();
     let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let seen: Vec<(&str, Style, &str, bool, f64)> = seen["lines"]
+        .as_array()
+        .expect("lines")
+        .iter()
+        .map(|case| {
+            let [face, text] = [0, 3].map(|i| case[i].as_str().expect("a text"));
+            let kerned = case[2].as_f64() != Some(0.0);
+            (face, style(&case[1]), text, kerned, case[4].as_f64().expect("a length"))
+        })
+        .collect();
     let (mut checked, mut wrong) = (0, Vec::new());
-    for case in seen["lines"].as_array().expect("lines") {
-        let (family, style) = (case[0].as_str().expect("a face"), style(&case[1]));
-        let text = case[3].as_str().expect("a text");
+    for &(family, style, text, _, theirs) in seen.iter().filter(|line| line.3) {
+        let same =
+            |line: &&(&str, Style, &str, bool, f64)| !line.3 && (line.0, line.1, line.2) == (family, style, text);
+        let unkerned = seen.iter().find(same).expect("the line not kerned").4;
         let faces = Faces {
             latin: Some(family),
             ..open_sans()
         };
-        let kerned = case[2].as_f64() != Some(0.0);
-        let width = |text: &str| measure.width_in_eighths(text, 16.0, style, faces, kerned) * 0.75;
         let last = text.char_indices().next_back().expect("a letter").0;
-        let (ours, theirs) = (width(text) - width(&text[last..]), case[4].as_f64().expect("a length"));
-        if (ours - theirs).abs() > 0.4 {
-            wrong.push(format!("{family} {style:?} {kerned} {text}: {ours:.2}, there {theirs}"));
+        let ours = |kerned| {
+            let width = |text: &str| measure.width_in_eighths(text, 16.0, style, faces, kerned) * 0.75;
+            width(text) - width(&text[last..])
+        };
+        let (taken, there) = (ours(false) - ours(true), unkerned - theirs);
+        if (taken - there).abs() > 0.4 || (ours(true) - theirs).abs() > 1.2 {
+            wrong.push(format!(
+                "{family} {style:?} {text}: {taken:.2}, there {there:.2}; {:.2}, there {theirs}",
+                ours(true)
+            ));
         }
         checked += 1;
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(checked, 96);
+    assert_eq!(checked, 56);
 }
 
 /// The narrowest box a line stands in, whole or raised, to the quarter point it was tried in.

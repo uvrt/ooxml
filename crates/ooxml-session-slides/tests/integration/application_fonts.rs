@@ -215,36 +215,41 @@ fn light_italic(office: Arc<OfficeTables>, between: f64) -> (f64, f64, f64, usiz
         arguments["doc"] = json!(doc);
         let reply = call(&s, tool, arguments);
         assert_eq!(reply["ok"], json!(true), "{tool}: {reply:#}");
-        reply["data"].clone()
+        reply
     };
-    ok("ppt_add_slide", json!({"layout": "Blank", "ref": "s"}));
+    let created = |reply: &Value| reply["created"][0].as_str().unwrap().to_owned();
+    let on = "s:256";
     let format = |target: &str| json!({"target": target, "font": "Open Sans Light", "italic": true});
-    let table = |name: &str, y: u32| {
+    let table = |y: u32| {
         let at = json!({"x": 20, "y": y, "w": between + 14.4, "h": 0});
-        ok(
+        let made = ok(
             "ppt_add_table",
-            json!({"slide": "$s", "box": at, "ref": name, "size": 14, "data": [[LINE]]}),
+            json!({"slide": on, "box": at, "size": 14, "data": [[LINE]]}),
         );
-        let target = format!("${name}");
+        let target = created(&made);
         let flags = json!({"target": target, "action": "set_flags", "flags": {"first_row": false}});
         ok("ppt_edit_table", flags);
         ok("ppt_format_text", json!({"items": [format(&target)]}));
         target
     };
-    let (wide, high) = (table("wide", 20), table("high", 120));
+    let (wide, high) = (table(20), table(120));
     let fitted = ok("ppt_edit_table", json!({"target": wide, "action": "fit_columns"}));
     ok("ppt_edit_table", json!({"target": high, "action": "fit_rows"}));
-    let read = ok("ppt_read_slides", json!({"slides": ["$s"], "detail": "geometry"}));
-    let tables = read.as_array().unwrap().iter().filter_map(|shape| shape.get("table"));
+    let read = ok("ppt_read_slides", json!({"slides": [on], "detail": "geometry"}));
+    let tables = read["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|shape| shape.get("table"));
     let edges = tables.last().map(|table| table["row_y"].clone()).unwrap_or_default();
     let row = edges[1].as_f64().zip(edges[0].as_f64()).map(|(foot, top)| foot - top);
     let svg = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='720' height='540'><text id='t' x='20' y='300' \
          font-family='Open Sans Light' font-style='italic' font-size='14' inline-size='{between}'>{LINE}</text></svg>"
     );
-    let drawn = ok("ppt_add_svg", json!({"slide": "$s", "svg": svg}));
-    let rows = drawn["made"].as_array().unwrap();
-    let text = rows.iter().find(|row| row[0] == "$t").unwrap_or(&Value::Null)[3][3].as_f64();
+    let drawn = ok("ppt_add_svg", json!({"slide": on, "svg": svg}));
+    let rows = drawn["data"]["made"].as_array().unwrap();
+    let text = rows.first().unwrap_or(&Value::Null)[3][3].as_f64();
 
     let boxes = deck(&[("Open Sans Light", false, [20, 20, between as i64, 20])], "square");
     let package = Package::open(boxes, &Limits::default()).unwrap();
@@ -259,10 +264,13 @@ fn light_italic(office: Arc<OfficeTables>, between: f64) -> (f64, f64, f64, usiz
     let checked = call(&s, "check", json!({"doc": id}));
     let overflows = checked["data"]["overflows"].as_array().map_or(0, Vec::len);
 
-    let id = s.open(chart_deck(NAME), DocKind::Pptx, "chart.pptx").unwrap();
+    // (the two regulars' digits, which the plot makes room for, are as wide)
+    let id = s
+        .open(chart_deck("Open Sans SemiBold"), DocKind::Pptx, "chart.pptx")
+        .unwrap();
     let fed = s.feed(&id, None, true, &CallContext::default()).unwrap().changes;
     (
-        fitted["widths"][0].as_f64().unwrap(),
+        fitted["data"]["widths"][0].as_f64().unwrap(),
         row.unwrap_or_else(|| panic!("{read:#}")),
         text.unwrap_or_else(|| panic!("{drawn:#}")),
         overflows,
